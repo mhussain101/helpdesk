@@ -8,7 +8,7 @@ import type { ChangedFile } from "./risk.mts";
 import { fileRepeated, openFix, tick } from "./tick.mts";
 
 type State = Pull & {
-  files: ChangedFile[]; review: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean | null; broken?: boolean; assignee?: string;
+  files: ChangedFile[]; review: Result; decisions: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean | null; broken?: boolean; assignee?: string;
 };
 
 function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } = {}) {
@@ -46,7 +46,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     const made: State = {
       number, title: `PR ${number}`, body: "", url: `https://github.test/pull/${number}`, draft: false, open: true, mergedAt: null,
       mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, createdAt: new Date("2026-12-28T00:00:00Z"), files: [{ path: "src/components/icon.tsx", patch: "+a" }],
-      review: "none", talk: [], ...pull,
+      review: "none", decisions: "none", talk: [], ...pull,
     };
     pulls.push(made);
     return made;
@@ -105,6 +105,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     doneSince: async () => done,
     closedIssues: async (label) => [...closedIssues].filter(([, labels]) => labels.includes(label)).map(toIssue),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
+    decisionsCheck: async (sha) => pulls.find((p) => p.sha === sha)?.decisions ?? "none",
     verdict: async (sha) => (verdicts.get(sha)?.passed ? "passed" : (pulls.find((p) => p.sha === sha)?.review ?? "none")),
     async setVerdict(sha, passed, says) {
       if (!world.verdicts) throw new Error("GitHub answered 403");
@@ -183,7 +184,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   const openBatch = (more: Partial<State> = {}) => add({ title: "Batch 2026-12-29", head: "batch/2026-12-29", base: "main", draft: true, body: firstBody, ...more });
   /** A ticket PR that is ready: CI and the review passed. */
   function ticket(issue: number, more: Partial<State> = {}): State {
-    const pull = add({ title: `Ticket (#${issue})`, body: `Issue: #${issue}`, head: `feat/${issue}`, base: "batch/2026-12-29", review: "passed", ...more });
+    const pull = add({ title: `Ticket (#${issue})`, body: `Issue: #${issue}`, head: `feat/${issue}`, base: "batch/2026-12-29", review: "passed", decisions: "passed", ...more });
     suite(pull.sha, "passed");
     return pull;
   }
@@ -261,6 +262,21 @@ describe("a ticket PR", () => {
     expect(pull.open).toBe(false);
     expect(pull.talk).toHaveLength(1);
     expect(w.said(pull)).toContain("It merged by itself");
+  });
+
+  it("waits while its description doesn't match the decisions it logs, and merges once it does, without a new commit", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { decisions: "failed" });
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(w.said(pull)).toContain('"Decisions logged"');
+    pull.decisions = "none";
+    await w.tick();
+    expect(w.said(pull)).toContain("edit the description to start it");
+    pull.decisions = "passed";
+    await w.tick();
+    expect(pull.open).toBe(false);
   });
 
   it("says so when GitHub refuses the merge", async () => {

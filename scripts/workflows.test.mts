@@ -64,12 +64,36 @@ describe("workflows on a public repository", () => {
     expect(files.filter((file) => triggers(file).includes("pull_request_target"))).toEqual([]);
   });
 
-  it("tells the batch automation that a PR changed from a workflow that can do nothing else", () => {
-    const [{ job }, ...others] = jobs("pr-changed.yml");
+  it("tells the batch automation that a PR changed, or its description, from a workflow that can only read", () => {
+    const [changed, decisions, ...others] = jobs("pr-changed.yml");
     expect(others).toEqual([]);
     expect(code("pr-changed.yml")).toMatch(/^permissions: \{\}$/m);
-    expect(job).not.toMatch(/uses:|permissions:|secrets|\$\{\{/);
+    expect(code("pr-changed.yml")).not.toMatch(/secrets|github\.token|: write\b|write-all/);
+    expect(changed.job).not.toMatch(/uses:|permissions:|\$\{\{/);
+    expect(decisions.job).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\w/m);
+    expect(decisions.job).toContain("persist-credentials: false");
+    expect(triggers("pr-changed.yml")).toMatch(/types: \[opened, edited, synchronize, /);
     expect(triggers("batch.yml")).toMatch(/workflows: \[.*\bPR changed\b.*\]/);
+  });
+
+  it("checks the decisions of ticket PRs only, and never puts a description in a command", () => {
+    const { job } = jobs("pr-changed.yml").find(({ name }) => name === "decisions")!;
+    // The name that github.mts looks for.
+    expect(job).toMatch(/^ {4}name: decisions logged$/m);
+    expect(job.match(/\$\{\{/g)).toHaveLength(1);
+    const runs = (base_ref: string, head_ref: string, action = "edited", login = "mhussain101") =>
+      new Function("github", "startsWith", `return ${condition(job).replace(/^(>- )?\$\{\{ | \}\}$/g, "")}`)(
+        { base_ref, head_ref, event: { action, pull_request: { user: { login } } } }, (text: string, start: string) => text.startsWith(start));
+    expect(runs("batch/2027-01-02", "ticket/542")).toBe(true);
+    expect(runs("batch/2027-01-02", "again/7-2027-01-02")).toBe(true);
+    expect(runs("main", "batch/2027-01-02")).toBe(false);
+    expect(runs("main", "ticket/542")).toBe(false);
+    // As "mends" in tick.mts: a person's PR from a branch named so waits for the check, so it has to run.
+    for (const head of ["batch-fix/2027-01-02", "batch-revert/2027-01-02"]) {
+      expect(runs("batch/2027-01-02", head, "edited", "github-actions[bot]")).toBe(false);
+      expect(runs("batch/2027-01-02", head)).toBe(true);
+    }
+    expect(runs("batch/2027-01-02", "ticket/542", "closed")).toBe(false);
   });
 
   it("doesn't start the batch automation for a fork's PR", () => {

@@ -1,5 +1,5 @@
 # Runs the batches (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md): labels every ticket PR high or low risk,
-# merges the low ones once CI and the review pass, starts a review again that gave no verdict, fills in and closes the batch
+# merges the low ones once CI, the review and the check of their decisions pass, starts a review again that gave no verdict, fills in and closes the batch
 # PR, mends a batch whose suite fails, opens the next one, and starts "Repeated mistakes" for the one that merged. What it does is in scripts/batch/tick.mts; it looks at
 # everything each time, so runs may overlap, come late or get lost.
 #

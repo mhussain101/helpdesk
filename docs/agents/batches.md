@@ -44,6 +44,13 @@ standards in step 2, and say so under "Review".
 - **"Look at"** in its description: one or two lines on what only a person can judge, such as an email's wording or a new screen, each with
   where to click and what should happen. Or "Nothing". The batch PR gathers them under that heading, so spell it like that.
   The owner looks on the live site, after the batch merges. If it can't be seen there (`/components` and `/test-email` are off), label the PR `risk: high`, so that they look on its own preview.
+- **"Decisions logged"** in its description: a line for each row the PR adds to `docs/decisions.md`, its number first and then a colon, as in
+  `- 189: the cursor moves when a form is answered`. Or "None". The check `decisions logged` fails when a new row's number is missing or another
+  decision's is there, and its error names them. Numbers after the colon aren't read, nor is a line that starts with "None"; a list item or paragraph without a colon is read
+  whole, so "219 (218 is used by #558)" fails. Each row has its own number there: "189 to 191" fails. A row that the PR only changes may be named. Rows that only the batch
+  has aren't the PR's. It runs on each push and each edit of the description (`.github/workflows/pr-changed.yml`), so a corrected description needs no push. Edit it rather than
+  run the check again, which reads the old one; an edit also starts a check that never ran, as when the PR was opened between two batches. Not on a
+  batch PR, nor on one that mends a batch. GitHub doesn't require it: a high-risk PR shows it in red, and can still be merged.
 - **Preview**: only a high-risk PR into the open batch has one. Vercel deploys on the push, before the risk is known, so `vercel.json`
   turns every branch off but `main` and `pr-preview/**`, and the Action copies each of those PRs' newest commit to
   `pr-preview/<PR number>` (`scripts/batch/tick.mts`). Never push there yourself. The Action's comment on the PR gives the address,
@@ -51,7 +58,7 @@ standards in step 2, and say so under "Review".
   push. To have a low-risk PR's preview, raise it.
 - **Raise it** with `gh pr edit <n> --add-label "risk: high"` when the files don't show the risk, and always while its setup
   isn't finished. A raised level stays: taking the label off changes nothing.
-- **Low** merges by itself once `checks` passed, the review says pass for the newest commit, nobody's comment is open and it has
+- **Low** merges by itself once `checks` and `decisions logged` passed, the review says pass for the newest commit, nobody's comment is open and it has
   no conflicts. **High** waits for the owner: give them its merge command.
 - The review's answer is the status `review verdict`. Fix each finding and push. If one is wrong, resolve its thread with a reply
   saying why, then `gh workflow run claude-code-review.yml -f pr=<n>`.

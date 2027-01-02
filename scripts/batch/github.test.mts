@@ -44,6 +44,24 @@ describe("CI on a commit", () => {
   });
 });
 
+it("goes by the newest check of a PR's decisions that ran, as none runs while the PR is pointed at main", async () => {
+  const run = (id: number, conclusion: string | null, status = "completed") => ({ id, app, status, conclusion });
+  const decisions = async (...runs: unknown[]) => {
+    const { github, asked } = answering({ "GET commits/abc/check-runs": { check_runs: runs } });
+    const result = await github.decisionsCheck("abc");
+    expect(asked[0].query).toMatchObject({ check_name: "decisions logged", filter: "all" });
+    return result;
+  };
+  expect(await decisions()).toBe("none");
+  expect(await decisions(run(1, "failure"), run(2, "success"))).toBe("passed");
+  expect(await decisions(run(1, "success"), run(2, "failure"))).toBe("failed");
+  expect(await decisions(run(1, "success"), run(2, null, "in_progress"))).toBe("running");
+  expect(await decisions(run(1, "failure"), run(2, "skipped"))).toBe("failed");
+  expect(await decisions(run(1, "success"), run(2, "skipped"))).toBe("passed");
+  expect(await decisions(run(1, "skipped"))).toBe("none");
+  expect(await decisions({ ...run(1, "success"), app: { id: 7 } })).toBe("none");
+});
+
 it("takes the review's verdict only from the automation itself, and the newest", async () => {
   const verdict = (list: unknown[]) => answering({ "GET commits/abc/statuses": list }).github.verdict("abc");
   const status = (state: string, creator = bot, context = "review verdict") => ({ state, creator, context });

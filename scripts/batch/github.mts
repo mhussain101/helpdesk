@@ -67,6 +67,8 @@ export interface GitHub {
   assign(number: number, login: string): Promise<void>;
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
+  /** The check of "Decisions logged" on this commit (.github/workflows/pr-changed.yml). */
+  decisionsCheck(sha: string): Promise<Result>;
   /** The "review verdict" status on this commit. */
   verdict(sha: string): Promise<Result>;
   setVerdict(sha: string, passed: boolean, description: string, url: string): Promise<void>;
@@ -208,6 +210,13 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     return `git/refs/heads/${branch}`;
   };
 
+  /** A check's runs on a commit, newest first. */
+  const checkRuns = async (sha: string, name: string) =>
+    (await all(`commits/${sha}/check-runs?check_name=${encodeURIComponent(name)}&filter=all`, "check_runs"))
+      .filter((run) => run.app?.id === ACTIONS_APP)
+      .sort((a, b) => b.id - a.id);
+  const toResult = (run: Json | undefined): Result => (run ? resultOf(run.status, run.conclusion) : "none");
+
   const toIssue = (raw: Json): Issue => ({
     number: raw.number, title: raw.title, body: raw.body ?? "", url: raw.html_url, labels: raw.labels.map((label: Json) => label.name),
     parent: Number(raw.parent_issue_url?.split("/").at(-1)) || null,
@@ -264,12 +273,9 @@ export function connect(options: { repo: string; token: string; api?: string; fe
         .map((raw) => raw.body ?? ""),
     createIssue: async (issue) => (await call("POST", "issues", issue)).number,
     assign: async (number, login) => void (await call("POST", `issues/${number}/assignees`, { assignees: [login] })),
-    async checks(sha) {
-      const runs = (await all(`commits/${sha}/check-runs?check_name=checks&filter=all`, "check_runs"))
-        .filter((run) => run.app?.id === ACTIONS_APP)
-        .sort((a, b) => b.id - a.id);
-      return runs[0] ? resultOf(runs[0].status, runs[0].conclusion) : "none";
-    },
+    checks: async (sha) => toResult((await checkRuns(sha, "checks"))[0]),
+    // Skipped when the PR closes, or is pointed at main because its batch merged: that says nothing about its decisions.
+    decisionsCheck: async (sha) => toResult((await checkRuns(sha, "decisions logged")).find((run) => run.conclusion !== "skipped")),
     async verdict(sha) {
       // Newest first.
       const status = (await all(`commits/${sha}/statuses`)).find((s) => s.context === "review verdict" && s.creator?.login === BOT);
