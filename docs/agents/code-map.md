@@ -69,6 +69,8 @@ Read this before changing the database, sign-in, workspaces or files.
   and the page call only that, and take its words from `upload-link-words.ts`. That a reply asked for one is on its message, as the link's row goes.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
+  Tests of receiving: `emailArrives()` hands Tom Baker's email to `receiveEmail()`, and the test says what is different about it and whether its receipt is sent.
+  `emailFromTom()` is that email alone, for `handleCall()` (both `src/test/incoming-email.ts`). Never an incoming email written out by hand.
 - `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
   receipt and who gets one, and the news for staff. A new way in (a chat) is one more kind of `Message`, and decides for itself first
   whether to hold it. A held message goes through `placeHeld()` (`held-messages.ts`). Then send what is left with `sendPlaced()` (`send-placed.ts`).

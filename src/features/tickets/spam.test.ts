@@ -5,9 +5,9 @@ import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension } from "@/features/held-messages/held-messages";
-import { receiveEmail } from "@/features/receiving/receiving";
-import { acme, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
+import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { markAsSpam, undoDelete } from "./spam";
 import { changeCustomer, changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
 
@@ -26,22 +26,9 @@ async function create(db: WorkspaceDb, subject = "Cheap watches") {
   return made;
 }
 
-let sent = 0;
-/** An email from Tom arrives at Acme; answers: the number of the ticket it answers. */
+/** An email from Tom arrives at Acme; answers: the number of the ticket it answers. No receipt is sent. */
 const email = (subject: string, answers: number[] = []) =>
-  receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<spam-${++sent}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: answers.length ? `Re: ${subject} [#${answers[0]}]` : subject,
-      text: `About ${subject}.`,
-      html: "",
-      answers: [],
-      automatic: null, toList: [], ccList: [], files: [], verdict: null,
-    },
-  );
+  emailArrives({ subject: answers.length ? `Re: ${subject} [#${answers[0]}]` : subject, text: `About ${subject}.` }, { store: files.store, receiptBy: null });
 
 const tom = async () => (await acme.select().from(customer).where(eq(customer.email, "tom@example.com")))[0];
 const deletedRows = async () => (await inboxList(acme, staff, { status: "deleted" })).rows;

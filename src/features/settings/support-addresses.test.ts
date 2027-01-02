@@ -4,14 +4,14 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegionDbs } from "@/db/client";
 import { customer, emailCount, forwardingTest, heldMessage, message, settings, supportAddress, ticket } from "@/db/workspace-schema";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { getTicket } from "@/features/tickets/tickets";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
-import { acme as acmeDb, bolt as boltDb, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
+import { acme as acmeDb, bolt as boltDb, cleanAcmeEachTest, main, regionDbs } from "@/test/acme";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { moveTo } from "@/test/workspaces";
 import { googleConfirmationEmail } from "./google-confirmation";
 import { addSupportAddress, forgetOldForwardingTests, receiveForwardingTest, removeSupportAddress, sendForwardingTest, supportAddresses } from "./support-addresses";
@@ -54,28 +54,8 @@ const statuses = async (asking = acme, now = noon) => (await list(asking, now)).
 const idOf = async (address: string, asking = acme) => (await list(asking)).find((one) => one.address === address)!.id;
 const test = async (address: string, now = noon, asking = acme) => sendForwardingTest(deps(), asking, await idOf(address, asking), now);
 
-let sent = 0;
-/** An email comes in, to Acme's built-in address unless it says otherwise, as a mail service hands it over. */
-const receive = (values: Partial<IncomingEmail> = {}, now = noon) =>
-  receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<in-${++sent}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      toList: [],
-      ccList: [],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: "Where is my parcel",
-      text: "It was due on Monday.",
-      html: "",
-      answers: [],
-      automatic: null,
-      files: [],
-      verdict: null,
-      ...values,
-    },
-    now,
-  );
+/** An email comes in, to Acme's built-in address unless it says otherwise, as a mail service hands it over. No receipt is sent. */
+const receive = (values: Partial<IncomingEmail> = {}, now = noon) => emailArrives(values, { store: files.store, receiptBy: null, now });
 const to = (...addresses: string[]) => addresses.map((address) => ({ name: null, address }));
 
 /** The test email with this mail's code comes back, forwarded. */

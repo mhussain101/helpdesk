@@ -12,12 +12,13 @@ import { addSupportAddress, chooseReplyAddress, removeSupportAddress, sendForwar
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { sendRequest } from "@/features/web-form/requests";
-import type { IncomingEmail, Mail } from "@/lib/mailer";
+import type { Mail } from "@/lib/mailer";
 import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
+import { emailFromTom } from "@/test/incoming-email";
 import { emailsToday, recordReceipt, send } from "./customer-email";
 import { limitInSettings } from "./daily-limit";
 
@@ -250,20 +251,12 @@ describe("emails to customers", () => {
     await tested("support@acme.com");
     await reply(await newTicket());
     const [{ headers }] = by.mails;
-    const email: IncomingEmail = {
-      messageId: "<answer@example.com>",
-      to: [BUILT_IN],
+    const email = emailFromTom({
       toList: [{ name: null, address: "support@acme.com" }],
-      ccList: [],
-      from: { name: "Tom Baker", address: "tom@example.com" },
       subject: "Re: Where is my parcel [#1]",
       text: "Thanks!",
-      html: "",
-      files: [],
       answers: [headers!["Message-ID"]],
-      automatic: null,
-      verdict: null,
-    };
+    });
     expect((await handleCall(deps(), { state: "received", email })).received).toMatchObject([{ number: 1, joined: true }]);
   });
 });

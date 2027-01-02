@@ -4,13 +4,13 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { heldMessage, message, ticket, ticketFile } from "@/db/workspace-schema";
 import { deleteHeldMessage, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps } from "@/features/web-form/requests";
 import type { IncomingEmail } from "@/lib/mailer";
-import { acme, bolt, cleanAcmeEachTest, main, PRIYA, regionDb, regionDbs, workspaces } from "@/test/acme";
+import { acme, bolt, cleanAcmeEachTest, PRIYA, regionDb } from "@/test/acme";
 import { bytes, CONTENT, post, realHeic, testFiles, upload } from "@/test/files";
 import { testSender } from "@/test/customer-emails";
+import { emailArrives } from "@/test/incoming-email";
 import { leftOutLine, storageShown } from "./file-rules";
 import type { Chosen } from "./files";
 import { startStaffUpload } from "./storage";
@@ -44,14 +44,12 @@ async function fill(size: number, db = acme): Promise<string> {
 
 const addNote = (id: string, chosen: Chosen[], db = acme, deps = files) => addMessage(db, priya, id, { kind: "note", body: "See the lid." }, { files: { ...deps, chosen } });
 
-let sent = 0;
+/** Tom's email arrives with a picture of each of these names. No receipt is sent. */
 const email = (names: string[], values: Partial<IncomingEmail> = {}) =>
-  receiveEmail({ main, regionDbs, workspaces, store: files.store }, {
-    messageId: `<in-${++sent}@example.com>`, to: ["acme@mail.chatnow.help"], toList: [], ccList: [], from: { name: "Tom Baker", address: "tom@example.com" },
-    subject: "Broken lid", text: "The lid is broken.", html: "", answers: [], automatic: null, verdict: null,
-    files: names.map((name) => ({ name, type: "image/jpeg", content: bytes(CONTENT.jpg), inline: false })),
-    ...values,
-  });
+  emailArrives(
+    { text: "The lid is broken.", files: names.map((name) => ({ name, type: "image/jpeg", content: bytes(CONTENT.jpg), inline: false })), ...values },
+    { store: files.store, receiptBy: null },
+  );
 const JPG = CONTENT.jpg.length;
 
 /** The first message of ticket #number: its files' names, and its line about those left out. */

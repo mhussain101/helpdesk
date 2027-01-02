@@ -10,11 +10,11 @@ import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Person } from "@/lib/mailer";
-import { acme, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
+import { acme, cleanAcmeEachTest, main, regionDbs } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { testFiles } from "@/test/files";
-import { receiveEmail } from "./receiving";
+import { emailArrives } from "@/test/incoming-email";
 
 const files = testFiles("w-acme");
 
@@ -37,28 +37,9 @@ const helpdesk: Person = { name: "Acme Support", address: "Acme@mail.chatnow.hel
 /** Person 1, Person 2, and so on. */
 const people = (count: number, first = 1): Person[] => Array.from({ length: count }, (_, i) => ({ name: `Person ${first + i}`, address: `p${first + i}@example.com` }));
 
-let sent = 0;
-/** An email to Acme, from Tom unless it says otherwise, each with its own Message-ID; and its receipt, as the webhook does. */
+/** An email to Acme, from Tom unless it says otherwise, whose To line names the helpdesk; and its receipt, as the webhook does. */
 async function receive(values: Partial<IncomingEmail> = {}, now = start) {
-  const [received] = await receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<cc-${++sent}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      toList: [helpdesk],
-      ccList: [],
-      from: tom,
-      subject: "Where is my parcel",
-      text: "It was due on Monday.",
-      html: "",
-      answers: [],
-      automatic: null,
-      files: [], verdict: null,
-      ...values,
-    },
-    now,
-  );
-  if (received.receipt) await send(by, received.receipt);
+  const [received] = await emailArrives({ toList: [helpdesk], ...values }, { store: files.store, receiptBy: by, now });
   return received;
 }
 /** An answer on ticket #number. */
