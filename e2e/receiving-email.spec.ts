@@ -2,9 +2,10 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { changeEmailOf, colours, emailsTo, linkFor, mailServiceOf, openHere, openTicketOn, password, sampleSubject, signUp, site, toastsOn, verify } from "./helpers";
+import { changeEmailOf, colours, emailsTo, linkFor, mailServiceOf, openHere, password, sampleSubject, signUp, site, toastsOn, verify } from "./helpers";
 import { bar, inbox, listMenu, nothingOpen, rowOf, rows, statusButton, undo } from "./inbox-list";
 import { typeInTicket } from "./new-ticket-sheet";
+import { ticketOn } from "./open-ticket";
 
 test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-968" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
@@ -59,47 +60,43 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
 
   // Two replies; the ticket is left Pending.
   const list = inbox(page);
-  const ticket = page.getByRole("region", { name: "Where is my parcel" });
-  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-  const status = ticket.getByLabel("Status", { exact: true });
+  const { ticket, status, entries, mark, details, sendAgain, reply, send } = ticketOn(page, "Where is my parcel");
   await page.reload();
   await list.getByRole("link", { name: /^Where is my parcel/ }).click();
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
   for (const [text, line] of [["Is this the right address?", 2], ["Are you there?", 4]] as const) {
-    await composer.getByLabel("Your reply").fill(text);
-    await composer.getByRole("button", { name: "Send reply" }).click();
-    await expect(lines.nth(line)).toContainText(text);
-    await expect(lines.nth(line)).toContainText(`Emailed to ${tom}`);
+    await reply.fill(text);
+    await send.click();
+    await expect(entries.nth(line)).toContainText(text);
+    await expect(entries.nth(line)).toContainText(`Emailed to ${tom}`);
   }
-  await expect(lines).toHaveCount(5);
+  await expect(entries).toHaveCount(5);
   await expect(status).toHaveValue("pending");
   // What is being typed stays when the news comes.
-  await composer.getByLabel("Your reply").fill("One more thing");
+  await reply.fill("One more thing");
 
   // The second bounces: its mark, the status and the history change by themselves, and a screen reader hears it.
   const words = "A reply couldn't be delivered, so status changed from Pending to Open";
   await expect(await mail.bounce(2)).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
   await expect(toastsOn(page)).toHaveText(`Couldn't be delivered to ${tom}`, { timeout: 75_000 });
   await expect(toastsOn(page).locator("svg")).toHaveCSS("color", colours.red);
-  await expect(lines.nth(4)).toContainText(`Couldn't be delivered to ${tom}`);
-  await expect(lines.nth(4).getByRole("button", { name: `Couldn't be delivered to ${tom}` }).locator("svg")).toHaveCSS("color", colours.red);
-  const { mark, details } = openTicketOn(page);
+  await expect(entries.nth(4)).toContainText(`Couldn't be delivered to ${tom}`);
+  await expect(entries.nth(4).getByRole("button", { name: `Couldn't be delivered to ${tom}` }).locator("svg")).toHaveCSS("color", colours.red);
   await mark(`Couldn't be delivered to ${tom}`).hover();
   await expect(details(`Couldn't be delivered to ${tom}`)).toBeVisible();
   await page.mouse.move(0, 0);
-  await expect(lines).toHaveCount(6);
-  await expect(lines.nth(5)).toContainText(words);
+  await expect(entries).toHaveCount(6);
+  await expect(entries.nth(5)).toContainText(words);
   await expect(ticket.getByRole("status").filter({ hasText: words })).toHaveCount(1);
   await expect(status).toHaveValue("open");
-  await expect(lines.nth(2)).toContainText(`Emailed to ${tom}`);
-  await expect(ticket.getByRole("button", { name: "Send again" })).toHaveCount(0);
-  await expect(composer.getByLabel("Your reply")).toHaveValue("One more thing");
+  await expect(entries.nth(2)).toContainText(`Emailed to ${tom}`);
+  await expect(sendAgain).toHaveCount(0);
+  await expect(reply).toHaveValue("One more thing");
   await expect(list.getByRole("listitem").filter({ hasText: "#2 · Tom Baker" })).toContainText("Open");
 
   // The same bounce again changes nothing.
   await expect(await mail.bounce(2)).toHaveText("The last reply on ticket #2 in Smoke Test Co had already bounced. Nothing changed.");
   await page.reload();
-  await expect(lines).toHaveCount(6);
+  await expect(entries).toHaveCount(6);
   await expect(status).toHaveValue("open");
 });
 
@@ -114,8 +111,8 @@ test("a bounce leaves an Open ticket Open and a deleted one as it was, and the n
   const bounced = `The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`;
 
   // Open already: only the mark changes, and the ticket moves up the inbox, above a newer one.
-  const { ticket, lines, status, mark, details, send } = await typeInTicket(page, { email: tom, nameIfNew: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday." });
-  await send("Which address is right?", "Open");
+  const { ticket, entries, status, mark, details, sendReply } = await typeInTicket(page, { email: tom, nameIfNew: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday." });
+  await sendReply("Which address is right?", "Open");
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
   const address = page.url();
   await typeInTicket(page, { email: `sam-${Date.now()}@example.com`, nameIfNew: "Sam Lee", subject: "Broken lamp", message: "It was due on Monday." });
@@ -124,15 +121,15 @@ test("a bounce leaves an Open ticket Open and a deleted one as it was, and the n
   await expect(first).toContainText("Broken lamp");
   await list.getByRole("link", { name: /^Where is my parcel/ }).click();
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
-  const entries = await lines.count();
+  const count = await entries.count();
   await expect(await mail.bounce(2)).toHaveText(bounced);
   await expect(mark(`Couldn't be delivered to ${tom}`)).toBeVisible({ timeout: 75_000 });
   await expect(first).toContainText("Where is my parcel");
   await expect(status).toHaveValue("open");
-  await expect(lines).toHaveCount(entries);
+  await expect(entries).toHaveCount(count);
 
   // Deleted: the mark is all that changed once it is back.
-  await send("All done.", "Solved");
+  await sendReply("All done.", "Solved");
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(bar(page)).toContainText("Ticket #2 deleted.");
@@ -141,15 +138,15 @@ test("a bounce leaves an Open ticket Open and a deleted one as it was, and the n
   await expect(ticket).toBeVisible();
   await expect(mark(`Couldn't be delivered to ${tom}`)).toHaveCount(2);
   await expect(status).toHaveValue("solved");
-  await expect(lines.last()).toContainText("Priya Shah restored the ticket");
-  await expect(lines.nth((await lines.count()) - 2)).toContainText("Priya Shah deleted the ticket");
+  await expect(entries.last()).toContainText("Priya Shah restored the ticket");
+  await expect(entries.nth((await entries.count()) - 2)).toContainText("Priya Shah deleted the ticket");
   await expect(ticket).not.toContainText("A reply couldn't be delivered");
 
   // A corrected address is used from the next reply on; the old marks keep the address that failed.
   const corrected = `corrected-${tom}`;
   await changeEmailOf(page, "Tom Baker", corrected);
   await page.goto(address);
-  await send("Now it should arrive.");
+  await sendReply("Now it should arrive.");
   await expect(toastsOn(page)).toHaveText(`Emailed to ${corrected}`);
   await mark(`Emailed to ${corrected}`).hover();
   await expect(details(`Emailed to ${corrected}`)).toBeVisible();
@@ -191,7 +188,7 @@ test("an email that may contain a virus and one that looks like spam are held, a
   // Make a ticket recovers each, and its sender is sent nothing.
   for (const [subject, number] of [["Your invoice", 2], ["Cheap watches", 3]] as const) {
     await rowOf(page, subject).getByRole("button", { name: "Make a ticket" }).click();
-    await expect(page.getByRole("region", { name: subject }).getByText(new RegExp(`^#${number} · created .+ by email$`))).toBeVisible();
+    await expect(ticketOn(page, subject).ticket.getByText(new RegExp(`^#${number} · created .+ by email$`))).toBeVisible();
   }
   await expect(rows(page)).toHaveCount(0);
   expect((await readCapturedEmails()).filter((m) => m.to === tom)).toHaveLength(0);
@@ -223,12 +220,12 @@ test("a reply on a solved ticket that bounces brings that ticket back to Open an
   for (const [subject, to] of [["Where is my parcel", tom], ["Wrong size", ana]]) {
     await openHere(page, "/inbox");
     await inbox(page).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
-    const ticket = page.getByRole("region", { name: subject });
-    await ticket.getByLabel("Your reply").fill("It's sorted.");
-    await ticket.getByLabel("Then set status to").selectOption("Solved");
-    await ticket.getByRole("button", { name: "Send reply" }).click();
-    await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${to}`);
-    await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("solved");
+    const { status, conversation, reply, setTo, send } = ticketOn(page, subject);
+    await reply.fill("It's sorted.");
+    await setTo.selectOption("Solved");
+    await send.click();
+    await expect(conversation).toContainText(`Emailed to ${to}`);
+    await expect(status).toHaveValue("solved");
   }
 
   await mail.goto("/test-email");
@@ -244,9 +241,8 @@ test("a reply on a solved ticket that bounces brings that ticket back to Open an
   await expect(list.getByRole("link", { name: /^Where is my parcel/ })).toBeVisible();
   await expect(list.getByRole("link", { name: /^Wrong size/ })).toHaveCount(0);
   await list.getByRole("link", { name: /^Where is my parcel/ }).click();
-  const back = page.getByRole("region", { name: "Where is my parcel" });
-  await expect(back.getByLabel("Status", { exact: true })).toHaveValue("open");
-  const conversation = back.getByRole("list", { name: "Conversation" });
+  const { status, conversation } = ticketOn(page, "Where is my parcel");
+  await expect(status).toHaveValue("open");
   await expect(conversation).toContainText(`Couldn't be delivered to ${tom}`);
   await expect(conversation).toContainText("A reply couldn't be delivered, so status changed from Solved to Open");
 });
@@ -286,10 +282,10 @@ test("while Resend is in use, a UK and an EU workspace each receive and answer a
     // The reply goes out from the same address, and the customer's answer to it joins the ticket.
     await openHere(page, "/inbox");
     await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
-    const ticket = page.getByRole("region", { name: "Where is my parcel" });
-    await ticket.getByLabel("Your reply").fill("It's on its way.");
-    await ticket.getByRole("button", { name: "Send reply" }).click();
-    await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${tom}`);
+    const parcel = ticketOn(page, "Where is my parcel");
+    await parcel.reply.fill("It's on its way.");
+    await parcel.send.click();
+    await expect(parcel.conversation).toContainText(`Emailed to ${tom}`);
     const from = `Smoke Test Co Support <${address}>`;
     expect(await sent()).toMatchObject([
       { region, from, replyTo: address, subject: "Re: Where is my parcel [#2]", text: expect.stringContaining("Your reference is #2.") },
@@ -298,7 +294,7 @@ test("while Resend is in use, a UK and an EU workspace each receive and answer a
     await send(address, "Thank you, it came.", "2");
     await expect(outcome).toHaveText("Reply added to ticket #2 in Smoke Test Co. A reply gets no receipt.");
     await page.reload();
-    await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText("Thank you, it came.");
+    await expect(parcel.conversation).toContainText("Thank you, it came.");
   }
   await context.close();
 });
@@ -340,8 +336,8 @@ test("files on a customer's email are on their message, one of another type is l
   // Each message has its own email's files.
   await openHere(page, "/inbox");
   await inbox(page).getByRole("link", { name: /^Broken lid/ }).click();
-  const ticket = page.getByRole("region", { name: "Broken lid" });
-  const messages = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li");
+  const { ticket, conversation } = ticketOn(page, "Broken lid");
+  const messages = conversation.locator(":scope > li");
   const [first, reply] = [messages.filter({ hasText: leftOut }), messages.filter({ hasText: "300 KB" })];
   await expect(first.getByRole("img", { name: "lid-photo.png" })).toBeVisible();
   await expect(first.getByRole("link", { name: "invoice.pdf" })).toHaveCount(0);

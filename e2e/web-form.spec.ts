@@ -6,9 +6,10 @@ import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
   addCustomer, anotherOwner, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
-  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, tabTo, verify,
+  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
 import { inbox, rows, sampleRowStart } from "./inbox-list";
+import { ticketOn } from "./open-ticket";
 
 // The business's page: area 12 of the test pack, docs/test-scripts/area-12-….md. Its form is area 13's, further down.
 const contactUs = (page: Page) => page.getByRole("link", { name: "Contact us" });
@@ -183,7 +184,6 @@ test("the business's page follows the device's dark mode, fits 320 px and works 
 const parcel = { "First name": "Tom", Surname: "Baker", Subject: "Where is my parcel", Message: "It was due on Monday.\nIs it lost?" };
 type Typed = Partial<typeof parcel & { Email: string }>;
 
-const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** A field of the form. In main, which leaves out an earlier page that Next.js keeps, hidden. */
 const formField = (page: Page, label: string) => page.getByRole("main").getByLabel(label, { exact: true });
 const robotBox = (page: Page) => page.getByRole("checkbox", { name: "I'm not a robot" });
@@ -506,23 +506,22 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
   await page.reload();
   await expect(rows(page)).toHaveText([/^<b>Lid<\/b> & "box"/, /^Where is my parcel/, sampleRowStart]);
   await inbox(page).getByRole("link", { name: /^<b>Lid/ }).click();
-  const lid = page.getByRole("region", { name: code.Subject });
+  const lid = ticketOn(page, code.Subject).ticket;
   await expect(lid.getByText(code.Message, { exact: true })).toBeVisible();
   await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
-  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const { ticket, status, priority, assignee, entries } = ticketOn(page, "Where is my parcel");
   const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short" }).format();
   await expect(ticket.getByText(`#2 · created ${today} from the web form`, { exact: true })).toBeVisible();
-  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
-  await expect(ticket.getByLabel("Priority")).toHaveValue("normal");
-  await expect(ticket.getByLabel("Assignee")).toHaveValue("");
-  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-  await expect(lines).toHaveCount(2);
-  await expect(lines.nth(0)).toContainText("Tom Baker");
-  await expect(lines.nth(0)).toContainText("From the web form");
-  await expect(lines.nth(0)).toContainText(/\d{2}:\d{2}/);
-  await expect(lines.nth(0)).toHaveCSS("background-color", colours.message);
-  expect(await lines.nth(0).innerText()).toContain(parcel.Message);
-  await expect(lines.nth(1)).toContainText("Tom Baker created the ticket from the web form");
+  await expect(status).toHaveValue("new");
+  await expect(priority).toHaveValue("normal");
+  await expect(assignee).toHaveValue("");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.nth(0)).toContainText("Tom Baker");
+  await expect(entries.nth(0)).toContainText("From the web form");
+  await expect(entries.nth(0)).toContainText(/\d{2}:\d{2}/);
+  await expect(entries.nth(0)).toHaveCSS("background-color", colours.message);
+  expect(await entries.nth(0).innerText()).toContain(parcel.Message);
+  await expect(entries.nth(1)).toContainText("Tom Baker created the ticket from the web form");
 
   // Whoever sent it is a customer now. The request with code in it came from a Tom Baker too, at another address.
   await page.goto(`${site(subdomain)}/customers`);
@@ -1074,7 +1073,7 @@ test("a customer adds files to a web form request, which reach the store only on
   await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
   await page.reload();
   await inbox(page).getByRole("link", { name: /^Broken lid/ }).click();
-  const first = page.getByRole("region", { name: "Broken lid" }).getByRole("list", { name: "Conversation" }).locator(":scope > li").first();
+  const first = ticketOn(page, "Broken lid").conversation.locator(":scope > li").first();
   for (const name of ["lid.png", "extra-5.png"]) await expect(first.getByRole("img", { name })).toBeVisible();
   await context.close();
 });

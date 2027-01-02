@@ -3,9 +3,10 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
-import { emailsTo, expectBadge, expectFits, openHere, openTicketOn, otherBrowser, site } from "./helpers";
+import { emailsTo, expectBadge, expectFits, openHere, otherBrowser, site } from "./helpers";
 import { inbox, rowOf } from "./inbox-list";
 import { fillInNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
+import { customerPanel, suspend, ticketOn } from "./open-ticket";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
@@ -41,11 +42,11 @@ test("a customer finds their request in My requests and reads it", { tag: "@TC-5
   const parcel = await typeInTicket(page, requestOf(email, "Where is my parcel"));
   await typeInTicket(page, requestOf(email, "Wrong size"));
   await inbox(page).getByRole("link", { name: /Where is my parcel/ }).click();
-  await parcel.send("It is on its way.\nWhat is your postcode?");
-  await parcel.composer.getByRole("radio", { name: "Internal note" }).check();
-  await parcel.composer.getByLabel("Your internal note").fill("Tom rang twice.");
-  await parcel.composer.getByRole("button", { name: "Add note" }).click();
-  await expect(parcel.lines.filter({ hasText: "Tom rang twice." })).toBeVisible();
+  await parcel.sendReply("It is on its way.\nWhat is your postcode?");
+  await parcel.asNote.check();
+  await parcel.note.fill("Tom rang twice.");
+  await parcel.addNote.click();
+  await expect(parcel.entries.filter({ hasText: "Tom rang twice." })).toBeVisible();
 
   await customer.reload();
   await expect(requestRows(customer)).toHaveCount(2);
@@ -136,7 +137,7 @@ test("a customer opens a file on their request, and another customer can't at th
   ]);
   await create.click();
   await expect(sheet).toHaveCount(0);
-  await expect(openTicketOn(page, "Cracked kettle lid").ticket).toBeVisible();
+  await expect(ticketOn(page, "Cracked kettle lid").ticket).toBeVisible();
 
   await openHere(tom, "/portal/2");
   const files = requestMessages(tom).first().getByRole("list", { name: "Files" }).getByRole("listitem");
@@ -176,7 +177,7 @@ test("a customer searches their requests, chooses a status and clears the search
 
   // #2 is solved and #3 is open; the sample is #1. "It was due on Monday." is the message of both.
   const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
-  await lid.send("A new lid is on its way.", "Solved");
+  await lid.sendReply("A new lid is on its way.", "Solved");
   await typeInTicket(page, requestOf(email, "Kettle too loud"));
 
   await openMyRequests(customer, "Tom Baker");
@@ -246,7 +247,7 @@ test("a customer's reply on a solved request opens it again, and waits in Held w
 
   // #2, as the sample is #1.
   const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
-  await lid.send("A new lid is on its way.", "Solved");
+  await lid.sendReply("A new lid is on its way.", "Solved");
   await expect(lid.status).toHaveValue("solved");
 
   await openHere(customer, "/portal/2");
@@ -274,18 +275,17 @@ test("a customer's reply on a solved request opens it again, and waits in Held w
   // Staff get it as an emailed reply, with nothing under it about how it came.
   await page.reload();
   await expect(lid.status).toHaveValue("open");
-  await expect(lid.lines.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
-  const reply = lid.lines.filter({ hasText: "It never came." });
+  await expect(lid.entries.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
+  const reply = lid.entries.filter({ hasText: "It never came." });
   await expect(reply).toBeVisible();
   await expect(reply.getByText(/Added by|By email|web form|portal/i)).toHaveCount(0);
   expect(await emailsTo(email)).toHaveLength(emailsBefore);
 
   // Solved again, and then he is suspended: what he sends next looks sent to him.
   await lid.status.selectOption("Solved");
-  await expect(lid.lines.last()).toContainText("changed status from Open to Solved");
-  await page.getByRole("region", { name: "Customer", exact: true }).getByRole("link", { name: "Open customer" }).click();
-  await page.getByRole("button", { name: "Suspend customer" }).click();
-  await expect(page.getByRole("button", { name: "Lift suspension" })).toBeVisible();
+  await expect(lid.entries.last()).toContainText("changed status from Open to Solved");
+  await customerPanel(page).getByRole("link", { name: "Open customer" }).click();
+  await suspend(page, page.getByRole("button", { name: "Lift suspension" }));
   await customer.reload();
   await expect(solved).toBeVisible();
   await box.fill("Is anyone there?");
@@ -301,8 +301,8 @@ test("a customer's reply on a solved request opens it again, and waits in Held w
   await expect(held.getByText(/Added by|By email|web form|portal/i)).toHaveCount(0);
   await held.getByRole("button", { name: "Make a ticket" }).click();
   await expect(lid.status).toHaveValue("open");
-  await expect(lid.lines.filter({ hasText: "Is anyone there?" })).toBeVisible();
-  await expect(lid.lines.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
+  await expect(lid.entries.filter({ hasText: "Is anyone there?" })).toBeVisible();
+  await expect(lid.entries.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
 
   await customer.reload();
   await expect(requestMessages(customer).last()).toContainText("Is anyone there?");

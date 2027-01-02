@@ -6,9 +6,10 @@ import {
   signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 import { inbox, nothingOpen, sampleRow } from "./inbox-list";
+import { ticketOn } from "./open-ticket";
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
-const sampleTicket = (page: Page) => page.getByRole("region", { name: sampleSubject });
+const sampleTicket = (page: Page) => ticketOn(page, sampleSubject).ticket;
 /** The avatar of this person. By its label, not its role, as the page behind an open sheet can't be used. */
 const avatar = (page: Page, name = "Priya Shah") => page.locator(`button[aria-label="Your account: ${name}"]`).filter({ visible: true });
 const menu = (page: Page) => page.getByRole("menu", { name: "Your account" });
@@ -449,7 +450,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await expect(surname(page)).toHaveValue("Khan");
   await cancel(page).click();
   await sampleRow(page).click();
-  const assignee = sampleTicket(page).getByLabel("Assignee");
+  const { assignee } = ticketOn(page, sampleSubject);
   await expect(assignee.locator("option:checked")).toHaveText("Aisha Khan");
   await expect(assignee).not.toContainText(/Maximilian|Priya/);
   await nav(page).getByRole("link", { name: "Inbox" }).click();

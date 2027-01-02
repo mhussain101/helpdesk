@@ -7,10 +7,7 @@ import type { SourceFile } from "./test-scripts.mts";
  * Names that two files still define, until their ticket moves them (#459). This list only gets shorter: a helper moved to its
  * driver comes off it, and nothing goes on it.
  */
-export const notYetMoved = [
-  "country", "createTicket", "emailsTo", "expectNoLightBox", "expectOutlined", "line", "number", "open", "openTicket", "saveChanges", "suspend",
-  "thread", "ticketOn", "time", "title",
-];
+export const notYetMoved = ["country", "emailsTo", "expectNoLightBox", "expectOutlined", "number", "saveChanges"];
 
 /** "a, b and c" */
 const inWords = new Intl.ListFormat("en-GB");
