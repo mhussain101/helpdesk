@@ -24,6 +24,3 @@ export function uploadLinkFileErrors(files: { name: string; size: number }[]): s
   if (files.length > FILES_MAX) errors.push(`You can send at most ${FILES_MAX} files`);
   return errors;
 }
-
-/** "1 file", "2 files": in their message on the ticket, "Sent 2 files", and its history line. */
-export const fileCount = (count: number) => (count === 1 ? "1 file" : `${count} files`);

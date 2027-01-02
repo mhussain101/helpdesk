@@ -3,9 +3,8 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
-import { z } from "zod";
 import { FILES_NOT_UPLOADED } from "@/features/files/file-rules";
-import type { PublicUploads } from "@/features/files/public-uploads";
+import { chosenFiles, type PublicUploads } from "@/features/files/public-uploads";
 import { deployment } from "@/features/tenancy/site";
 import { sendPlaced } from "@/features/tickets/send-placed";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
@@ -15,8 +14,6 @@ import { sendFiles, startSending } from "./send-files";
 
 /** What the page is told. errors: a line for each thing wrong with the files. uploads: nothing is wrong, and it is to upload them there. */
 export type SendFilesState = { errors: string[]; uploads?: PublicUploads };
-
-const chosenFiles = z.array(z.object({ name: z.string(), size: z.number().int().nonnegative() }));
 
 /** "Send files" on the page of an upload link (#506): where the browser may upload the files chosen, for sendFilesAction. */
 export async function startSendingAction(token: string, files: { name: string; size: number }[]): Promise<SendFilesState> {

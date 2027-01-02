@@ -3,6 +3,7 @@
 // The files wait where any upload does; once all are there they are copied into the folder they are kept in, and it is the copies that are
 // checked and kept.
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 import type { UploadTarget } from "@/lib/file-store";
 import { scramble } from "@/lib/secret";
 import { isReally } from "./file-content";
@@ -25,6 +26,9 @@ export type PublicUploads = { pass: string; targets: UploadTarget[] };
 
 /** What a pass says. goodFor: the one thing it is for, such as a held request's ID. */
 type Pass = { goodFor: string; until: number; uploads: { uploadId: string; name: string }[] };
+
+/** The files chosen, as the browser says them. */
+export const chosenFiles = z.array(z.object({ name: z.string(), size: z.number().int().nonnegative() }));
 
 export const publicFileName = (name: string) => nameOf(name).toWellFormed();
 

@@ -6,7 +6,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { customer, ticket, uploadLink } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
-import { storageShown } from "@/features/files/file-rules";
+import { STORAGE_MAX_BYTES } from "@/features/files/file-rules";
 import { storageUsed } from "@/features/files/storage-used";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { UPLOAD_LINK_DAYS } from "./upload-link-words";
@@ -48,11 +48,11 @@ export async function requestOf(db: Pick<WorkspaceDb, "select">, token: string, 
 
 /**
  * What the page of a link says of its request, and all it may say; null when the link doesn't work, or never existed. Opening it changes
- * nothing. full: the workspace has no room left for files, going by what its own Settings says (storageShown).
+ * nothing. full: the workspace has no room left for files.
  */
 export async function openUploadLink(db: Pick<WorkspaceDb, "select">, token: string, now = new Date()): Promise<{ subject: string; number: number; full: boolean } | null> {
   const found = await requestOf(db, token, now);
-  return found && { subject: found.subject, number: found.number, full: storageShown(await storageUsed(db, now)).full };
+  return found && { subject: found.subject, number: found.number, full: (await storageUsed(db, now)) >= STORAGE_MAX_BYTES };
 }
 
 /** Uses a link up, as it is good for one sending. False when a newer link has taken its place meanwhile. */

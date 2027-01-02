@@ -107,10 +107,13 @@ export function leftOutLine(leftOut: LeftOut[], audience: FilesAudience = "staff
   return `Left out: ${leftOut.map(({ name, reason }) => `${name} (${why[reason]})`).join(", ")}`;
 }
 
+/** "1 file", "2 files". */
+export const fileCount = (count: number) => (count === 1 ? "1 file" : `${count} files`);
+
 /** "2 files: lid.jpg (2 MB), invoice.pdf (300 KB). Open the ticket to see them." what: how to see one, less its last word. */
 export function filesLine(files: { name: string; size: number }[], what: "Open the ticket to see" | "Make a ticket to open"): string {
   const one = files.length === 1;
-  return `${one ? "1 file" : `${files.length} files`}: ${files.map(({ name, size }) => `${name} (${fileSize(size)})`).join(", ")}. ${what} ${one ? "it" : "them"}.`;
+  return `${fileCount(files.length)}: ${files.map(({ name, size }) => `${name} (${fileSize(size)})`).join(", ")}. ${what} ${one ? "it" : "them"}.`;
 }
 
 /**

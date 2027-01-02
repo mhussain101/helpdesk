@@ -323,18 +323,19 @@ of the wording before it, and that thing is the owner's only if the row says so.
   to see your requests" (left out while the portal is off). A signed-in customer lands on My requests with "Files sent.
   Acme Support has your 2 files." One file: "has your file". [#498, decision 186]
   - It is a page of its own, so a reload keeps it. Opened by someone who sent nothing, it leads to the web form.
-    [#506, decision 506.2]
+    [#506, decision 506.1]
 - **A link that no longer works**: "This link no longer works", "Your files were sent already, or the link has expired.
   To send more, reply to Acme Support's email." and the button "Contact us". [#168, decision 144] **Storage full**:
-  "Files can't be sent right now", "Reply to Acme Support's email to let them know." It shows when less than 1 MB is left,
-  and after "Send files" when the files chosen don't fit; the link still works. [#506, decisions 506.1, 506.2]
+  "Files can't be sent right now", "Reply to Acme Support's email to let them know." It shows when the page is
+  opened with no room left, and after "Send files" when the files chosen don't fit; the link still works. [#506, decision
+  506.1]
 
 ### What staff see
 
 - **History lines**: "Solved by customer" when they press Mark as solved (the rule above); a portal reply writes the
   line an email reply writes, "Tom Baker replied, so status changed from Pending to Open" (`email.md`); "Priya Shah sent
   an upload link"; "Tom Baker sent 2 files by the upload link" ("1 file"), and then the line that says the status
-  changed [decision 506.3]; a CC added in the portal reads as one copied
+  changed [decision 506.2]; a CC added in the portal reads as one copied
   in by email, "Tom Baker copied in Ana Diaz". [#168, decisions 143, 146]
 - **The customer's page**: "Login" with "Has a login since 26 Dec 2026" or "No login"; the buttons "Send password
   reset", "Sign out everywhere" and "End login". The ticket's customer panel shows the line without the buttons.

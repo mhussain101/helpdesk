@@ -282,9 +282,10 @@ describe("all or nothing", () => {
 
 describe("with the workspace's 1 GB full", () => {
   it("the page says so as it is opened with no room left, and the link works again once there is", async () => {
-    await fill(1024 * MB - 1024);
+    await fill(1024 * MB);
     expect(await openUploadLink(acme, token, MADE)).toMatchObject({ full: true });
     await acme.delete(ticketFile);
+    await fill(1024 * MB - 1);
     expect(await openUploadLink(acme, token, MADE)).toMatchObject({ full: false });
   });
 

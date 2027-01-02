@@ -2,7 +2,7 @@
 // with people's names looked up. A new kind doesn't compile until it has its words here. They are words only: the inbox screen makes
 // the names and values bold and the ticket a link.
 import { CCS_MAX } from "@/db/workspace-schema";
-import { fileCount } from "@/features/upload-links/upload-link-words";
+import { fileCount } from "@/features/files/file-rules";
 import { PRIORITY_LABELS, STATUS_LABELS, type CameBy } from "./labels";
 import type { ThreadEntry } from "./open-ticket";
 

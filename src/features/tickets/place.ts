@@ -7,10 +7,10 @@ import { customer, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerFor, emailOf, fillName, rememberAddress } from "@/features/customers/customers";
 import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
+import { fileCount } from "@/features/files/file-rules";
 import { recordFiles, type FileDeps, type KeptFile } from "@/features/files/files";
 import { copyHeldFiles, recordLeftOut, storeFiles, type NewFile } from "@/features/files/incoming-files";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
-import { fileCount } from "@/features/upload-links/upload-link-words";
 import type { Person } from "@/lib/mailer";
 import { copyIn } from "./ccs";
 import type { MadeTicket } from "./ticket-change";
@@ -161,14 +161,14 @@ function putOn(tx: Tx, address: string, message: Message, letBy: string | null, 
     case "web_form":
       return make(tx, message.by, address, message, letBy);
     case "upload_link":
-      return join(tx, address, message);
+      return joinWithFiles(tx, address, message);
     default:
       return joinOrMake(tx, address, answering(message), letBy, now, cameAt);
   }
 }
 
 /** Files sent by an upload link join its ticket, as the message "Sent 2 files". */
-async function join(tx: Tx, address: string, { ticket: { id: ticketId, number }, files }: UploadLinkMessage): Promise<On> {
+async function joinWithFiles(tx: Tx, address: string, { ticket: { id: ticketId, number }, files }: UploadLinkMessage): Promise<On> {
   const added = await addCustomerReply(tx, ticketId, { address, body: `Sent ${fileCount(files.length)}`, mailMessageId: null, writtenTo: null, byUploadLink: files.length });
   if (!added) throw new Error(`Ticket ${ticketId} takes no files from its customer.`);
   return { ticketId, number, ...added, joined: true };
