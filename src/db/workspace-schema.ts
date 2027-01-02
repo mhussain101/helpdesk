@@ -305,7 +305,7 @@ export const customerSignUpBrowser = pgTable(
 
 // Limit per IP address on customers' sign-in (#484, ADR 0007): failed sign-ins here from one IP address in its current 15-minute window,
 // which starts at its first. Kept by features/customer-logins/ip-limit; the next failed sign-in here after a
-// row's window has passed deletes it.
+// row's window has passed deletes it, or the daily job.
 export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip", {
   ip: text("ip").primaryKey(),
   failures: integer("failures").notNull(),
@@ -314,7 +314,7 @@ export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip
 
 // When the sign-up page's emails went to each address in the last 24 hours (#486), whichever sign-up they were for. One that was asked for and
 // kept back (a suspended customer's, one past the day's 200) is here too, as the page mustn't tell. Kept by
-// features/customer-logins/sign-up-emails; the next such email deletes an address with none in the last 24 hours.
+// features/customer-logins/sign-up-emails; the next such email, or the daily job, deletes an address with none in the last 24 hours.
 export const customerSignUpEmails = pgTable("customer_sign_up_emails", {
   /** In lower case. */
   email: text("email").primaryKey(),
@@ -322,7 +322,7 @@ export const customerSignUpEmails = pgTable("customer_sign_up_emails", {
 });
 
 // Limit per IP address on a customer's "Send the email again" (#486, ADR 0007): presses here from one IP address in its current hour, which
-// starts at its first. Kept by features/customer-logins/ip-limit; the next press here after a row's hour has passed deletes it.
+// starts at its first. Kept by features/customer-logins/ip-limit; the next press here after a row's hour has passed deletes it, or the daily job.
 export const customerResendPressByIp = pgTable("customer_resend_press_by_ip", {
   ip: text("ip").primaryKey(),
   presses: integer("presses").notNull(),
@@ -332,6 +332,7 @@ export const customerResendPressByIp = pgTable("customer_resend_press_by_ip", {
 // Limits per IP address on "Forgot password?" (#555): presses here with a valid email from one IP address in its current hour, which starts
 // at its first. The customer page and the staff page count apart (ADR 0015), so each has its table. Kept by
 // features/customer-logins/ip-limit and features/auth/password-reset; the next press on that page after a row's hour has passed deletes it.
+// The daily job deletes the customers' too.
 export const customerResetPressByIp = pgTable("customer_reset_press_by_ip", {
   ip: text("ip").primaryKey(),
   presses: integer("presses").notNull(),

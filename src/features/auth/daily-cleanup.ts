@@ -11,13 +11,15 @@
 // - The scrambled IP addresses of "Forgot your subdomain?" whose hour has passed are forgotten, if no press has done it (#218).
 // In every workspace's own database, every expired session gets its "Signed out after 12 hours idle" row and is closed
 //   (#43), a ticket deleted 30 days ago is erased with its files (#93, #195, TKT-09), and so is a held message whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
-//   Forwarding tests sent 30 days ago are forgotten (#203).
+//   Forwarding tests sent 30 days ago are forgotten (#203), and so is what customers' logins leave behind (#488): unfinished sign-ups after 7 days, old reset
+//   links, ended sessions, and the addresses and IP addresses that their limits no longer need.
 import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, lte, notExists } from "drizzle-orm";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import { heldBefore, letGo, releaseOldSubdomains } from "@/db/workspace-list";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import { cleanUpCustomerLogins } from "@/features/customer-logins/daily-cleanup";
 import { forgetOldStaffEmails } from "@/features/email-counts/staff-emails";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
 import { forgetOldForwardingTests } from "@/features/settings/support-addresses";
@@ -87,8 +89,8 @@ async function deleteUnfinishedSignUps({ db, main }: { db: RegionDb; main: MainD
 }
 
 /**
- * In every workspace database, one after another: closes expired sessions, and erases deleted tickets and held messages
- * whose days are up. One that fails is logged and counted, and doesn't stop the rest; the next day's job tries it again.
+ * In every workspace database, one after another: closes expired sessions, deletes what customers' logins left behind, and erases
+ * deleted tickets and held messages whose days are up. One that fails is logged and counted, and doesn't stop the rest; the next day's job tries it again.
  */
 async function cleanUpWorkspaces(workspaces: WorkspaceDirectory, store: FileStore) {
   let idleSignOuts = 0;
@@ -99,6 +101,7 @@ async function cleanUpWorkspaces(workspaces: WorkspaceDirectory, store: FileStor
     try {
       const db = await workspaces.open(workspaceId);
       idleSignOuts += await closeEveryExpiredSession(db);
+      await cleanUpCustomerLogins(db);
       await forgetOldForwardingTests(db);
       // Last: they need the file store too, which must not hold up the rest when it is down.
       const files = { store, workspace: { id: workspaceId, region } };

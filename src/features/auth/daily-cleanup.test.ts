@@ -1,24 +1,36 @@
 // Daily cleanup (#47, D65, baseline §1b): unfinished sign-ups are deleted 7 days after their first submit, every
-// expired session gets its idle sign-out row, and deleted tickets are erased after 30 days (#93). Real Postgres
-// (PGlite, in memory), the test mail service and a fake clock, through the real sign-up, change-email, sign-in and
-// ticket paths.
-import { eq } from "drizzle-orm";
+// expired session gets its idle sign-out row, deleted tickets are erased after 30 days (#93), and what customers' logins leave
+// behind goes (#488). Real Postgres (PGlite, in memory), the test mail service and a fake clock, through the real sign-up,
+// change-email, sign-in and ticket paths.
+import { eq, getTableName, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { emailsSentToAddress, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
-import { forwardingTest, customer, heldMessage, message, session, signInEvent, ticket, ticketEvent, user as staffLogin } from "@/db/workspace-schema";
+import {
+  account, customer, customerAccount, customerLogin, customerResendPressByIp, customerResetPressByIp, customerSession, customerSignInFailureByIp, customerSignUp,
+  customerSignUpBrowser, customerSignUpEmails, customerVerification, forwardingTest, heldMessage, message, outgoingEmail, session, signInEvent, ticket, ticketEvent,
+  user as staffLogin, verification,
+} from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
 import { databaseNameFor, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
+import { createCustomerAuth } from "@/features/customer-logins/auth";
+import { emailSignUpLink, openSignUpLink, sendAgain, signedInCustomer, signIn as customerSignIn, signUp as customerSignUpWith } from "@/features/customer-logins/customer-logins";
+import { requestPasswordReset as requestCustomerReset, resetLinkWorks, resetPassword as resetCustomerPassword } from "@/features/customer-logins/password-reset";
 import { deleteTicket, restoreTicket } from "@/features/tickets/deleted-tickets";
 import { createTicket } from "@/features/tickets/new-ticket";
+import { STAND_IN_PASS } from "@/features/web-form/bot-check";
+import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { ACME } from "@/test/acme";
+import { testBrowser, type TestBrowser } from "@/test/browser";
+import { testSender } from "@/test/customer-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { makeWorkspace, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { cleanUpRegions, runDailyCleanup } from "./daily-cleanup";
+import { requestPasswordReset as requestStaffReset } from "./password-reset";
 import { closeEveryExpiredSession } from "./sign-in-audit";
 import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
@@ -330,6 +342,207 @@ describe("deleted tickets (#93)", () => {
     error.mockRestore();
     // The next day's job gets the one that was missed.
     expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ erasedTickets: 1, failedWorkspaces: 0 });
+  });
+});
+
+describe("customers' logins (#488)", () => {
+  const HOME = "203.0.113.7";
+  const OFFICE = "198.51.100.20";
+  const leakedPasswords = fixedLeakedPasswords([]);
+  const run = (directory = workspaces) => runDailyCleanup({ regionDbs, main, workspaces: directory, store: testFileStore() });
+
+  /** A business's customer pages, and what they have emailed. */
+  function pagesOf(own: WorkspaceDb) {
+    const by = testSender(own);
+    const auth = createCustomerAuth(own, { nextjs: false });
+    const tokenInLast = () => new URL(by.mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+    const visit = (browser: TestBrowser) => ({ db: own, auth: browser.at(auth), headers: browser.headers() });
+    return {
+      own, by,
+      /** Signs up, and is sent the link. */
+      async signUp(email: string) {
+        const made = await customerSignUpWith({ db: own, leakedPasswords, botCheck: async () => "passed", ip: null }, { firstName: "Tom", surname: "Baker", email, password, botCheck: STAND_IN_PASS });
+        if (!made.ok) throw new Error("sign-up refused");
+        await emailSignUpLink(by, made.signUpId);
+        return { waiting: made.waiting, token: tokenInLast() };
+      },
+      async sendAgain(waiting: string, ip: string | null = null) {
+        const pressed = await sendAgain({ db: own, ip }, waiting);
+        if (pressed.state !== "sent") throw new Error(`not sent: ${pressed.state}`);
+        await emailSignUpLink(by, pressed.signUpId);
+        return { waiting, token: tokenInLast() };
+      },
+      open: (link: { token: string; waiting?: string }, browser = testBrowser()) => openSignUpLink(visit(browser), link),
+      /** In a new browser unless one is given. ip: an address to count a failure for. */
+      async signIn(email: string, { browser = testBrowser(), secret = password, ip }: { browser?: TestBrowser; secret?: string; ip?: string } = {}) {
+        const { headers, ...rest } = visit(browser);
+        if (ip) headers.set("x-forwarded-for", ip);
+        return customerSignIn({ ...rest, headers }, { email, password: secret });
+      },
+      whoIsIn: async (browser: TestBrowser) => (await signedInCustomer(visit(browser)))?.email ?? null,
+      async askForReset(email: string, ip: string | null = null) {
+        expect(await requestCustomerReset({ by, auth, ip }, { email })).toEqual({ ok: true });
+        return by.mails.length > 0 ? tokenInLast() : "";
+      },
+      resetWorks: (token: string) => resetLinkWorks({ auth }, token),
+      reset: (token: string) => resetCustomerPassword({ ...visit(testBrowser()), leakedPasswords }, { token, password: "brand-new-horse-2" }),
+    };
+  }
+  const acmePages = async () => pagesOf(await makeWorkspace({ main, workspaces }, ACME));
+  /** Presses "Send the email again" every 23 hours after its sign-up, as far as until (both from the start): a browser waits 24 hours from each press. */
+  async function keepSendingAgain(pages: ReturnType<typeof pagesOf>, waiting: string, { signedUp, until }: { signedUp: number; until: number }) {
+    let link = { waiting, token: "" };
+    for (let ms = signedUp + 23 * HOUR; ms < until; ms += 23 * HOUR) {
+      at(ms);
+      link = await pages.sendAgain(waiting);
+    }
+    return link;
+  }
+  const emailsOf = async (own: WorkspaceDb) => (await own.select({ email: customerSignUp.email }).from(customerSignUp)).map(({ email }) => email);
+
+  it("an unfinished sign-up goes 7 days after it was first sent, with its browsers, in every workspace; one of 6 days stays and still confirms", async () => {
+    const acme = await acmePages();
+    const bolt = pagesOf(await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt", dataRegion: "uk" }));
+    for (const pages of [acme, bolt]) await pages.signUp("old@example.com");
+    at(DAY);
+    const recent = [];
+    for (const pages of [acme, bolt]) recent.push({ pages, link: await pages.signUp("recent@example.com") });
+    for (const each of recent) each.link = await keepSendingAgain(each.pages, each.link.waiting, { signedUp: DAY, until: 7 * DAY });
+
+    at(7 * DAY);
+    const sent = [acme, bolt].map(({ by }) => by.tries.length);
+    expect(await run()).toMatchObject({ failedWorkspaces: 0 });
+    expect([acme, bolt].map(({ by }) => by.tries.length)).toEqual(sent);
+    for (const { pages, link } of recent) {
+      expect(await emailsOf(pages.own)).toEqual(["recent@example.com"]);
+      expect(await pages.own.$count(customerSignUpBrowser)).toBe(1);
+      expect(await pages.open(link)).toEqual({ outcome: "signed-in" });
+    }
+  });
+
+  it("a sign-up whose email was sent again yesterday goes all the same, and not a minute before its 7 days", async () => {
+    const acme = await acmePages();
+    const { waiting } = await acme.signUp("tom@example.com");
+    await keepSendingAgain(acme, waiting, { signedUp: 0, until: 7 * DAY });
+    at(7 * DAY - MINUTE);
+    await run();
+    expect(await emailsOf(acme.own)).toEqual(["tom@example.com"]);
+    at(7 * DAY);
+    await run();
+    expect(await emailsOf(acme.own)).toEqual([]);
+    expect(await acme.own.$count(customerSignUpBrowser)).toBe(0);
+  });
+
+  it("reset links that were used or are past their 60 minutes go; one that still works stays and works", async () => {
+    const acme = await acmePages();
+    for (const email of ["used@example.com", "old@example.com", "new@example.com"]) await acme.open(await acme.signUp(email));
+    const used = await acme.askForReset("used@example.com");
+    expect(await acme.reset(used)).toEqual({ ok: true });
+    await acme.askForReset("old@example.com");
+    at(MINUTE);
+    const works = await acme.askForReset("new@example.com");
+    expect(await acme.own.$count(customerVerification)).toBe(2);
+
+    at(HOUR);
+    await run();
+    expect(await acme.own.$count(customerVerification)).toBe(1);
+    expect(await acme.resetWorks(works)).toBe(true);
+    expect(await acme.reset(works)).toEqual({ ok: true });
+  });
+
+  it("a session with no visit for 30 days goes; one with a visit yesterday stays and is still signed in", async () => {
+    const acme = await acmePages();
+    // Opened in another browser, which signs nobody in.
+    await acme.open({ token: (await acme.signUp("tom@example.com")).token });
+    const [idle, visited] = [testBrowser(), testBrowser()];
+    for (const browser of [idle, visited]) expect(await acme.signIn("tom@example.com", { browser })).toEqual({ ok: true });
+    at(29 * DAY);
+    expect(await acme.whoIsIn(visited)).toBe("tom@example.com");
+
+    at(30 * DAY - MINUTE);
+    await run();
+    expect(await acme.own.$count(customerSession)).toBe(2);
+    at(30 * DAY);
+    await run();
+    expect(await acme.own.$count(customerSession)).toBe(1);
+    expect(await acme.whoIsIn(visited)).toBe("tom@example.com");
+    expect(await acme.whoIsIn(idle)).toBeNull();
+  });
+
+  it("an IP address goes 15 minutes after its first failed sign-in; one still in its 15 minutes stays, with its count", async () => {
+    const acme = await acmePages();
+    await acme.signIn("nobody@example.com", { ip: HOME });
+    at(MINUTE);
+    for (let i = 0; i < 2; i++) await acme.signIn("nobody@example.com", { ip: OFFICE });
+    at(15 * MINUTE);
+    await run();
+    expect(await acme.own.select().from(customerSignInFailureByIp)).toEqual([{ ip: OFFICE, failures: 2, windowStartedAt: new Date(start.getTime() + MINUTE) }]);
+  });
+
+  it("so do those of Send the email again and Forgot password after their hour, and an address with no sign-up email for 24 hours", async () => {
+    const acme = await acmePages();
+    const old = await acme.signUp("old@example.com");
+    at(23 * HOUR);
+    const recent = await acme.signUp("recent@example.com");
+    at(23 * HOUR + MINUTE);
+    await acme.sendAgain(old.waiting, HOME);
+    await acme.askForReset("nobody@example.com", HOME);
+    at(23 * HOUR + 2 * MINUTE);
+    await acme.sendAgain(recent.waiting, OFFICE);
+    await acme.askForReset("nobody@example.com", OFFICE);
+
+    at(24 * HOUR + MINUTE);
+    await run();
+    for (const table of [customerResendPressByIp, customerResetPressByIp]) expect((await acme.own.select().from(table)).map(({ ip }) => ip)).toEqual([OFFICE]);
+    const counted = async () => (await acme.own.select({ email: customerSignUpEmails.email }).from(customerSignUpEmails)).map(({ email }) => email);
+    expect((await counted()).sort()).toEqual(["old@example.com", "recent@example.com"]);
+    at(47 * HOUR + MINUTE);
+    await run();
+    expect(await counted()).toEqual(["recent@example.com"]);
+  });
+
+  it("every login and customer, and every staff login, session and link, stays as it was, and nobody is emailed", async () => {
+    const owner = await newOwner("priya@example.com", "acme");
+    const acme = pagesOf(owner.db);
+    await acme.open(await acme.signUp("tom@example.com"));
+    await acme.signUp("unfinished@example.com");
+    at(31 * DAY);
+    await owner.auth.api.signInEmail({ body: { email: "priya@example.com", password } });
+    await requestStaffReset({ workspace: { auth: owner.auth, db: owner.db }, ip: null }, { email: "priya@example.com" });
+    const kept = () => Promise.all([customerLogin, customerAccount, customer, staffLogin, account, session, verification, signInEvent, outgoingEmail].map(async (table) => [getTableName(table), await owner.db.select().from(table)]));
+    const before = await kept();
+    const mails = [acme.by.tries.length, owner.chat.mails.length];
+    for (const [name, rows] of before) expect(rows, String(name)).not.toEqual([]);
+
+    await run();
+    expect(await kept()).toEqual(before);
+    expect([acme.by.tries.length, owner.chat.mails.length]).toEqual(mails);
+    expect(await emailsOf(owner.db)).toEqual([]);
+  });
+
+  it("a workspace where this fails is logged with no name or address, and the others are cleaned", async () => {
+    const acme = await acmePages();
+    vi.setSystemTime(Date.now() + 1000);
+    const bolt = pagesOf(await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }));
+    for (const pages of [acme, bolt]) {
+      await pages.signUp("tom@example.com");
+      await pages.signIn("nobody@example.com", { ip: HOME });
+    }
+    await acme.own.execute(sql`alter table customer_sign_up rename to customer_sign_up_away`);
+
+    at(8 * DAY);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await run()).toMatchObject({ failedWorkspaces: 1 });
+    const logged = error.mock.calls.map((call) => call.join(" "));
+    error.mockRestore();
+    expect(logged).toEqual([expect.stringContaining("w-acme")]);
+    for (const personal of ["tom@", "baker", "example.com", HOME]) expect(logged[0].toLowerCase()).not.toContain(personal);
+    expect(await emailsOf(bolt.own)).toEqual([]);
+
+    // The next day's job gets the one that was missed.
+    await acme.own.execute(sql`alter table customer_sign_up_away rename to customer_sign_up`);
+    expect(await run()).toMatchObject({ failedWorkspaces: 0 });
+    expect(await emailsOf(acme.own)).toEqual([]);
   });
 });
 
