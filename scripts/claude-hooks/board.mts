@@ -1,19 +1,24 @@
 // The project board (docs/agents/issue-tracker.md, "Project board"): moving a ticket on it, and reading which are started.
-import { repoName, runGh } from "./hook.mts";
+import { gh, graphql, repoName } from "./hook.mts";
 
 // The board "Helpdesk", its field Status and that field's option "In progress" (`gh project field-list 1`).
 const BOARD = { number: "1", id: "PVT_kwHOBOkblc4BwlJz", status: "PVTSSF_lAHOBOkblc4BwlJzzhug1Aw", inProgress: "9c73b742" };
 
-/** Moves the ticket's card to In progress. `gh project` works only over GraphQL, which a cloud session's network refuses. */
+/**
+ * Moves the ticket's card to In progress. Only GraphQL can, which a cloud session's network refuses. Not with `gh project`: it always asks
+ * for an organization's name too, which GitHub refuses a token with only the scope `project`, as the workflow's is.
+ */
 export async function moveToInProgress(number: number): Promise<void> {
-  const url = `https://github.com/${repoName()}/issues/${number}`;
-  // Gives the card that is there already, if there is one. The board belongs to whoever `gh` is signed in as: the owner.
-  const added = await runGh(["project", "item-add", BOARD.number, "--owner", "@me", "--url", url, "--format", "json"]);
-  const { id } = JSON.parse(added) as { id: string };
-  await runGh([
-    "project", "item-edit", "--id", id, "--project-id", BOARD.id, "--field-id", BOARD.status,
-    "--single-select-option-id", BOARD.inProgress,
-  ]);
+  const { node_id: issue } = JSON.parse(await gh(`/repos/${repoName()}/issues/${number}`)) as { node_id: string };
+  // Gives the card that is there already, if there is one.
+  const added = (await graphql(
+    "mutation ($board: ID!, $issue: ID!) { addProjectV2ItemById(input: { projectId: $board, contentId: $issue }) { item { id } } }",
+    { board: BOARD.id, issue },
+  )) as { addProjectV2ItemById: { item: { id: string } } };
+  await graphql(
+    "mutation ($board: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: { projectId: $board, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }) { projectV2Item { id } } }",
+    { board: BOARD.id, item: added.addProjectV2ItemById.item.id, field: BOARD.status, option: BOARD.inProgress },
+  );
 }
 
 /** A ticket in one of these is being built, or is finished. */

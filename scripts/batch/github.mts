@@ -22,6 +22,8 @@ export type Pull = {
   automatic: boolean;
 };
 export type Run = { id: number; result: Result; attempt: number };
+/** `at`: when it ended. */
+export type EndedRun = { id: number; failed: boolean; url: string; at: Date };
 /** `parent` and `blockers` are GitHub's own links. `blockers` counts the closed ones too. */
 export type Issue = {
   number: number; title: string; body: string; url: string; labels: string[]; parent: number | null; blockers: number;
@@ -96,6 +98,8 @@ export interface GitHub {
   dispatch(workflow: string, inputs?: Record<string, string>, ref?: string): Promise<void>;
   /** Whether a run of this workflow is waiting or going whose name ends with `name`, or that is on the commit `sha`. */
   isRunning(workflow: string, name: string, sha?: string): Promise<boolean>;
+  /** The runs of this workflow that passed or failed, among its last 100, newest first. Never a fork's. */
+  endedRuns(workflow: string): Promise<EndedRun[]>;
   fileAt(path: string, ref: string): Promise<string>;
 }
 
@@ -104,6 +108,8 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- Gi
 const BOT = "github-actions[bot]";
 /** GitHub Actions' own app: a check of the same name from anywhere else doesn't count. */
 const ACTIONS_APP = 15368;
+/** How a run ends that went wrong. .github/workflows/batch.yml has the same list. */
+export const FAILED = ["failure", "timed_out", "startup_failure"];
 /** A second run of these takes the place of the first, so asking for one twice does no harm. */
 const SAFE_TO_START_TWICE = ["ci.yml", "claude-code-review.yml"];
 
@@ -369,6 +375,11 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       ((await call("GET", `actions/workflows/${workflow}/runs?per_page=100`)).workflow_runs as Json[]).some(
         (run) => !["completed", "action_required"].includes(run.status) && (run.display_title.endsWith(name) || run.head_sha === sha),
       ),
+    endedRuns: async (workflow) =>
+      ((await call("GET", `actions/workflows/${workflow}/runs?status=completed&per_page=100`)).workflow_runs as Json[])
+        // Any other, such as one that was skipped or cancelled, says nothing about whether it works.
+        .filter((run) => run.head_repository?.full_name === repo && ["success", ...FAILED].includes(run.conclusion))
+        .map((run) => ({ id: run.id, failed: run.conclusion !== "success", url: run.html_url, at: new Date(run.updated_at) })),
     async fileAt(path, ref) {
       const response = await send("GET", `repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`);
       if (response.status === 404) return "";

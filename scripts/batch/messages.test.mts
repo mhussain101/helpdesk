@@ -7,7 +7,7 @@ import { smoke } from "../smoke.mts";
 import type { Issue, Pull } from "./github.mts";
 import {
   batchClosed, batchMerged, batchReady, batchStuck, called, ciFailed, ciStillFails, fixWaits, hasConflict, liveSiteFailed, pullMerged, pullOpened,
-  pullReady, releaseBuilt, specWithoutTickets, suiteFailed, ticketTakenOut, toDecide,
+  pullReady, releaseBuilt, specWithoutTickets, suiteFailed, ticketTakenOut, toDecide, workflowFailed,
 } from "./messages.mts";
 import type { Merged } from "./rules.mts";
 
@@ -84,6 +84,9 @@ Explain issue #542 simply, and give me your recommendation for each choice.`],
     ["19, a spec without tickets", specWithoutTickets(issue(580, "Spec: Release 4, a team")), `🔴 The spec for Release 4 is filed, but it has no tickets yet.
 You: paste this into the session that wrote it, or a new one on Fable:
 /to-tickets #580`],
+    ["20, a workflow failed", workflowFailed("Ticket in progress", "https://github.test/runs/9"), `🔴 "Ticket in progress" failed on GitHub.
+You: paste this into a new session:
+/diagnosing-bugs The workflow "Ticket in progress" failed: https://github.test/runs/9. Find the cause and fix it.`],
   ])("%s", (_, message, wording) => expect(shown(message)).toBe(wording));
 
   it("has a link in each, and at most one block to copy", () => {

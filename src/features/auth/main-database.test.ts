@@ -11,6 +11,7 @@ import { databaseNameFor, type WorkspaceDirectory } from "@/db/workspaces";
 import { changeSubdomain } from "@/features/settings/change-subdomain";
 import { createAuth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
@@ -67,12 +68,12 @@ it("names nobody and holds no readable IP address after a sign-up, sign-in, chan
   const { id, token } = await signUp();
   await verifyLink({ regionDbs, main, workspaces }, { region: "uk", token });
   const own = await workspaces.open(id);
-  const auth = createAuth(own, { regionDb: db, main, workspaceId: id, region: "uk", mailer, nextjs: false });
+  const auth = createAuth(own, { regionDb: db, main, workspaceId: id, region: "uk", chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow, nextjs: false });
   const headers = new Headers({ "x-forwarded-for": IP });
   expect(await signIn({ regionDbs, main, staffAuth: auth, subdomain: "acme", headers }, { email, password })).toMatchObject({ ok: true });
   const staff = { id, email, role: "owner", firstName: "Priya", surname: "Shah" };
   const workspace = { id, name: input.workspaceName, region: "uk", timezone: input.timezone };
-  expect(await changeSubdomain({ auth, region: "uk", regionDbs, main, mailer }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
+  expect(await changeSubdomain({ auth, region: "uk", main, chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
   expect(await sendSubdomainReminder({ regionDbs, main, mailer, ip: IP }, { email })).toEqual({ ok: true });
   expect(mails.at(-1)).toMatchObject({ to: email, subject: "Your helpdesk's address" });
 

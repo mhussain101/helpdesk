@@ -35,7 +35,7 @@ from and what it replaced: `docs/requirements/archive/`.
   search matches the reference number, the subject and the public messages of their own requests, by the staff search's
   rules (`tickets.md`, "Search"): every word, in any order, and the start of a word is enough. Never internal notes.
   [§1k; owner, 1 Jan 2027, #168] Results come 20 at a time, as the list does, an exact reference first. [#500, decision
-  176] "Clear search" keeps the status chosen. [#520, decision 230]
+  176] "Clear search" keeps the status chosen. [#520, decision 231]
 - **"Last update"** on My requests is the time of the newest thing the customer can see on the request: a public
   message, or a change of the status they are shown. The list is ordered by it. An internal note or a change of assignee
   doesn't move it. [#500, decision 168]
@@ -246,7 +246,7 @@ of the wording before it, and that thing is the owner's only if the row says so.
   Awaiting your reply, Solved); each request's subject, then "#104 · 31 Dec 2026, 16:02" and its status; "Show more".
   With none: "You haven't sent a request yet." Nothing found: "No requests match "kettel"." with "Clear search"; with a
   status chosen and none in it, "No solved requests." (and so for each status): "No open requests." and "No requests
-  awaiting your reply." [#520, decision 229]
+  awaiting your reply." [#520, decision 230]
 - **A request**: the back link "My requests"; the subject as the title, the reference and the status; "Copied in:
   sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support",
   anyone else's by their name, a CC's with the tag "CC" after it (#500);

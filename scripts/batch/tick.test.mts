@@ -2,7 +2,7 @@
 // on, a merged batch's branch goes away, and nothing starts by itself on what the automation does.
 import { describe, expect, it } from "vitest";
 import type { Git } from "./git.mts";
-import type { GitHub, Issue, Pull, Run } from "./github.mts";
+import type { EndedRun, GitHub, Issue, Pull, Run } from "./github.mts";
 import { firstBody, type Result } from "./rules.mts";
 import type { ChangedFile } from "./risk.mts";
 import { fileRepeated, openFix, tick } from "./tick.mts";
@@ -32,11 +32,13 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   /** Issues closed as done lately. */
   const done: Issue[] = [];
   const issueTalk = new Map<number, string[]>();
+  /** The runs of our other workflows that passed or failed, newest first, by the workflow's file. */
+  const ended = new Map<string, EndedRun[]>();
   /** What Slack took. */
   const slack: string[] = [];
   /** Issues the automation filed. */
   const filed: { title: string; body: string; labels: string[] }[] = [];
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, previews: true, badIssue: 0, decisions: "", slack: null as { problem: string; answered: boolean } | null };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: "", slack: null as { problem: string; answered: boolean } | null };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -149,6 +151,10 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     failedLogs: async (id) => [...suites.values()].find((r) => r.id === id)!.logs ?? [],
     dispatch: async (workflow, inputs = {}, ref = "main") => void dispatched.push([workflow, ref, ...Object.values(inputs)].join(" ")),
     isRunning: async (workflow, name) => running.has(workflow) || running.has(`${workflow} ${name}`),
+    async endedRuns(workflow) {
+      if (!world.runs) throw new Error("GitHub answered 502");
+      return ended.get(workflow) ?? [];
+    },
     fileAt: async (_, ref) => (ref === "main" ? "" : world.decisions),
   };
   function push(branch: string, call: string): string | null {
@@ -178,7 +184,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     return pull;
   }
   return {
-    world, github, pulls, issues, about, done, issueTalk, slack, closedIssues, filed, suite, suites, dispatched, gitCalls, previews, running, verdicts, openBatch, ticket, mergeNow, add,
+    world, github, pulls, issues, about, done, issueTalk, ended, slack, closedIssues, filed, suite, suites, dispatched, gitCalls, previews, running, verdicts, openBatch, ticket, mergeNow, add,
     tick: () => tick(context()),
     openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
     fileRepeated: (batch: string, answer: unknown) => fileRepeated(context(), batch, typeof answer === "string" ? answer : JSON.stringify(answer)),
@@ -1128,6 +1134,66 @@ describe("what Slack is told", () => {
     expect(await told(w)).toEqual([]);
     later(w, 60);
     expect(first(await told(w))).toEqual(["🔴 The spec for Release 4 is filed, but it has no tickets yet."]);
+  });
+
+  /** A run of one of our other workflows that ends now. */
+  const ended = (w: World, file: string, failed: boolean) => {
+    const runs = w.ended.get(file) ?? [];
+    const id = runs.length + 1;
+    w.ended.set(file, [{ id, failed, url: `https://github.test/${file}/${id}`, at: w.world.now }, ...runs]);
+  };
+
+  it("20: a workflow of our own failed, once until it works again", async () => {
+    const { w } = await on();
+    ended(w, "ticket-in-progress.yml", true);
+    const [message, ...more] = await told(w);
+    expect(more).toEqual([]);
+    expect(first([message])).toEqual(['🔴 "Ticket in progress" failed on GitHub.']);
+    expect(message).toContain("https://github.test/ticket-in-progress.yml/1");
+    later(w, 23 * 60);
+    ended(w, "ticket-in-progress.yml", true);
+    expect(await told(w)).toEqual([]);
+    later(w, 2 * 60);
+    ended(w, "ticket-in-progress.yml", true);
+    expect(await told(w)).toEqual([]);
+    ended(w, "ticket-in-progress.yml", false);
+    expect(await told(w)).toEqual([]);
+    ended(w, "ticket-in-progress.yml", true);
+    expect(await told(w)).toHaveLength(1);
+  });
+
+  it("20: also when it worked for another ticket before the batch automation looked", async () => {
+    const { w } = await on();
+    for (const failed of [true, false, true, true, false]) ended(w, "ticket-in-progress.yml", failed);
+    // Each run of this one does everything, so nothing is left undone.
+    for (const failed of [true, false]) ended(w, "sync-test-sheet.yml", failed);
+    const messages = await told(w);
+    expect(messages.map((message) => message.match(/yml\/(\d)\|/)?.[1]).toSorted()).toEqual(["1", "3"]);
+  });
+
+  it("20: of the batch automation itself only when it still fails an hour later, as the next run often mends it", async () => {
+    const { w } = await on();
+    ended(w, "batch.yml", true);
+    expect(await told(w)).toEqual([]);
+    ended(w, "batch.yml", false);
+    later(w, 61);
+    expect(await told(w)).toEqual([]);
+    ended(w, "batch.yml", true);
+    later(w, 59);
+    ended(w, "batch.yml", true);
+    expect(await told(w)).toEqual([]);
+    later(w, 1);
+    expect(first(await told(w))).toEqual(['🔴 "Batch" failed on GitHub.']);
+  });
+
+  it("20: nothing of a workflow that failed over a day ago, and the rest when the runs can't be read", async () => {
+    const { w } = await on();
+    ended(w, "sync-test-sheet.yml", true);
+    later(w, 25 * 60);
+    expect(await told(w)).toEqual([]);
+    w.world.runs = false;
+    w.issues.set(542, ["ready-for-human"]);
+    expect(first(await told(w))).toEqual(["🔴 There's something for you to decide: Issue 542"]);
   });
 
   it("any other call to the owner, by its first sentence", async () => {

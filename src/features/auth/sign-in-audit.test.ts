@@ -11,6 +11,7 @@ import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetPassword } from "./password-reset";
@@ -204,7 +205,7 @@ describe("the verification link", () => {
     expect(verified.status).toBe("hand-over");
     // The session opens at the subdomain, through the hand-over (#78).
     own = await workspaces.open(result.workspaceId);
-    auth = createAuth(own, { regionDb: db, main, workspaceId: result.workspaceId, region: "eu", mailer, nextjs: false });
+    auth = createAuth(own, { regionDb: db, main, workspaceId: result.workspaceId, region: "eu", chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow, nextjs: false });
     const handover = verified.status === "hand-over" ? verified.handover : "";
     expect(await takeHandover({ auth, db: own, headers: browserAt("203.0.113.7") }, { token: handover })).toBe(true);
 

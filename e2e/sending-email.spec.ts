@@ -1,28 +1,16 @@
 // Emails out: replies to customers, their marks, the daily limit and the region they are sent from.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { EMAIL_DIR } from "../src/lib/mailer";
 import { startHelpdesk } from "./fresh-helpdesk";
 import {
   anotherOwner, changeEmailOf, colours, darkColours, emailsTo, expectFits, expectNoLightBox, expectOneFocusOutline, holdBack, linkFor, mailServiceOf, openHere, openTicketOn, otherBrowser, password, sampleSubject, signIn,
-  signOutFromInbox, signUp, site, tabTo, toastsOn, typeInTicket, verify,
+  signOutFromInbox, signUp, site, tabTo, toastsOn, typeInTicket, verify, whileMailIsDown,
 } from "./helpers";
 
 // Area 14 of the test pack: docs/test-scripts/area-14-emails-out.md. Its Email page and emails to staff are in settings.spec.ts, and what bounces is in receiving-email.spec.ts.
 
 const openSample = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
-
-/** The mail service is down meanwhile: here, the folder that takes the emails is locked. */
-async function whileMailIsDown(act: () => Promise<void>) {
-  chmodSync(EMAIL_DIR, 0o555);
-  try {
-    await act();
-  } finally {
-    chmodSync(EMAIL_DIR, 0o755);
-  }
-}
 
 test("a public reply is emailed to the customer as it was typed, and its mark and a toast say so", {
   tag: ["@TC-1401", "@TC-1402", "@TC-1403", "@TC-1404", "@TC-1405", "@TC-1406", "@TC-1407", "@TC-1408"],
