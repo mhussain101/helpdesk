@@ -1,7 +1,6 @@
 // /api/auth/* (#215): the logins of the workspace at the request's subdomain, and nothing on the root site. The handler is
 // called directly, on a real Postgres (PGlite, in memory).
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Mailer } from "@/lib/mailer";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { createCustomerAuth } from "@/features/customer-logins/auth";
 import { emailSignUpLink, openSignUpLink, signIn as signInCustomer, signUp as signUpCustomer } from "@/features/customer-logins/customer-logins";
@@ -18,15 +17,14 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => request.headers, cookies: async () => ({ get: () => undefined, set: () => {} }) }));
 
-const mailer: Mailer = { send: async () => ({ id: "sent" }) };
 const email = "priya@example.com";
 let acme: VerifiedOwner;
 
 beforeEach(async () => {
   const dbs = await testDatabases();
   await dbs.asTheApps();
-  acme = await verifiedOwner({ ...dbs, mailer }, { email, workspaceAddress: "acme", password: "acme-password-1" });
-  await verifiedOwner({ ...dbs, mailer }, { email, workspaceAddress: "beta", password: "beta-password-1" });
+  acme = await verifiedOwner(dbs, { email, workspaceAddress: "acme", password: "acme-password-1" });
+  await verifiedOwner(dbs, { email, workspaceAddress: "beta", password: "beta-password-1" });
   await signUpOwner(
     { ...dbs, chatNow: testChatNowMail(dbs.regionDbs).chatNow },
     { email: "tom@example.com", password: "toms-password-1", workspaceName: "New", workspaceAddress: "unfinished", timezone: "Europe/London", dataRegion: "eu" },

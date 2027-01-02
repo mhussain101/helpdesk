@@ -1,7 +1,4 @@
 // Runs the real sign-up against a real Postgres (PGlite, in memory). No mocks.
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
@@ -9,9 +6,7 @@ import { unfinishedSignUp } from "@/db/schema";
 import * as list from "@/db/workspace-list";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { pwnedPasswords } from "@/lib/leaked-passwords";
@@ -22,16 +17,15 @@ let regionDbs: RegionDbs;
 let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
-let emailDir: string;
-let mailer: Mailer;
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
 
 beforeEach(async () => {
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   ({ main, regionDbs, workspaces } = await testDatabases());
   db = await regionDbs("eu");
-  mailer = fileMailer(emailDir);
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow } = chat);
 });
 
 const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support", workspaceAddress: "acme", timezone: "Europe/Berlin", dataRegion: "eu" };
@@ -72,7 +66,7 @@ describe("signUpOwner", () => {
   });
 
   it("lets the new owner sign in with the same password once verified", async () => {
-    const owner = await verifiedOwner({ regionDbs, main, workspaces, mailer }, valid);
+    const owner = await verifiedOwner({ regionDbs, main, workspaces, chat }, valid);
     const signedIn = await owner.auth.api.signInEmail({ body: { email: "priya@example.com", password: valid.password } });
     expect(signedIn.user.email).toBe("priya@example.com");
   });
@@ -168,7 +162,7 @@ describe("signUpOwner", () => {
 });
 
 describe("an email that already has a sign-up or a workspace (#216)", () => {
-  const emails = async () => (await readCapturedEmails(emailDir)).map((m) => [m.to, m.subject]);
+  const emails = async () => chat.mails.map((m) => [m.to, m.subject]);
   const again = { ...valid, workspaceAddress: "acme-two", password: "battery-staple-2" };
   const link = ["priya@example.com", "Confirm your email address"];
 
@@ -182,7 +176,7 @@ describe("an email that already has a sign-up or a workspace (#216)", () => {
   });
 
   it("does the same when the first is verified", async () => {
-    await verifiedOwner({ regionDbs, main, workspaces, mailer }, valid);
+    await verifiedOwner({ regionDbs, main, workspaces, chat }, valid);
     expect(await signUpOwner({ regionDbs, main, chatNow }, again)).toMatchObject({ ok: true, workspaceSlug: "acme-two" });
     expect(await emails()).toEqual([link, link]);
   });

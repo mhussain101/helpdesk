@@ -1,19 +1,14 @@
 // Forgot password (#10, IAM-01): one answer whoever asks, a 60-minute single-use link, the sign-up password
 // rule, and a reset that signs out every other session and signs the person in.
-// Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
+// Real Postgres (PGlite, in memory), the test mail service and a fake clock.
 import { eq, sql } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { session, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
 import { testDatabases } from "@/test/databases";
-import type { TestChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
 
@@ -21,13 +16,11 @@ let regionDbs: RegionDbs;
 let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
-/** What they send their emails with. */
+/** What every ChatNow email here is sent with. */
 let chat: TestChatNowMail;
 /** Its database. */
 let own: WorkspaceDb;
 let workspaces: WorkspaceDirectory;
-let emailDir: string;
-let mailer: Mailer;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -37,8 +30,7 @@ const MINUTE = 60 * SECOND;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
+  chat = testChatNowMail(regionDbs);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -50,13 +42,13 @@ const password = "correct-horse-1";
 const newPassword = "brand-new-horse-2";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
-  const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
-  ({ auth, chat } = acme);
+  const acme = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceAddress: "acme" });
+  auth = acme.auth;
   own = acme.db;
   return acme;
 }
 const resetEmails = async (to: string) =>
-  (await readCapturedEmails(emailDir)).filter((m) => m.to === to && m.subject === "Reset your password");
+  chat.mails.filter((m) => m.to === to && m.subject === "Reset your password");
 async function resetToken(to = email) {
   const mail = (await resetEmails(to)).at(-1)!;
   return new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
@@ -83,7 +75,7 @@ describe("asking for a reset", () => {
   it("gives the mail service a key for the email that holds neither the link's token nor the address (#463)", async () => {
     await acmeOwner();
     await requestPasswordReset(asking(), { email });
-    const [{ idempotencyKey }] = chat.tries;
+    const { idempotencyKey } = chat.tries.at(-1)!;
     expect(idempotencyKey).toMatch(/./);
     expect(idempotencyKey).not.toContain(await resetToken());
     expect(idempotencyKey).not.toContain("@");
@@ -106,7 +98,7 @@ describe("asking for a reset", () => {
 
   it("gives the same answer at an unfinished sign-up's subdomain, which has no logins, and emails nobody (#215)", async () => {
     expect(await requestPasswordReset({ workspace: null }, { email })).toEqual({ ok: true });
-    expect(await readCapturedEmails(emailDir)).toEqual([]);
+    expect(chat.mails).toEqual([]);
   });
 
   it("accepts an email address copied with a space before or after it", async () => {
@@ -294,7 +286,7 @@ describe("a successful reset", () => {
   });
 
   it("at one workspace leaves the same email's login at another as it was (#215)", async () => {
-    const beta = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "beta" });
+    const beta = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceAddress: "beta" });
     await beta.auth.api.signInEmail({ body: { email, password } });
     await acmeOwner();
     await requestPasswordReset(asking(), { email });

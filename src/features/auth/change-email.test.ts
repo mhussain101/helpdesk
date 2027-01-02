@@ -1,10 +1,7 @@
 // "Change email address" on the holding page (#42, D79, D84): up to 3 changes per unfinished sign-up, a new link to
 // the new address, earlier links dead, and the limit of 3 emails a day counted per address. Real Postgres (PGlite,
-// in memory), the file-capturing mailer and a fake clock.
+// in memory), the test mail service and a fake clock.
 import { eq } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
@@ -14,9 +11,7 @@ import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { createAuth } from "@/lib/auth";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
 import { signUpOwner, type SignUpInput } from "./sign-up";
@@ -30,9 +25,9 @@ let db: RegionDb;
 let main: MainDb;
 let uk: MemoryServer;
 let workspaces: WorkspaceDirectory;
-let mailer: Mailer;
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
-let emailDir: string;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -46,9 +41,8 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = dbs);
   uk = dbs.servers.uk;
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow } = chat);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -69,7 +63,7 @@ async function signUp(input: SignUpInput = owner) {
 const deps = () => ({ db, region: "eu", chatNow });
 const change = (userId: string, email: string) => changeEmail(deps(), userId, { email });
 const resend = (userId: string) => resendFromHoldingPage(deps(), userId);
-const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filter((m) => m.to === to);
+const emailsTo = async (to: string) => chat.mails.filter((m) => m.to === to);
 const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 const latestTokenTo = async (to: string) => tokenIn((await emailsTo(to)).at(-1)!.text);
 const emailOf = async (signUpId: string) => (await findSignUp(db, signUpId))?.email;
@@ -184,16 +178,15 @@ describe("changing the address", () => {
 
   it("ends the old address's link even when its email is still on its way (#216)", async () => {
     let arrive = () => {};
-    let late = "";
-    const slow: Mailer = { send: (mail) => ((late = mail.text), new Promise((resolve) => (arrive = () => resolve({ id: "late" })))) };
+    const slow = testChatNowMail(regionDbs, { answersAfter: new Promise((resolve) => (arrive = resolve)) });
     const { userId } = await signUp();
     at(MINUTE);
-    const resending = resendFromHoldingPage({ db, region: "eu", chatNow: testChatNowMail(regionDbs, { through: slow }).chatNow }, userId);
-    await vi.waitFor(() => expect(late).not.toBe(""));
+    const resending = resendFromHoldingPage({ db, region: "eu", chatNow: slow.chatNow }, userId);
+    await vi.waitFor(() => expect(slow.tries).toHaveLength(1));
     await change(userId, fixed);
     arrive();
     await resending;
-    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: tokenIn(late) })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: tokenIn(slow.mails[0].text) })).toEqual({ status: "invalid" });
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: await latestTokenTo(fixed) })).toMatchObject({ status: "verified", email: fixed });
   });
 });

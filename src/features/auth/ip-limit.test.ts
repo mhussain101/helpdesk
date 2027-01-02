@@ -1,15 +1,11 @@
 // Per-IP sign-in limit (#12): one IP address may make at most 20 failed sign-ins in 15 minutes. After that, every
 // sign-in from it is refused, even with the right password, until 15 minutes after its first failure.
 // A success doesn't restart the count. Other IPs are unaffected. Kept in the database, so it holds across instances.
-// Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+// Real Postgres (PGlite, in memory) and a fake clock.
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { type Auth } from "@/lib/auth";
-import { fileMailer, type Mailer } from "@/lib/mailer";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { signIn } from "./sign-in";
@@ -19,7 +15,6 @@ let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
 let workspaces: WorkspaceDirectory;
-let mailer: Mailer;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -28,7 +23,6 @@ const MINUTE = 60 * 1000;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
-  mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
 });
 afterEach(() => vi.useRealTimers());
 
@@ -39,7 +33,7 @@ const HOME = "203.0.113.7";
 const OTHER = "198.51.100.20";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
-  const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
+  const acme = await verifiedOwner({ regionDbs, main, workspaces }, { email, password, workspaceAddress: "acme" });
   auth = acme.auth;
   return acme;
 }

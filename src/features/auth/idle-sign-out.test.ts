@@ -1,13 +1,9 @@
 // 12-hour idle sign-out (#13, D65): staff stay signed in, but 12 hours without activity signs them out.
 // Real Postgres (PGlite, in memory) and a fake clock, through the real auth API.
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
-import { fileMailer, type Mailer } from "@/lib/mailer";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 
@@ -15,7 +11,6 @@ let regionDbs: RegionDbs;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let auth: Auth;
-let mailer: Mailer;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -26,7 +21,6 @@ const HOUR = 60 * MINUTE;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
-  mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
 });
 afterEach(() => vi.useRealTimers());
 
@@ -35,7 +29,7 @@ const password = "correct-horse-1";
 
 /** A verified owner, signed in: the Cookie header their browser now sends. */
 async function signedIn(): Promise<Headers> {
-  ({ auth } = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password }));
+  ({ auth } = await verifiedOwner({ regionDbs, main, workspaces }, { email, password }));
   const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
   const token = headers.getSetCookie().find((c) => c.includes("session_token="));
   if (!token) throw new Error("no session cookie");

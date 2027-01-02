@@ -102,7 +102,7 @@ describe("news of an email no sign-up waits on", () => {
 
   it("is asked for again while an email to that address may have been sent and its ID not saved yet", async () => {
     let answer = () => {};
-    const slow = testChatNowMail(regionDbs, { through: { send: () => new Promise((resolve) => (answer = () => resolve({ id: "slow-1" }))) } });
+    const slow = testChatNowMail(regionDbs, { answersAfter: new Promise((resolve) => (answer = resolve)), serviceId: (count) => `slow-${count}` });
     const signedUp = await signUp();
     at(MINUTE);
     const pressed = resendFromHoldingPage({ ...signedUp.deps, chatNow: slow.chatNow }, signedUp.id);

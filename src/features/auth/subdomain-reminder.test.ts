@@ -3,19 +3,14 @@
 // learns who has an account. Per address: a one-minute wait and 3 reminders in 24 hours. Per IP: 5 presses an hour
 // with a well-formed email, known or not.
 // Both counts are the reminder's own, apart from the holding page's. Real Postgres (PGlite, in memory), the
-// file-capturing mailer and a fake clock.
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+// test mail service and a fake clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { subdomainReminderSent } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -29,9 +24,9 @@ let regionDbs: RegionDbs;
 let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
-let mailer: Mailer;
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
-let emailDir: string;
 
 const start = new Date("2026-12-22T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -45,9 +40,8 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", "");
   ({ main, regionDbs, workspaces } = await testDatabases());
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow } = chat);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -57,9 +51,9 @@ afterEach(() => {
 const HOME = "203.0.113.7";
 const OTHER = "198.51.100.20";
 
-const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filter((m) => m.to === to);
+const emailsTo = async (to: string) => chat.mails.filter((m) => m.to === to);
 const reminderTo = async (to: string) => (await emailsTo(to)).find((m) => m.subject === "Your helpdesk's address")!;
-const emailCount = async () => (await readCapturedEmails(emailDir)).length;
+const emailCount = async () => chat.mails.length;
 
 async function signUp(email: string, subdomain: string) {
   const result = await signUpOwner(
@@ -71,7 +65,7 @@ async function signUp(email: string, subdomain: string) {
 }
 
 const owner = (email = "priya@example.com", subdomain = "acme") =>
-  verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, workspaceAddress: subdomain });
+  verifiedOwner({ regionDbs, main, workspaces, chat }, { email, workspaceAddress: subdomain });
 
 const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ regionDbs, main, chatNow, ip }, { email });
 const SENT = { ok: true };

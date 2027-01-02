@@ -63,14 +63,8 @@ const customerRows = async () => ({
 
 beforeEach(async () => {
   dbs = await testDatabases();
-  staffMails = [];
-  const mailer = {
-    send: async (mail: Mail) => {
-      staffMails.push(mail);
-      return { id: "sent" };
-    },
-  };
-  acme = await verifiedOwner({ ...dbs, mailer }, { email, password: staffPassword, workspaceAddress: "acme" });
+  acme = await verifiedOwner(dbs, { email, password: staffPassword, workspaceAddress: "acme" });
+  staffMails = acme.chat.mails;
   by = testSender(acme.db);
   customers = createCustomerAuth(acme.db, { nextjs: false });
 });
