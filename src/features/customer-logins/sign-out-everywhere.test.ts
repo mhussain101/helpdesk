@@ -27,7 +27,7 @@ it("signs the customer out of every browser, and they sign in again with the sam
   await logins.withLogin(tom);
   const [laptop, phone] = [await logins.signedIn(tom), await logins.signedIn(tom)];
 
-  expect(await signOutEverywhere(acme, owner, await idOf(tom))).toEqual({ ok: true });
+  expect(await signOutEverywhere(acme, owner, await idOf(tom))).toEqual({ ok: true, hadLogin: true });
 
   for (const browser of [laptop, phone]) expect(await logins.whoIsIn(browser)).toBeNull();
   expect(await logins.signIn(laptop, tom)).toEqual({ ok: true });
@@ -62,19 +62,19 @@ it("works for a suspended customer, whose login stays too", async () => {
   await logins.withLogin(tom);
   const browser = await logins.signedIn(tom);
   await acme.update(customer).set({ suspendedAt: new Date() });
-  expect(await signOutEverywhere(acme, owner, await idOf(tom))).toEqual({ ok: true });
+  expect(await signOutEverywhere(acme, owner, await idOf(tom))).toEqual({ ok: true, hadLogin: true });
   expect(await logins.whoIsIn(browser)).toBeNull();
 });
 
 it("changes nothing for a customer who isn't signed in anywhere, or whose login has just gone", async () => {
   await logins.withLogin(tom);
   const id = await idOf(tom);
-  expect(await signOutEverywhere(acme, owner, id)).toEqual({ ok: true });
+  expect(await signOutEverywhere(acme, owner, id)).toEqual({ ok: true, hadLogin: true });
   expect(await logins.signIn(testBrowser(), tom)).toEqual({ ok: true });
 
   await endLogin(acme, id);
   const before = await acme.select().from(customer);
-  expect(await signOutEverywhere(acme, owner, id)).toEqual({ ok: true });
+  expect(await signOutEverywhere(acme, owner, id)).toEqual({ ok: true, hadLogin: false });
   expect(await loginSince(acme, id)).toBeNull();
   expect(await acme.select().from(customer)).toEqual(before);
 });

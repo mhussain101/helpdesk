@@ -94,11 +94,12 @@ export async function liftSuspensionAction(id: string): Promise<number> {
 
 /**
  * "Sign out everywhere" (#512) for a customer of the signed-in staff member's own workspace, then redraws the page. Anyone who may not suspend
- * customers, or another workspace's customer, is refused and nothing ends. If their login has just gone, the page then says so.
+ * customers, or another workspace's customer, is refused and nothing ends. Returns whether they had a login: if it has just gone, the page says so.
  */
-export async function signOutCustomerEverywhereAction(id: string): Promise<void> {
+export async function signOutCustomerEverywhereAction(id: string): Promise<boolean> {
   const { db, staff } = await requireWorkspace();
   const result = await signOutEverywhere(db, { role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't be signed out everywhere by ${staff.id}.`);
   refresh();
+  return result.hadLogin;
 }

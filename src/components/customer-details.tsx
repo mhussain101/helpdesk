@@ -63,7 +63,7 @@ export function EmailMenu({ email }: { email: string }) {
   );
 }
 
-/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. login: "Has a login since 26 Dec 2026" or "No login" (#482). loginOf: what a customer who has a login is called, for the message that a new address ends it (#487); else null. maySignOut: whether this staff member may sign the customer out everywhere (#512). */
+/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. login: "Has a login since 26 Dec 2026" or "No login" (#482). loginOf: what a customer who has a login is called, for the message that a new address ends it (#487) and for "Sign out everywhere" (#512); else null. maySignOut: whether this staff member may sign the customer out everywhere (#512). */
 export function CustomerDetailsForm({
   id,
   values,
@@ -102,14 +102,17 @@ export function CustomerDetailsForm({
 
   /** How often they were signed out everywhere from here: each time the message is drawn, and so said, again. */
   const [signOuts, setSignOuts] = useState(0);
-  const signedOut = useRef<HTMLDivElement>(null);
+  if (loginOf === null && signOuts > 0) setSignOuts(0);
+  const signedOutBox = useRef<HTMLDivElement>(null);
+  const loginBox = useRef<HTMLDivElement>(null);
   const signOut = useOnce(async () => {
-    await signOutCustomerEverywhereAction(id);
-    setSignOuts((times) => times + 1);
+    if (await signOutCustomerEverywhereAction(id)) setSignOuts((times) => times + 1);
+    // Their login has just gone, and the button with it: the cursor goes to "No login".
+    else loginBox.current?.focus();
   });
   // The button is under the fields, and the message above them may be off the screen.
   useEffect(() => {
-    if (signOuts > 0) signedOut.current?.scrollIntoView({ block: "nearest" });
+    if (signOuts > 0) signedOutBox.current?.scrollIntoView({ block: "nearest" });
   }, [signOuts]);
   // Next keeps a page you leave, hidden, with its state: coming back doesn't say it again.
   useLayoutEffect(() => () => setSignOuts(0), []);
@@ -132,8 +135,8 @@ export function CustomerDetailsForm({
   return (
     <div className="max-w-md">
       {/* Always on the page, empty when there is nothing to say, so a screen reader announces the words as they appear. */}
-      <div ref={signedOut} role="status" className="[overflow-wrap:anywhere]">
-        {signOuts > 0 && loginOf !== null && (
+      <div ref={signedOutBox} role="status" className="[overflow-wrap:anywhere]">
+        {signOuts > 0 && (
           <Notice key={signOuts} tone="success">
             {loginOf} is signed out everywhere
           </Notice>
@@ -193,7 +196,9 @@ export function CustomerDetailsForm({
         </div>
         {underPhone}
         <div className="flex flex-col gap-2">
-          <ReadOnlyValue label="Login">{login}</ReadOnlyValue>
+          <div ref={loginBox} tabIndex={-1} className="outline-none">
+            <ReadOnlyValue label="Login">{login}</ReadOnlyValue>
+          </div>
           {loginOf !== null && maySignOut && (
             <div className="flex flex-wrap gap-2">
               <Button {...signOut.button} look="outline" size="small" busy={signOut.busy} busyLabel="Signing out">

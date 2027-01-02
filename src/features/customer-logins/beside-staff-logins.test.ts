@@ -115,7 +115,7 @@ describe("one browser signed in as staff and as a customer", () => {
     const before = await staffRows();
     expect(before.sessions).toHaveLength(1);
 
-    expect(await signOutEverywhere(acme.db, { role: "owner" }, id)).toEqual({ ok: true });
+    expect(await signOutEverywhere(acme.db, { role: "owner" }, id)).toEqual({ ok: true, hadLogin: true });
 
     expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, null]);
     expect(await staffRows()).toEqual(before);
