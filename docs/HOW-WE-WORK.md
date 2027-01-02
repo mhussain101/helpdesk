@@ -3,7 +3,7 @@
 Three rules:
 
 1. **Vertical slices only.** Every piece of work ends with something you can click on a real URL.
-2. **Production from day one.** Every ticket PR gets a Vercel preview link; a batch has none. Each batch of up to 12 tickets merges to `main` and deploys, several times a day.
+2. **Production from day one.** A high-risk ticket PR gets a Vercel preview; a low-risk one and a batch have none. Each batch of up to 12 tickets merges to `main` and deploys, several times a day.
 3. **You decide what, Claude decides how, CI decides whether.** You approve the one-page brief and test
    what matters on a preview. Claude writes the code and tests. GitHub Actions checks it.
 

@@ -1,7 +1,7 @@
 // What the batch automation asks of GitHub, over its API with the workflow's own token. Tests use the stand-in in
 // tick.test.mts. Nothing done with this token starts another workflow, except dispatch(): so whoever makes or changes a
-// branch here also dispatches its CI and review.
-import type { Finding, Result } from "./rules.mts";
+// branch here also dispatches its CI and review. A preview branch needs neither: it only ever holds a commit of a PR's own branch.
+import { type Finding, PREVIEW, type Result } from "./rules.mts";
 import type { ChangedFile } from "./risk.mts";
 
 export type Pull = {
@@ -68,6 +68,11 @@ export interface GitHub {
   createPull(pull: { title: string; body: string; head: string; base: string; draft?: boolean }): Promise<Pull>;
   /** A new branch holding main plus one empty commit. */
   startBranch(branch: string, message: string): Promise<void>;
+  /** The branches Vercel makes previews of (PREVIEW), each with its commit. */
+  previewBranches(): Promise<Map<string, string>>;
+  /** Points a preview branch at this commit, and makes it if it isn't there. */
+  setPreviewBranch(branch: string, sha: string): Promise<void>;
+  deletePreviewBranch(branch: string): Promise<void>;
   /** The newest CI run on this commit that ran its jobs. */
   ciRun(sha: string): Promise<Run | null>;
   rerunFailed(run: number): Promise<void>;
@@ -164,6 +169,12 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     labels: raw.labels.map((label: Json) => label.name),
     automatic: raw.user?.login === BOT,
   });
+
+  /** Where GitHub keeps a preview branch. Any other branch holds someone's work, so it is never moved or deleted here. */
+  const previewRef = (branch: string) => {
+    if (!branch.startsWith(PREVIEW)) throw new Error(`${branch} isn't a preview branch.`);
+    return `git/refs/heads/${branch}`;
+  };
 
   const issues = async (query: string) =>
     (await all(`issues?${query}`))
@@ -288,6 +299,17 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       // Made by an earlier run that stopped before opening the PR.
       if (response.status !== 422 || !text.includes("already exists")) throw new Error(`Can't create ${branch}: ${response.status} ${text}`);
     },
+    previewBranches: async () =>
+      new Map(((await call("GET", `git/matching-refs/heads/${PREVIEW}`)) as Json[]).map((raw) => [raw.ref.slice("refs/heads/".length), raw.object.sha])),
+    async setPreviewBranch(branch, sha) {
+      const path = previewRef(branch);
+      const response = await send("PATCH", `repos/${repo}/${path}`, { sha, force: true }, true);
+      if (response.ok) return;
+      const text = await response.text();
+      if (response.status !== 422 || !text.includes("does not exist")) throw new Error(`GitHub answered ${response.status} to PATCH ${path}: ${text.slice(0, 500)}`);
+      await call("POST", "git/refs", { ref: `refs/heads/${branch}`, sha });
+    },
+    deletePreviewBranch: async (branch) => void (await call("DELETE", previewRef(branch))),
     async ciRun(sha) {
       // A draft's run skips every job, and one GitHub wants approved never started.
       const runs = (await all(`actions/workflows/ci.yml/runs?head_sha=${sha}`, "workflow_runs"))

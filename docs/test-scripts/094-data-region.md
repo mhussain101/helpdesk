@@ -54,7 +54,7 @@ qa+r{N}-tc9402@<test mailbox>.
 Steps:
 1. On the preview, sign up with the address, subdomain qa-r{N}-tc9402 and "UK (London)" as the data region. Open the
    emailed link and go through "Set up your helpdesk" to the inbox.
-2. In Neon, open the project `helpdesk-main`, choose the preview's branch (`preview/<git branch>`) and, in its SQL Editor on
+2. In Neon, open the project `helpdesk-main`, choose the preview's branch (`preview/pr-preview/<PR number>`) and, in its SQL Editor on
    `neondb`, run
    `select subdomain, data_region, database_name from workspace where subdomain = 'qa-r{N}-tc9402';`
 3. Open the Frankfurt project, choose its branch with the same name, and open its Databases tab.

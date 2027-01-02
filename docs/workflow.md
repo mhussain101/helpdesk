@@ -90,8 +90,8 @@ about ticking every case on the batch's preview. High-risk ticket PRs are still 
 
 **What to look at** is at the top of the batch PR, and in the comment that calls the owner: at most five things, high risk first. Each comes
 from a ticket PR's section "Look at", which says in one or two lines what only a person can judge (an email's wording, a new screen), with
-where to click and what should happen, or "Nothing". The owner looks at them on the live site once the batch is out: a batch has no preview
-(ADR 0013), and a ticket's own stops working when its PR closes. If no ticket names anything, the batch PR says that it can be merged.
+where to click and what should happen, or "Nothing". The owner looks at them on the live site once the batch is out: a batch and a
+low-risk ticket have no preview (ADR 0013), and a high-risk one's stops working when its PR closes. If no ticket names anything, the batch PR says that it can be merged.
 
 **"What went wrong more than once?"** When a batch has merged, the "Batch" Action has Claude read its PRs' "Review" sections and review
 comments (`.github/workflows/repeated-mistakes.yml`). If a mistake was made in more than one PR, it files one issue for the batch, labelled

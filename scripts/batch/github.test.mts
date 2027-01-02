@@ -91,6 +91,38 @@ it("leaves PRs from forks out", async () => {
   expect((await github.batches()).map((p) => p.number)).toEqual([1]);
 });
 
+describe("the branches Vercel makes previews of", () => {
+  it("are listed with their commits", async () => {
+    const { github } = answering({ "GET git/matching-refs/heads/pr-preview/": [{ ref: "refs/heads/pr-preview/10", object: { sha: "abc" } }] });
+    expect([...(await github.previewBranches())]).toEqual([["pr-preview/10", "abc"]]);
+  });
+
+  it("are moved to a commit, whatever they held, and made when they aren't there", async () => {
+    const path = "git/refs/heads/pr-preview/10";
+    const moved = answering({ [`PATCH ${path}`]: {} });
+    await moved.github.setPreviewBranch("pr-preview/10", "abc");
+    expect(moved.asked.map(({ method, body }) => ({ method, body }))).toEqual([{ method: "PATCH", body: { sha: "abc", force: true } }]);
+
+    const missing = Response.json({ message: "Reference does not exist" }, { status: 422 });
+    const made = answering({ [`PATCH ${path}`]: missing, "POST git/refs": {} });
+    await made.github.setPreviewBranch("pr-preview/10", "abc");
+    expect(made.asked[1]).toMatchObject({ method: "POST", body: { ref: "refs/heads/pr-preview/10", sha: "abc" } });
+
+    const refused = answering({ [`PATCH ${path}`]: Response.json({ message: "Resource not accessible by integration" }, { status: 403 }) });
+    await expect(refused.github.setPreviewBranch("pr-preview/10", "abc")).rejects.toThrow("403");
+    expect(refused.asked).toHaveLength(1);
+  });
+
+  it("are deleted, and nothing outside them ever is", async () => {
+    const { github, asked } = answering({ "DELETE git/refs/heads/pr-preview/10": {} });
+    await github.deletePreviewBranch("pr-preview/10");
+    expect(asked).toHaveLength(1);
+    await expect(github.deletePreviewBranch("feat/10")).rejects.toThrow("feat/10");
+    await expect(github.setPreviewBranch("main", "abc")).rejects.toThrow("main");
+    expect(asked).toHaveLength(1);
+  });
+});
+
 it("lists open issues without the PRs that GitHub counts among them", async () => {
   const { github } = answering({
     "GET issues": [

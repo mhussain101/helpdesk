@@ -8,6 +8,8 @@ export const TICKETS_PER_BATCH = 12;
 export const FIX = "batch-fix/";
 export const REVERT = "batch-revert/";
 export const AGAIN = "again/";
+/** Before a high-risk PR's number: the only branches vercel.json has Vercel make previews of. */
+export const PREVIEW = "pr-preview/";
 
 export type Result = "passed" | "failed" | "running" | "none";
 

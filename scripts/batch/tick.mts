@@ -8,7 +8,7 @@ import { faultsOf, MERGED } from "./issues.mts";
 import { riskOf, type Risk } from "./risk.mts";
 import {
   AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions,
-  nextBatch, readRepeated, REVERT, ticketsOf, whatToLookAt,
+  nextBatch, PREVIEW, readRepeated, REVERT, ticketsOf, whatToLookAt,
 } from "./rules.mts";
 
 export type Context = {
@@ -53,13 +53,17 @@ export async function tick(context: Context): Promise<void> {
   const last = batches.find((pull) => pull.mergedAt);
   if (last) await askWhatRepeated(context, last).catch((error) => log(`Couldn't ask what went wrong more than once: ${error}`));
 
+  // Without the list, each is set again, which changes nothing when it is right already.
+  const previews = await github.previewBranches().catch((error) => (log(`Couldn't list the preview branches: ${error}`), new Map<string, string>()));
   const problems: unknown[] = [];
   let merges = 0;
   for (const pull of (await github.openPulls()).filter((pull) => pull.base === batch.head)) {
     // One PR that can't be read doesn't stop the others, or the batch.
-    const didMerge = await lookAt(context, batch, pull).catch((error) => void problems.push(error));
+    const didMerge = await lookAt(context, batch, pull, previews).catch((error) => void problems.push(error));
     if (didMerge) merges++;
   }
+
+  await dropPreviews(context, previews).catch((error) => log(`Couldn't delete the preview branches that are done with: ${error}`));
 
   // GitHub may take a moment to move the batch PR on after a merge, and its old commit's suite says nothing about the new one.
   batch = await github.pull(batch.number, merges > 0 ? { otherThan: batch.sha } : {});
@@ -169,7 +173,7 @@ async function openAutomatic({ github, log }: Context, pull: { title: string; bo
 }
 
 /** Labels a ticket PR, merges it if it may, and says on it what it waits for. True if it merged. */
-async function lookAt(context: Context, batch: Pull, found: Pull): Promise<boolean> {
+async function lookAt(context: Context, batch: Pull, found: Pull, previews: Map<string, string>): Promise<boolean> {
   const { github, log } = context;
   const pull = await github.pull(found.number);
   if (!pull.open) return false;
@@ -211,9 +215,48 @@ async function lookAt(context: Context, batch: Pull, found: Pull): Promise<boole
     } else next = `It should have merged by itself, but GitHub refused: ${refused}`;
   }
   log(`PR ${pull.number}, ${risk} risk. ${next}`);
+  if (risk === "high" && !didMerge) next += ` ${await showPreview(context, pull, previews)}`;
   const why = reasons.length > 0 ? `\n\n${reasons.map((reason) => `- ${reason}`).join("\n")}` : "";
   await sticky(context, pull, `**${risk === "high" ? "High" : "Low"} risk.** ${next}${why}`);
   return didMerge;
+}
+
+/**
+ * Has Vercel make a preview of a high-risk PR's newest commit, and says where it is. Vercel deploys on the push, before the risk is
+ * known, so vercel.json turns every PR's own branch off and this copies the high-risk ones to a branch that is on. Only ever for the
+ * PRs of openPulls, which leaves forks out: Vercel would build a fork's code here with our previews' secrets, without asking the owner.
+ * The PR's number, not its branch, names the copy: Vercel cuts a long branch name short in the address, and we couldn't tell what it is.
+ */
+async function showPreview({ github, log }: Context, pull: Pull, previews: Map<string, string>): Promise<string> {
+  const branch = PREVIEW + pull.number;
+  try {
+    if (previews.get(branch) !== pull.sha) await github.setPreviewBranch(branch, pull.sha);
+    return `Its preview is https://helpdesk-git-${branch.replace("/", "-")}-m1-09fa.vercel.app once the **Vercel** check below has passed.`;
+  } catch (error) {
+    // The PR can still be reviewed and merged, and the next run tries again.
+    const why = error instanceof Error ? error.message : String(error);
+    log(`PR ${pull.number}: no preview. ${why}`);
+    return `It has no preview of this commit: ${why}`;
+  }
+}
+
+/**
+ * Deletes the preview branches, and their Neon branches, of PRs that closed or are low risk after all. The label says which are high:
+ * it stays on a PR that couldn't be read.
+ */
+async function dropPreviews({ github, log }: Context, previews: Map<string, string>): Promise<void> {
+  if (previews.size === 0) return;
+  const wanted = new Set((await github.openPulls()).filter((pull) => pull.labels.includes(LABELS.high)).map((pull) => PREVIEW + pull.number));
+  for (const branch of previews.keys()) {
+    if (wanted.has(branch)) continue;
+    try {
+      // The databases first: once the branch is gone, no later run would know to delete them.
+      await github.dispatch("neon-preview-cleanup.yml", { branch });
+      await github.deletePreviewBranch(branch);
+    } catch (error) {
+      log(`Couldn't delete ${branch}: ${error}`);
+    }
+  }
 }
 
 /**

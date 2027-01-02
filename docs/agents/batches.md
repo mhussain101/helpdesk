@@ -44,6 +44,11 @@ standards in step 2, and say so under "Review".
 - **"Look at"** in its description: one or two lines on what only a person can judge, such as an email's wording or a new screen, each with
   where to click and what should happen. Or "Nothing". The batch PR gathers them under that heading, so spell it like that.
   The owner looks on the live site, after the batch merges. If it can't be seen there (`/components` and `/test-email` are off), label the PR `risk: high`, so that they look on its own preview.
+- **Preview**: only a high-risk PR into the open batch has one. Vercel deploys on the push, before the risk is known, so `vercel.json`
+  turns every branch off but `main` and `pr-preview/**`, and the Action copies each of those PRs' newest commit to
+  `pr-preview/<PR number>` (`scripts/batch/tick.mts`). Never push there yourself. The Action's comment on the PR gives the address,
+  `https://helpdesk-git-pr-preview-<PR number>-m1-09fa.vercel.app`: it works once the Vercel check has passed, a few minutes after the
+  push. To have a low-risk PR's preview, raise it.
 - **Raise it** with `gh pr edit <n> --add-label "risk: high"` when the files don't show the risk, and always while its setup
   isn't finished. A raised level stays: taking the label off changes nothing.
 - **Low** merges by itself once `checks` passed, the review says pass for the newest commit, nobody's comment is open and it has
@@ -90,7 +95,7 @@ own way:
 - **A migration** (`drizzle*/`): make yours again, on top of the batch's. Settle the schema file first, keeping both changes. Then put the
   migration folder back as it is on the batch, without your `.sql` file and its snapshot (never merge `_journal.json` or a snapshot by hand), and run that schema's `db:generate` command. Copy over anything written
   by hand in your old file, such as a safety note. If the preview's build then says that a table or column is there already, its databases
-  still have your first version: delete the Neon branch `preview/<git branch>` and redeploy, which empties the preview of its test data. For the main
+  still have your first version: delete the Neon branch `preview/pr-preview/<PR number>` and redeploy, which empties the preview of its test data. For the main
   schema, delete it in the project `helpdesk-main` only. For a region or workspace schema, delete it in all three projects, as
   `scripts/neon-preview-cleanup.sh` does: the list of workspaces is in `helpdesk-main`, and a list without its databases fails every build.
 - **`docs/decisions.md`**: keep both rows. The batch's keep their numbers, yours take the next free ones, and so do the PR's description and any
@@ -102,7 +107,7 @@ CI passes, and the PR's diff against the batch shows only your ticket.
 ## The batch PR
 
 The Action writes what to look at, its tickets, the rules they changed, decisions and test cases between two marker lines, from the ticket PRs'
-descriptions. Vercel makes no preview of a batch (`vercel.json`, `git.deploymentEnabled`), so the owner looks at those things on the live site.
+descriptions. Vercel makes no preview of a batch or of a low-risk PR ("Your ticket PR", above), so the owner looks at those things on the live site.
 What to look at is at most five points, high-risk tickets first, and how many were left out. The test cases are a record, with the ticks
 from the tickets' own previews: nobody ticks them here. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its
 title and its test cases as `npm run -s test-scripts:pr` prints them.

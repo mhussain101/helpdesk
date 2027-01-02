@@ -43,7 +43,7 @@ production.** The site itself keeps running: a deployment keeps the settings it 
 
 From now on a branch without this change can't have a working preview: it would treat `helpdesk-main` as Frankfurt. Bring such
 a branch up to date with the batch. If its build then fails with a table that already exists, its first try left the old
-tables on its own branch of `helpdesk-main`: in Neon, delete the branch `preview/<git branch>` in that project only, and redeploy.
+tables on its own branch of `helpdesk-main`: in Neon, delete the branch `preview/pr-preview/<PR number>` in that project only, and redeploy.
 
 ## 2. Production (just before the batch merges)
 
