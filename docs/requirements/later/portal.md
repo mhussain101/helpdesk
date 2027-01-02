@@ -165,7 +165,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
   files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
   Jan 2027, #168] With the workspace's storage full, the portal says "Files can't be attached right now." and the
-  message can go without them. [#500, decision 173]
+  message can go without them. [#500, decision 173] Nor does the "Left out" line of an email or web form request that came
+  when it was full say so ("Wording"). [#519, decision 519.1]
 - **Changing the password in Profile** asks for the current password and the new one, and signs out their other devices.
   No email is sent. [owner, 1 Jan 2027, #168] A wrong current password counts as a wrong password at sign-in: the fifth
   in a row locks the login for 15 minutes, with the lock email. While it is locked the form refuses with the sign-in
@@ -253,7 +254,8 @@ of the wording before it, and that thing is the owner's only if the row says so.
   anyone else's by their name, a CC's with the tag "CC" after it (#500);
   "Your reply", "Attach files", "Send reply"; "Mark as solved". Once solved: "You marked this request as solved. Reply
   to open it again." or, when staff solved it, "This request is solved. Reply to open it again." Files left out of a
-  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)".
+  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)". With storage full at the
+  time: "Left out: lid.jpg (it couldn't be attached)". [#519, decision 519.1]
 - **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address

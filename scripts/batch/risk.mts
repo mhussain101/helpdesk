@@ -19,7 +19,7 @@ const paths: [reason: string, path: RegExp][] = [
   ["Sign-in", /^src\/app\/(api\/auth|sign-in|sign-up|forgot-[a-z]+|reset-password|verify-email|check-email|change-email|recent-sign-ins|portal\/(sign-[a-z]+|check-email|confirm|[a-z]+-password))\/(?!.*-form\.tsx$)/],
   ["Who can see a request", /^src\/features\/portal\/(requests|require-customer)\./],
   ["Workspace separation", /^src\/features\/(workspaces|tenancy)\/|^src\/features\/settings\/change-subdomain\.|^src\/(proxy|lib\/regions|lib\/unique-violation|db\/client|db\/workspaces|db\/workspace-list)\./],
-  ["Who can open a file", /^src\/app\/(files|api\/file-store)\/(.*\/)?route\.ts$|^src\/features\/files\/files\.|^src\/lib\/[a-z-]*file-store\./],
+  ["Who can open a file", /^src\/app\/(files|portal\/files|api\/file-store)\/(.*\/)?route\.ts$|^src\/features\/files\/files\.|^src\/lib\/[a-z-]*file-store\./],
   ["Automatic clean-up", /^src\/app\/api\/cron\/|^src\/.*(cleanup|retention)/],
   ["Dependencies", /^\.npmrc$/],
   ["Money", /^src\/.*(billing|payment|pricing|checkout|invoice|subscription|stripe)/],

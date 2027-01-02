@@ -66,6 +66,7 @@ describe("riskOf", () => {
     ["Workspace separation", "src/lib/unique-violation.ts"],
     ["Workspace separation", "src/proxy.ts"],
     ["Who can open a file", "src/app/files/[id]/route.ts"],
+    ["Who can open a file", "src/app/portal/files/[id]/route.ts"],
     ["Who can open a file", "src/features/files/files.ts"],
     ["Who can open a file", "src/lib/amazon-file-store.ts"],
     ["Automatic clean-up", "src/app/api/cron/daily-cleanup/route.ts"],

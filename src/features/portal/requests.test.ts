@@ -4,25 +4,27 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb } from "@/db/client";
-import { customer, ticket } from "@/db/workspace-schema";
+import { customer, ticket, ticketFile } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { send } from "@/features/customer-email/customer-email";
 import { createCustomerAuth } from "@/features/customer-logins/auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signUp, type SignedInCustomer } from "@/features/customer-logins/customer-logins";
 import { suspendCustomer } from "@/features/customers/customers";
-import { storingFiles } from "@/features/files/incoming-files";
+import { leftOutLine } from "@/features/files/file-rules";
+import { sortIncoming, storingFiles } from "@/features/files/incoming-files";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { place, type EmailMessage } from "@/features/tickets/place";
 import { addMessage, changeCustomer, changeTicket, createTicket, deleteTicket, getTicket, reopenUndelivered, restoreTicket, type NewMessage, type TicketChange } from "@/features/tickets/tickets";
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
+import { readLocalFile } from "@/lib/local-file-store";
 import { testBrowser } from "@/test/browser";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases, type TestDatabases } from "@/test/databases";
-import { CONTENT, testFiles, upload } from "@/test/files";
+import { bytes, CONTENT, testFiles, upload } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import * as portal from "./requests";
-import { openRequest, type PortalCustomer } from "./requests";
+import { openFile, openRequest, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -76,20 +78,25 @@ async function signedInAs(firstName: string, surname: string, at: TestSender = b
 
 type Made = { id: string; number: number };
 
-/** Typed in by Priya. */
-async function typedIn(subject: string, { email = "tom@example.com", name = "Tom Baker", db = acme } = {}): Promise<Made> {
-  const made = await createTicket(db, priya, { email, name, subject, message: `About: ${subject}`, priority: "normal", assignee: "" });
+/** What a file of this name has in it. */
+const contentOf = (name: string) => CONTENT[name.split(".").at(-1) as keyof typeof CONTENT];
+/** Files with these names, uploaded by Priya. */
+const attached = async (...names: string[]) => ({ ...files, chosen: await Promise.all(names.map((name) => upload(files, name, contentOf(name)))) });
+
+/** Typed in by Priya. attach: the names of the files on it. */
+async function typedIn(subject: string, { email = "tom@example.com", name = "Tom Baker", db = acme, attach = [] as string[] } = {}): Promise<Made> {
+  const made = await createTicket(db, priya, { email, name, subject, message: `About: ${subject}`, priority: "normal", assignee: "" }, await attached(...attach));
   if (!made.ok) throw new Error(`Refused: ${JSON.stringify(made)}`);
   return made;
 }
 
-const placed = async (message: Parameters<typeof place>[2]): Promise<Made> => {
-  const { ticketId: id, number } = await storingFiles(files, (deps) => acme.transaction((tx) => place(tx, deps, message, { now: new Date(), provesAddress: true })));
+const placed = async (message: Parameters<typeof place>[2], came: ReturnType<typeof sortIncoming> = { kept: [], leftOut: [] }): Promise<Made> => {
+  const { ticketId: id, number } = await storingFiles(files, (deps) => acme.transaction((tx) => place(tx, { ...deps, arrived: came.kept, leftOut: came.leftOut }, message, { now: new Date(), provesAddress: true })));
   return { id, number };
 };
 const byWebForm = (subject: string) => placed({ by: "web_form", email: "tom@example.com", name: "Tom Baker", subject, body: `About: ${subject}` });
-/** An email to Acme, which answers this ticket if one is given. */
-function byEmail(subject: string, { from = "tom@example.com", name = "Tom Baker", body = `About: ${subject}`, answers }: { from?: string; name?: string | null; body?: string; answers?: Made } = {}) {
+/** An email to Acme, which answers this ticket if one is given. attach: the names of the files on it. */
+function byEmail(subject: string, { from = "tom@example.com", name = "Tom Baker", body = `About: ${subject}`, answers, attach = [] }: { from?: string; name?: string | null; body?: string; answers?: Made; attach?: string[] } = {}) {
   const asTicket = { name: name ?? "", subject, body };
   const message: EmailMessage = {
     by: "email",
@@ -100,7 +107,7 @@ function byEmail(subject: string, { from = "tom@example.com", name = "Tom Baker"
     asTicket,
     answers: answers ? { tickets: { mailMessageIds: [], numbers: [answers.number] }, reply: body, asTicket } : null,
   };
-  return placed(message);
+  return placed(message, sortIncoming(attach.map((name) => ({ name, type: "", inline: false, content: bytes(contentOf(name)) }))));
 }
 
 async function change(of: Made, field: TicketChange["field"], value: string) {
@@ -404,10 +411,10 @@ describe("a request's page", () => {
       status: "open",
       copiedIn: ["sam@example.com", "ana@example.com"],
       messages: [
-        { id: expect.any(String), by: "you", name: "You", body: "About: Cracked kettle lid", at: times[0] },
-        { id: expect.any(String), by: "staff", name: "Priya · Acme Support", body: "Could you send a photo?", at: times[1] },
-        { id: expect.any(String), by: "cc", name: "Sam Lee", body: "I have one.", at: times[2] },
-        { id: expect.any(String), by: "cc", name: "ana@example.com", body: "So do I.", at: times[3] },
+        { id: expect.any(String), by: "you", name: "You", body: "About: Cracked kettle lid", at: times[0], files: [], leftOut: [] },
+        { id: expect.any(String), by: "staff", name: "Priya · Acme Support", body: "Could you send a photo?", at: times[1], files: [], leftOut: [] },
+        { id: expect.any(String), by: "cc", name: "Sam Lee", body: "I have one.", at: times[2], files: [], leftOut: [] },
+        { id: expect.any(String), by: "cc", name: "ana@example.com", body: "So do I.", at: times[3], files: [], leftOut: [] },
       ],
     });
   });
@@ -468,9 +475,91 @@ describe("a request's page", () => {
   });
 });
 
+describe("a request's files", () => {
+  const DAY = 24 * 60 * MINUTE;
+  /** The files on each message of his request. */
+  const filesOf = async (of: Made, reader = tom) => (await page(of, reader)).messages.map((message) => message.files);
+  /** What the store answers at a link, now unless another time is given. */
+  const opened = (link: string | null, at = new Date()) => readLocalFile(files.store, new Request(new URL(link!, "http://localhost")), at);
+
+  it("are under their own message, whoever sent it, in order", async () => {
+    const lid = await typedIn("Lid", { attach: ["lid.png", "invoice.pdf"] });
+    later();
+    await add(lid, { kind: "reply", body: "Here it is.", status: "open" }, { files: await attached("how-to.pdf") });
+    await copyIn(lid, "sam@example.com");
+    later();
+    await byEmail("Re: lid", { from: "sam@example.com", name: "Sam Lee", answers: lid, attach: ["mine.jpg"] });
+    later();
+    await byEmail("Re: lid", { answers: lid });
+
+    const file = (name: string, picture: boolean) => ({ id: expect.any(String), name, size: contentOf(name).length, picture });
+    expect(await filesOf(lid)).toEqual([[file("lid.png", true), file("invoice.pdf", false)], [file("how-to.pdf", false)], [file("mine.jpg", true)], []]);
+    for (const { id, name } of (await filesOf(lid)).flat()) {
+      expect(Buffer.from(await (await opened(await openFile(tom, files, id))).arrayBuffer()), name).toEqual(bytes(contentOf(name)));
+    }
+  });
+
+  it("open as a picture, or download, by a link that works for 5 minutes", async () => {
+    const [[lid, invoice]] = await filesOf(await typedIn("Lid", { attach: ["lid.png", "invoice.pdf"] }));
+    expect((await opened(await openFile(tom, files, lid.id))).headers.get("content-disposition")).toMatch(/^inline/);
+    const link = await openFile(tom, files, invoice.id);
+    expect((await opened(link)).headers.get("content-disposition")).toMatch(/^attachment; filename="invoice\.pdf"/);
+    expect((await opened(link, new Date(Date.now() + 6 * MINUTE))).status).toBe(403);
+  });
+
+  it("still open when they are older than an email's file links", async () => {
+    const [[invoice]] = await filesOf(await typedIn("Lid", { attach: ["invoice.pdf"] }));
+    vi.setSystemTime(Date.now() + 300 * DAY);
+    expect((await opened(await openFile(tom, files, invoice.id))).status).toBe(200);
+  });
+
+  it("don't open when they are on an internal note, on his own request too", async () => {
+    const lid = await typedIn("Lid", { attach: ["invoice.pdf"] });
+    await add(lid, { kind: "note", body: "For us" }, { files: await attached("secret.pdf") });
+    const [secret] = await acme.select().from(ticketFile).where(eq(ticketFile.name, "secret.pdf"));
+    expect(await openFile(tom, files, secret.id)).toBeNull();
+  });
+
+  it("open for the customer the request now belongs to, and no longer for the one before", async () => {
+    const sam = await signedInAs("Sam", "Lee");
+    const lid = await typedIn("Lid", { attach: ["invoice.pdf"] });
+    const [[invoice]] = await filesOf(lid);
+    await changeCustomer(acme, priya, lid.id, { customerId: await idOf("sam@example.com") }, { main, workspace: by.workspace, keepAsCc: true });
+    expect(await openFile(tom, files, invoice.id)).toBeNull();
+    expect(await filesOf(lid, sam)).toEqual([[invoice]]);
+    expect((await opened(await openFile(sam, files, invoice.id))).status).toBe(200);
+  });
+
+  it("open again once a deleted request is restored", async () => {
+    const lid = await typedIn("Lid", { attach: ["invoice.pdf"] });
+    const [[invoice]] = await filesOf(lid);
+    await deleteTicket(acme, priya, lid.id);
+    expect(await openFile(tom, files, invoice.id)).toBeNull();
+    await restoreTicket(acme, priya, lid.id);
+    expect(await openFile(tom, files, invoice.id)).not.toBeNull();
+  });
+
+  it.each(["", "nothing", "1", "../secret", "0".repeat(36)])("takes %j for no file at all", async (id) => {
+    await typedIn("Lid", { attach: ["invoice.pdf"] });
+    expect(await openFile(tom, files, id)).toBeNull();
+  });
+
+  it("that weren't kept are named under their message, with why", async () => {
+    const [message] = (await page(await byEmail("Lid", { attach: ["lid.png", "order.zip"] }))).messages;
+    expect(message.files).toMatchObject([{ name: "lid.png" }]);
+    expect(message.leftOut).toEqual([{ name: "order.zip", reason: "type" }]);
+    expect(leftOutLine([{ name: "unboxing.mov", reason: "size" }, ...message.leftOut], "customer")).toBe("Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)");
+  });
+
+  it("that weren't kept because storage was full don't say so to the customer", () => {
+    expect(leftOutLine([{ name: "lid.jpg", reason: "storage" }], "customer")).toBe("Left out: lid.jpg (it couldn't be attached)");
+    expect(leftOutLine([{ name: "lid.jpg", reason: "storage" }], "staff")).toBe("Left out: lid.jpg (your file storage is full)");
+  });
+});
+
 it("shows nothing of an internal note, a file on it or a history line, in the list or on the page", async () => {
   const lid = await typedIn("Lid");
-  await add(lid, { kind: "note", body: "Secret: he always complains" }, { files: { ...files, chosen: [await upload(files, "secret.pdf", CONTENT.pdf)] } });
+  await add(lid, { kind: "note", body: "Secret: he always complains" }, { files: await attached("secret.pdf") });
   await change(lid, "priority", "urgent");
   await change(lid, "assignee", "u-priya");
   // All three are there, for staff.
@@ -501,24 +590,35 @@ describe("the wall", () => {
       refused: [],
     },
     openRequest: { ask: (reference) => openRequest(tom, reference), his: expect.objectContaining({ subject: "His" }), refused: null },
+    openFile: { ask: async (reference) => openFile(tom, files, await fileOn(reference)), his: expect.stringContaining("/api/file-store?"), refused: null },
   };
+
+  const NEVER = "4040";
+  /** Each request here has a file. */
+  const attach = ["paper.pdf"];
+  /** The file on the request with this reference. */
+  async function fileOn(reference: string): Promise<string> {
+    if (reference === NEVER) return randomUUID();
+    const [{ id }] = await acme.select({ id: ticketFile.id }).from(ticketFile).innerJoin(ticket, eq(ticket.id, ticketFile.ticketId)).where(eq(ticket.number, Number(reference)));
+    return id;
+  }
 
   /** Requests that aren't Tom's to see, each by its reference. */
   const cases: [string, () => Promise<string>][] = [
-    ["another customer's", async () => String((await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" })).number)],
+    ["another customer's", async () => String((await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz", attach })).number)],
     [
       "a deleted one",
       async () => {
-        const lid = await typedIn("Lid");
+        const lid = await typedIn("Lid", { attach });
         await deleteTicket(acme, priya, lid.id);
         return String(lid.number);
       },
     ],
-    ["one that never existed", async () => "4040"],
+    ["one that never existed", async () => NEVER],
     [
       "one he is only copied in on",
       async () => {
-        const hers = await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" });
+        const hers = await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz", attach });
         await copyIn(hers, "tom@example.com");
         await byEmail("Re: hers", { answers: hers });
         return String(hers.number);
@@ -532,7 +632,7 @@ describe("the wall", () => {
 
   describe.each(Object.entries(portalFunctions))("%s", (_, { ask, his, refused }) => {
     it("answers about his own", async () => {
-      expect(await ask(String((await typedIn("His")).number))).toEqual(his);
+      expect(await ask(String((await typedIn("His", { attach })).number))).toEqual(his);
     });
 
     it.each(cases)("gives its one refusal for %s", async (_, made) => {
@@ -549,7 +649,7 @@ describe("the wall", () => {
   it("stands between two businesses where one person is a customer", async () => {
     const bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
     const there = await signedInAs("Tom", "Baker", testSender(bolt, { workspace: { ...by.workspace, id: "w-bolt", slug: "bolt" } }));
-    const atAcme = await typedIn("At Acme");
+    const atAcme = await typedIn("At Acme", { attach });
     await typedIn("At Bolt", { db: bolt });
     expect(await subjects()).toEqual(["At Acme"]);
     expect(await subjects(there)).toEqual(["At Bolt"]);
@@ -557,5 +657,7 @@ describe("the wall", () => {
     // Who they are at one is nobody at the other.
     expect(await myRequests({ db: bolt, customer: tom.customer })).toEqual({ requests: [], showMore: null });
     expect(await openRequest({ db: bolt, customer: tom.customer }, "1")).toBeNull();
+    const boltsFiles = testFiles("w-bolt", { store: files.store });
+    expect(await openFile(there, boltsFiles, await fileOn(String(atAcme.number)))).toBeNull();
   });
 });
