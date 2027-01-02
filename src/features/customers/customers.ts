@@ -31,7 +31,10 @@ export const emailInput = z.email({ error: "Enter a valid email address" });
 /** An address as it was typed or written, tidied: trimmed, in lower case. */
 export const emailOf = (raw: string) => raw.trim().toLowerCase();
 
-const nameInput = z.string().min(1, { error: "Enter a name" }).max(NAME_MAX, { error: "Use 100 characters or fewer" });
+/** empty: what the form says without one. */
+const nameInput = (empty: string) => z.string().min(1, { error: empty }).max(NAME_MAX, { error: "Use 100 characters or fewer" });
+const nameFromStaff = nameInput("Enter a name");
+const ownName = nameInput("Enter your name");
 
 export type CustomerErrors = Partial<Record<"email" | "name" | "number", string>>;
 
@@ -99,7 +102,7 @@ export type CustomerInput = { email: string; name: string; country: string; numb
  */
 function parseCustomer(raw: CustomerInput) {
   const email = emailInput.safeParse(emailOf(raw.email));
-  const name = nameInput.safeParse(raw.name.trim());
+  const name = nameFromStaff.safeParse(raw.name.trim());
   const phone = parsePhone(raw.country, raw.number);
   if (email.success && name.success && phone.ok) {
     return { ok: true as const, values: { email: email.data, name: name.data, phone: phone.phone } };
@@ -109,6 +112,26 @@ function parseCustomer(raw: CustomerInput) {
   if (!name.success) fieldErrors.name = name.error.issues[0].message;
   if (!phone.ok) fieldErrors.number = phone.error;
   return { ok: false as const, fieldErrors };
+}
+
+export type OwnDetailsInput = Omit<CustomerInput, "email">;
+export type OwnDetailsErrors = Omit<CustomerErrors, "email">;
+type OwnDetails = Pick<Customer, "phone"> & { name: string };
+
+/** What a customer says of themselves in Profile (#528), by parseCustomer's rules, in words to them. Their email isn't theirs to change. */
+export function parseOwnDetails(raw: OwnDetailsInput): { ok: true; values: OwnDetails } | { ok: false; fieldErrors: OwnDetailsErrors } {
+  const name = ownName.safeParse(raw.name.trim());
+  const phone = parsePhone(raw.country, raw.number);
+  if (name.success && phone.ok) return { ok: true, values: { name: name.data, phone: phone.phone } };
+  const fieldErrors: OwnDetailsErrors = {};
+  if (!name.success) fieldErrors.name = name.error.issues[0].message;
+  if (!phone.ok) fieldErrors.number = phone.error;
+  return { ok: false, fieldErrors };
+}
+
+/** Saves them on the customer's record, and moves Updated. values: what parseOwnDetails gives. */
+export async function saveOwnDetails(tx: Pick<WorkspaceDb, "update">, id: string, { name, phone }: OwnDetails): Promise<void> {
+  await tx.update(customer).set({ name, phone, updatedAt: new Date() }).where(eq(customer.id, id));
 }
 
 /** A used email, refused by the database's unique index: the error, with the customer who has it for its link. */

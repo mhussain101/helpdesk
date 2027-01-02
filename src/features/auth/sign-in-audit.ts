@@ -4,6 +4,7 @@
 import { and, desc, eq, lte, type SQL } from "drizzle-orm";
 import { session as sessionTable, signInEvent, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
+import { shownTime } from "@/lib/shown-time";
 import { browserLabel } from "./browser-label";
 
 const EVENTS = {
@@ -156,14 +157,4 @@ export async function recentSignIns(db: WorkspaceDb, userId: string): Promise<Re
 }
 
 /** When an event happened, in the workspace's timezone: "20 Dec 2026, 09:05". */
-export function signInTime(at: Date, timezone: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: timezone,
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(at);
-}
+export const signInTime = shownTime;
