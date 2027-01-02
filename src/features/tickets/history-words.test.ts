@@ -57,6 +57,10 @@ describe("a history line says", () => {
     expect(words({ kind: "changed", field, from, to, keptAsCc: false, ...tom })).toBe(`**Tom Baker** replied, so ${field} changed from ${said}`);
   });
 
+  it("that the customer marked it as solved", () => {
+    expect(words({ kind: "solved_by_customer" })).toBe("Solved by customer");
+  });
+
   it("that the old customer was kept as a CC", () => {
     expect(words({ kind: "changed", field: "customer", from: "Tom Baker", to: "Ana Diaz", keptAsCc: true, ...aisha })).toBe("**Aisha Khan** changed customer from **Tom Baker** to **Ana Diaz** and kept **Tom Baker** as a CC");
   });

@@ -32,6 +32,8 @@ type ChangeLine =
   | { kind: "changed"; field: "customer"; from: string; to: string; keptAsCc: boolean | null; by: ByStaff }
   /** A reply couldn't be delivered, which changed the ticket's status (#151). Nobody did it. */
   | { kind: "undelivered"; from: TicketStatus; to: TicketStatus }
+  /** The customer pressed "Mark as solved" in the portal (#525). from: the status it had. */
+  | { kind: "solved_by_customer"; from: TicketStatus; by: ByCustomer }
   /** cc: the customer's ID (#192). */
   | { kind: "cc_added" | "cc_removed"; cc: string; by: ByStaff }
   /** The customer's email made these people CCs (#193): their customer IDs, in the order written. */
@@ -125,6 +127,8 @@ function stored(line: Line): Pick<typeof ticketEvent.$inferInsert, "kind" | "act
       return { kind, ...by, field: line.field, fromValue: line.from, toValue: line.to, keptAsCc: line.field === "customer" ? line.keptAsCc : null };
     case "undelivered":
       return { kind, field: "status", fromValue: line.from, toValue: line.to };
+    case "solved_by_customer":
+      return { kind, ...by, field: "status", fromValue: line.from, toValue: "solved" };
     case "in_reply_to":
       return { kind, ...by, toValue: String(line.number) };
     case "cc_added":
@@ -153,6 +157,8 @@ function lineOf(row: Stored): HistoryLine {
         : { id, at, kind, field: row.field!, from: row.fromValue, to: row.toValue, by: row.customerId ? byCustomer : byStaff };
     case "undelivered":
       return { id, at, kind, from: row.fromValue as TicketStatus, to: row.toValue as TicketStatus };
+    case "solved_by_customer":
+      return { id, at, kind, from: row.fromValue as TicketStatus, by: byCustomer };
     case "in_reply_to":
       return { id, at, kind, number: Number(row.toValue), by: byCustomer };
     case "cc_added":
@@ -195,6 +201,17 @@ export const deletedAsSpam = sql<boolean>`coalesce((
   where ${ticketEvent.ticketId} = ${ticket.id} and ${ticketEvent.kind} in ('deleted', 'marked_as_spam')
   order by ${ticketEvent.seq} desc limit 1
 ) = 'marked_as_spam', false)`;
+
+/**
+ * Whether a solved ticket was last solved by the customer it belongs to, with "Mark as solved" (#525), in a query of tickets. Not when it was
+ * moved to another customer since. The subquery is an sql of its own, as Drizzle takes the table off the columns directly in a field when a query
+ * has one table, and "id" would then be the line's.
+ */
+export const solvedByItsCustomer = sql<boolean>`coalesce(${sql`(
+  select ${ticketEvent.kind} = 'solved_by_customer' and ${ticketEvent.customerId} = ${ticket.customerId} from ${ticketEvent}
+  where ${ticketEvent.ticketId} = ${ticket.id} and ${ticketEvent.field} = 'status' and ${ticketEvent.toValue} = 'solved'
+  order by ${ticketEvent.seq} desc limit 1
+)`}, false)`;
 
 /**
  * When a ticket's status last moved from one of these groups to another, in a query of tickets: a customer is shown three statuses, not six

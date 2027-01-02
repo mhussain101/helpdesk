@@ -24,7 +24,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { bytes, CONTENT, testFiles, upload } from "@/test/files";
 import * as portal from "./requests";
-import { openFile, openRequest, replyToRequest, type PortalCustomer } from "./requests";
+import { markAsSolved, openFile, openRequest, replyToRequest, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -404,6 +404,7 @@ describe("a request's page", () => {
       number: lid.number,
       subject: "Cracked kettle lid",
       status: "open",
+      solvedByYou: false,
       copiedIn: ["sam@example.com", "ana@example.com"],
       messages: [
         { id: expect.any(String), by: "you", name: "You", body: "About: Cracked kettle lid", at: times[0], files: [], leftOut: [] },
@@ -737,6 +738,107 @@ describe("a suspended customer's reply on a request's page", () => {
   });
 });
 
+describe("Mark as solved", () => {
+  const solve = (on: Made, reader = tom) => markAsSolved(reader, String(on.number));
+  /** The lines of the ticket's history, as staff have them, after the one that made it. */
+  const lines = async ({ id }: Made) => (await getTicket(acme, id))!.thread.filter((entry) => entry.kind !== "message" && entry.kind !== "created");
+
+  it.each(["new", "open", "on_hold", "pending"])("solves a ticket that is %s, for the customer and for staff, with its own line", async (status) => {
+    const lid = await typedIn("Lid");
+    if (status !== "new") await change(lid, "status", status);
+    const before = await lines(lid);
+    const at = later();
+    expect(await solve(lid)).toBe(true);
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: true });
+    expect((await getTicket(acme, lid.id))!).toMatchObject({ status: "solved", updatedAt: at });
+    expect(await lines(lid)).toEqual([...before, { kind: "solved_by_customer", id: expect.any(String), at }]);
+  });
+
+  it("brings the request to the top of My requests, with that time as its last update", async () => {
+    const lid = await typedIn("Lid");
+    later();
+    await typedIn("Cups");
+    const at = later();
+    await solve(lid);
+    expect(await subjects()).toEqual(["Lid", "Cups"]);
+    expect(await only()).toMatchObject({ status: "solved", lastUpdate: at });
+  });
+
+  it("changes nothing on a request that staff solved in the meantime, nor when it is pressed twice", async () => {
+    const [byStaff, twice] = [await typedIn("Lid"), await typedIn("Cups")];
+    await change(byStaff, "status", "solved");
+    await solve(twice);
+    for (const made of [byStaff, twice]) {
+      const before = [await getTicket(acme, made.id), await page(made), await myRequests(tom)];
+      later();
+      expect(await solve(made)).toBe(true);
+      expect([await getTicket(acme, made.id), await page(made), await myRequests(tom)]).toEqual(before);
+    }
+    expect((await page(byStaff)).solvedByYou).toBe(false);
+  });
+
+  it("changes nothing on a closed ticket, which is solved to them", async () => {
+    const lid = await typedIn("Lid");
+    // Nothing in the app closes a ticket yet.
+    await acme.update(ticket).set({ status: "closed" }).where(eq(ticket.id, lid.id));
+    expect(await solve(lid)).toBe(true);
+    expect((await acme.select().from(ticket).where(eq(ticket.id, lid.id)))[0].status).toBe("closed");
+    expect(await lines(lid)).toEqual([]);
+  });
+
+  it("is undone by a reply, with the usual line", async () => {
+    const lid = await typedIn("Lid");
+    await solve(lid);
+    later();
+    await answer(lid);
+    expect(await page(lid)).toMatchObject({ status: "open", solvedByYou: false });
+    expect(await forStaff(lid)).toMatchObject({ status: "open", changes: [["Tom Baker", "solved", "open"]] });
+  });
+
+  it("says who solved it last", async () => {
+    const lid = await typedIn("Lid");
+    await solve(lid);
+    later();
+    await answer(lid);
+    later();
+    await change(lid, "status", "solved");
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: false });
+    later();
+    await answer(lid);
+    later();
+    await solve(lid);
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: true });
+  });
+
+  it("isn't said to be the doing of the customer that staff then move the request to", async () => {
+    const sam = await signedInAs("Sam", "Lee");
+    const lid = await typedIn("Lid");
+    await solve(lid);
+    await changeCustomer(acme, priya, lid.id, { customerId: await idOf("sam@example.com") });
+    expect(await page(lid, sam)).toMatchObject({ status: "solved", solvedByYou: false });
+  });
+
+  it("is real for a suspended customer, and holds nothing", async () => {
+    const lid = await typedIn("Lid");
+    await suspendCustomer(acme, priya, tom.customer.id);
+    later();
+    expect(await solve(lid)).toBe(true);
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: true });
+    expect((await getTicket(acme, lid.id))!.status).toBe("solved");
+    expect(await lines(lid)).toMatchObject([{ kind: "solved_by_customer" }]);
+    expect(await acme.$count(heldMessage)).toBe(0);
+  });
+
+  it("emails nobody: not the customer, a CC or staff", async () => {
+    await acme.update(user).set({ ticketEmails: true });
+    const lid = await typedIn("Lid");
+    await copyIn(lid, "sam@example.com");
+    const before = [by.mails.length, await acme.$count(outgoingEmail)];
+    await solve(lid);
+    expect([by.mails.length, await acme.$count(outgoingEmail)]).toEqual(before);
+  });
+});
+
 it("shows nothing of an internal note, a file on it or a history line, in the list or on the page", async () => {
   const lid = await typedIn("Lid");
   await add(lid, { kind: "note", body: "Secret: he always complains" }, { files: await attached("secret.pdf") });
@@ -748,7 +850,7 @@ it("shows nothing of an internal note, a file on it or a history line, in the li
   expect(thread.flatMap((entry) => (entry.kind === "message" ? entry.files : []))).toMatchObject([{ name: "secret.pdf" }]);
 
   const [list, request] = [await myRequests(tom), await page(lid)];
-  expect(Object.keys(request).sort()).toEqual(["copiedIn", "messages", "number", "status", "subject"]);
+  expect(Object.keys(request).sort()).toEqual(["copiedIn", "messages", "number", "solvedByYou", "status", "subject"]);
   expect(request.messages.map(({ body }) => body)).toEqual(["About: Lid"]);
   expect(JSON.stringify([list, request])).not.toMatch(/secret|urgent|priority|u-priya|Shah/i);
 });
@@ -771,6 +873,7 @@ describe("the wall", () => {
     },
     openRequest: { ask: (reference) => openRequest(tom, reference), his: expect.objectContaining({ subject: "His" }), refused: null },
     openFile: { ask: async (reference) => openFile(tom, files, await fileOn(reference)), his: expect.stringContaining("/api/file-store?"), refused: null },
+    markAsSolved: { ask: (reference) => markAsSolved(tom, reference), his: true, refused: false },
     replyToRequest: {
       ask: (reference) => replyToRequest(tom, files, reference, "Any news?"),
       his: { ok: true, placed: expect.objectContaining({ joined: true }) },
@@ -826,13 +929,15 @@ describe("the wall", () => {
     });
   });
 
-  it.each(cases)("lets no reply on %s change anything, from a suspended customer either", async (_, made) => {
+  it.each(cases)("lets no reply or Mark as solved on %s change anything, from a suspended customer either", async (_, made) => {
     const reference = await made();
     const all = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.$count(heldMessage)]);
     const before = await all();
     await replyToRequest(tom, files, reference, "Any news?");
+    await markAsSolved(tom, reference);
     await suspendCustomer(acme, priya, tom.customer.id);
     expect(await replyToRequest(tom, files, reference, "Any news?")).toEqual({ ok: false, error: null });
+    expect(await markAsSolved(tom, reference)).toBe(false);
     expect(await all()).toEqual(before);
   });
 

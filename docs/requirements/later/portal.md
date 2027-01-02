@@ -267,9 +267,11 @@ of the wording before it, and that thing is the owner's only if the row says so.
   sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support",
   anyone else's by their name, a CC's with the tag "CC" after it (#500);
   "Your reply", "Attach files", "Send reply"; "Mark as solved". Once solved: "You marked this request as solved. Reply
-  to open it again." or, when staff solved it, "This request is solved. Reply to open it again." Files left out of a
-  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)". With storage full at the
-  time: "Left out: lid.jpg (it couldn't be attached)". [#519, decision 519.1]
+  to open it again." or, when staff solved it, "This request is solved. Reply to open it again." The second is also what
+  a customer reads whom staff moved the request to since. [#525, decision 525.1] While it is saved the button says
+  "Marking as solved". [#525, decision 525.2] Files left out of a message: "Left out: unboxing.mov (over 50 MB),
+  order.zip (that type of file isn't allowed)". With storage full at the time: "Left out: lid.jpg (it couldn't be
+  attached)". [#519, decision 519.1]
 - **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address

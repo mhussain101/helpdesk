@@ -928,7 +928,8 @@ customer page as in 3a, drawn at 390 px first.
   reply box.
 - **Add someone** puts a field in the line's place: "Email address" with its help, then **Add** (primary, 44 px) and
   **Cancel** (a text button). Escape cancels.
-- **The solved line** is a plain-information message box between the status and the messages.
+- **The solved line** is a plain-information message box between the status and the messages. After **Mark as solved** the cursor goes to it, so that it is
+  in view (#525).
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
   plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, Cloudflare's box above the
   button, as the web form has (#500), and **Send request**.

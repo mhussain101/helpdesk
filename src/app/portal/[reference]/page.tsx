@@ -4,10 +4,11 @@ import { LeftOutLine, RequestFiles } from "@/components/file-chip";
 import { MessageBody } from "@/components/message-body";
 import { PublicPage } from "@/components/public-page";
 import { CcTag, RequestStatusBadge } from "@/components/ticket-marks";
-import { ButtonLink, Card, Notice } from "@/components/ui";
+import { ButtonLink, Card } from "@/components/ui";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { openRequest, type RequestMessage } from "@/features/portal/requests";
 import { ticketTime } from "@/features/tickets/tickets";
+import { MarkAsSolved, SolvedLine } from "./mark-as-solved";
 import { ReplyForm } from "./reply-form";
 
 type Params = Promise<{ reference: string }>;
@@ -38,7 +39,7 @@ export default function RequestPage({ params }: { params: Params }) {
 async function Request({ params }: { params: Params }) {
   const { workspace, timezone, request } = await requestHere((await params).reference);
   if (!request) return <NotFound business={workspace.name} />;
-  const { number, subject, status, copiedIn, messages } = request;
+  const { number, subject, status, solvedByYou, copiedIn, messages } = request;
   return (
     <PublicPage title={subject} longTitle business={workspace.name} back={{ href: "/portal", label: "My requests" }}>
       <p className="mt-3 flex items-center justify-center gap-2.5 text-sm text-muted">
@@ -46,17 +47,14 @@ async function Request({ params }: { params: Params }) {
         <RequestStatusBadge status={status} />
       </p>
       {copiedIn.length > 0 && <p className="mt-3 max-w-115 text-center text-sm text-ink [overflow-wrap:anywhere]">Copied in: {copiedIn.join(", ")}</p>}
-      {status === "solved" && (
-        <div className="mt-6 -mb-5 w-full max-w-115">
-          <Notice tone="info">This request is solved. Reply to open it again.</Notice>
-        </div>
-      )}
+      {status === "solved" && <SolvedLine byYou={solvedByYou} />}
       <ol aria-label="Messages" className="mt-6 flex w-full max-w-115 flex-col gap-3">
         {messages.map((message) => (
           <Message key={message.id} message={message} timezone={timezone} />
         ))}
       </ol>
       <ReplyForm key={number} reference={number} />
+      <MarkAsSolved key={`solve-${number}`} reference={number} solved={status === "solved"} />
     </PublicPage>
   );
 }
