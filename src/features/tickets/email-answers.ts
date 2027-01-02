@@ -62,16 +62,16 @@ export async function answeredTicket(
 const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
 
 /**
- * Adds a customer's reply, by email (#149) or from the portal (#521), to their ticket, or to one they are a CC on (#193): the message, the ticket's updated time and, when it was
+ * Adds a customer's reply, by email (#149), from the portal (#521) or by an upload link (#506), to their ticket, or to one they are a CC on (#193): the message, the ticket's updated time and, when it was
  * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. Returns the message's
  * ID, and at, for the lines of the CCs it copies in (copyIn); or null, with nothing written, when it can't join after all:
  * the ticket was deleted, moved to another customer or lost them as a CC meanwhile. cameAt: when the reply came in, if it
- * then waited in Held (#427), which is the message's time. Call it in a transaction.
+ * then waited in Held (#427), which is the message's time. byUploadLink: how many files came by one, which gets a history line first. Call it in a transaction.
  */
 export async function addCustomerReply(
   tx: Writing & Pick<WorkspaceDb, "$count">,
   id: string,
-  reply: { address: string; body: string; mailMessageId: string | null; writtenTo: string | null; cameAt?: Date },
+  reply: { address: string; body: string; mailMessageId: string | null; writtenTo: string | null; cameAt?: Date; byUploadLink?: number },
 ): Promise<{ messageId: string; at: MadeChange } | null> {
   const open = await openForChange(tx, id);
   if (open === "missing" || open === "deleted") return null;
@@ -88,6 +88,7 @@ export async function addCustomerReply(
     .insert(message)
     .values({ ticketId: id, customerId: from.id, body: reply.body, mailMessageId: reply.mailMessageId, writtenTo: reply.writtenTo, createdAt: reply.cameAt ?? at.time })
     .returning({ id: message.id });
+  if (reply.byUploadLink) await at.line({ kind: "upload_link_used", count: reply.byUploadLink, by: { customerId: from.id } });
   if (reopens) await at.line({ kind: "changed", field: "status", from: status, to: "open", by: { customerId: from.id } });
   return { messageId: added.id, at };
 }

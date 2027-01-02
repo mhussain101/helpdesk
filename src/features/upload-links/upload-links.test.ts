@@ -38,7 +38,7 @@ describe("an upload link", () => {
 
   it("shows the request's subject and reference, and nothing else of it, however often it is opened", async () => {
     const token = await link();
-    for (let opened = 0; opened < 3; opened += 1) expect(await openUploadLink(acme, token, MADE)).toEqual({ subject: "Cracked kettle lid", number });
+    for (let opened = 0; opened < 3; opened += 1) expect(await openUploadLink(acme, token, MADE)).toEqual({ subject: "Cracked kettle lid", number, full: false });
   });
 
   it("works until it is 4 days old", async () => {

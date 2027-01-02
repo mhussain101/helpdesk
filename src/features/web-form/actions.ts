@@ -6,8 +6,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getRegionDb } from "@/db/client";
 import { liveSender } from "@/features/customer-email/send-afterwards";
-import { FORM_FILES_NOT_UPLOADED } from "@/features/files/file-rules";
-import type { FormUploads } from "@/features/files/form-files";
+import { FILES_NOT_UPLOADED } from "@/features/files/file-rules";
+import type { PublicUploads } from "@/features/files/public-uploads";
 import { deployment } from "@/features/tenancy/site";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { requestIp } from "@/lib/auth-parts";
@@ -20,7 +20,7 @@ import { saveRequestPhone, sendRequest, sendUploadedRequest, type RequestErrors,
  * have used up; each new number starts the box afresh, as a token works once. uploads: nothing is wrong, and the form is to
  * upload its files there, then send again with the pass (#199).
  */
-export type RequestState = { values: RequestInput; fieldErrors: RequestErrors; problem?: string; checks: number; uploads?: FormUploads };
+export type RequestState = { values: RequestInput; fieldErrors: RequestErrors; problem?: string; checks: number; uploads?: PublicUploads };
 
 const chosenFiles = z.array(z.object({ name: z.string(), size: z.number().int().nonnegative() }));
 
@@ -59,14 +59,14 @@ export async function sendRequestAction(prev: RequestState, formData: FormData):
   const botCheck = field("botCheck");
   const pass = field("pass");
   const files = filesIn(field("files"));
-  if (!files) return { values, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] }, checks: prev.checks };
+  if (!files) return { values, fieldErrors: { files: [FILES_NOT_UPLOADED] }, checks: prev.checks };
   const result = pass ? await sendUploadedRequest(deps, { ...values, pass }) : await sendRequest(deps, { ...values, botCheck, trap: field("topic"), files });
   if (!result.ok) {
     if ("uploads" in result) return { values, fieldErrors: {}, checks: prev.checks, uploads: result.uploads };
     if ("problem" in result) return { values, fieldErrors: {}, problem: result.problem, checks: prev.checks + 1 };
     const { fieldErrors } = result;
     // Not ticked yet: the box may still be ticking itself, so it is left to.
-    const usedUp = pass !== "" || (botCheck !== "" && fieldErrors.botCheck !== undefined) || fieldErrors.files?.includes(FORM_FILES_NOT_UPLOADED);
+    const usedUp = pass !== "" || (botCheck !== "" && fieldErrors.botCheck !== undefined) || fieldErrors.files?.includes(FILES_NOT_UPLOADED);
     return { values, fieldErrors, checks: prev.checks + (usedUp ? 1 : 0) };
   }
   const sent: SentRequest = { email: result.email, delayed: result.delayed };
