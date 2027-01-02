@@ -1,7 +1,7 @@
 // Customers (#82, baseline §1d, §1j): adding one, the Customers list and a customer's page. Every function takes the
 // signed-in staff member's own workspace database (requireWorkspace), so another workspace's customers can't be
 // reached: an ID from there simply isn't found.
-import { and, asc, count, eq, isNull, sql, TransactionRollbackError } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -95,6 +95,9 @@ export type SaveResult =
   /** An ID this workspace hasn't got: a bad request, since the page only offers its own customers. */
   | { ok: false; status: 400 };
 
+/** Undoes a save. Our own, as drizzle's tx.rollback() throws an error that the built app doesn't recognise by its class. */
+class UntoldLoginEnd extends Error {}
+
 /**
  * Saves a customer's details (#83) with New customer's rules, and moves Updated. An empty number removes it.
  * Another customer's email is refused, ignoring case; their own, in any case, is kept. A new address ends the login of a customer who has one
@@ -112,11 +115,11 @@ export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInp
         .update(customer)
         .set({ ...parsed.values, updatedAt: new Date() })
         .where(eq(customer.id, id));
-      if (before.email.toLowerCase() !== parsed.values.email && (await endLogin(tx, id)) && !toldLoginEnds) tx.rollback();
+      if (before.email.toLowerCase() !== parsed.values.email && (await endLogin(tx, id)) && !toldLoginEnds) throw new UntoldLoginEnd();
       return { ok: true };
     });
   } catch (error) {
-    if (error instanceof TransactionRollbackError) return { ok: false, fieldErrors: {}, endsLogin: true };
+    if (error instanceof UntoldLoginEnd) return { ok: false, fieldErrors: {}, endsLogin: true };
     if (!isUniqueViolation(error)) throw error;
     return sameEmailRefusal(db, parsed.values.email);
   }
