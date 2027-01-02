@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
   anotherOwner, colours, darkColours, emailsTo, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, expectOverPage, holdBack, linkFor, linkIn, mailServiceOf, openAccountMenu, openHere,
-  otherBrowser, password, sampleSubject, shown, signIn, signUp, site, tabTo, useOwnIp, verify,
+  otherBrowser, password, sampleSubject, saveChanges, shown, signIn, signUp, site, tabTo, useOwnIp, verify,
 } from "./helpers";
 import { inbox, rows, sampleRow } from "./inbox-list";
 import { typeInTicket } from "./new-ticket-sheet";
@@ -16,7 +16,6 @@ const settingsMenu = (page: Page) => page.getByRole("navigation", { name: "Setti
 // By role, which passes over the copy of the form Next keeps hidden.
 const workspaceName = (page: Page) => page.getByRole("textbox", { name: "Workspace name" });
 const timezoneList = (page: Page) => page.getByRole("combobox", { name: "Timezone" });
-const saveChanges = (page: Page) => workspacePane(page).getByRole("button", { name: "Save changes" });
 const changesSaved = (page: Page) => workspacePane(page).getByRole("status").getByText("Changes saved");
 const senderQuestion = (page: Page) => page.getByRole("dialog", { name: "Change the sender name too?" });
 const subdomainShown = (page: Page) => page.getByRole("group", { name: "Subdomain" });
@@ -85,7 +84,7 @@ test("the cog opens Settings on the Workspace page, with what the helpdesk was s
   );
   await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
   await expect(timezoneList(page).locator("option:checked")).toHaveText(/^London \(UTC\+0[01]:00\)$/);
-  await expect(saveChanges(page)).toHaveCSS("background-color", colours.violet);
+  await expect(saveChanges(workspacePane(page))).toHaveCSS("background-color", colours.violet);
   await expect(pane.getByRole("button", { name: "Change subdomain" })).toHaveCSS("border-top-color", colours.violet);
 
   await expect(subdomainShown(page).locator("b")).toHaveText(subdomain);
@@ -152,7 +151,7 @@ test("a workspace name needs 3 to 60 characters, and a refusal keeps what was ty
     ["x".repeat(61), "Use 60 characters or fewer"],
   ]) {
     await workspaceName(page).fill(typed);
-    await saveChanges(page).click();
+    await saveChanges(workspacePane(page)).click();
     await expectFieldRefused(workspaceName(page), message);
     await expect(workspaceName(page)).toHaveValue(typed);
     await expect(timezoneList(page)).toHaveValue("Asia/Tokyo");
@@ -191,7 +190,7 @@ test("the timezone is saved without a question, and the times in the helpdesk fo
   expect(zones).toContain("Tokyo (UTC+09:00)");
 
   await list.selectOption("Asia/Tokyo");
-  await saveChanges(page).click();
+  await saveChanges(workspacePane(page)).click();
   await expectSaved(page);
   await expect(senderQuestion(page)).toHaveCount(0);
   await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
@@ -210,7 +209,7 @@ test("the timezone is saved without a question, and the times in the helpdesk fo
   await expect(list).toHaveValue("Asia/Tokyo");
   await expect(changesSaved(page)).toHaveCount(0);
   await list.selectOption("Europe/London");
-  await saveChanges(page).click();
+  await saveChanges(workspacePane(page)).click();
   await expectSaved(page);
 });
 
@@ -220,7 +219,7 @@ test("a new workspace name asks about the sender name first, then shows at once"
   test.setTimeout(60_000);
   const { subdomain } = await ownerInSettings(page);
   const name = workspaceName(page);
-  const save = saveChanges(page);
+  const save = saveChanges(workspacePane(page));
   const question = senderQuestion(page);
   const proceed = question.getByRole("button", { name: "Proceed" });
   const expectQuestion = (from: string, to: string) =>
@@ -330,12 +329,12 @@ test("a sender name the owner typed stays when the workspace is renamed, without
   const senderName = emailPane.getByRole("textbox", { name: "Sender name" });
   await settingsMenu(page).getByRole("link", { name: "Email" }).click();
   await senderName.fill("The QA team");
-  await emailPane.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(emailPane).click();
   await expect(emailPane.getByRole("status").getByText("Changes saved")).toBeVisible();
 
   await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
   await workspaceName(page).fill("QA Settings Ltd");
-  await saveChanges(page).click();
+  await saveChanges(workspacePane(page)).click();
   await expectSaved(page);
   await expect(senderQuestion(page)).toHaveCount(0);
   await openHere(page, "/settings/email");
@@ -343,7 +342,7 @@ test("a sender name the owner typed stays when the workspace is renamed, without
   await openHere(page, "/settings/workspace");
   await expect(workspaceName(page)).toHaveValue("QA Settings Ltd");
   await workspaceName(page).fill("Smoke Test Co");
-  await saveChanges(page).click();
+  await saveChanges(workspacePane(page)).click();
   await expectSaved(page);
   await expect(senderQuestion(page)).toHaveCount(0);
 });
@@ -387,10 +386,10 @@ test("Settings shows one pane at a time in a narrow window, and fits 320 px", { 
   const change = await box(pane.getByRole("button", { name: "Change subdomain" }));
   const shownAt = await box(subdomainShown(page).getByText(".localhost"));
   expect(change.y).toBeGreaterThan(shownAt.y + shownAt.height);
-  await saveChanges(page).scrollIntoViewIfNeeded();
-  await expect(saveChanges(page)).toBeInViewport({ ratio: 1 });
-  expect((await box(saveChanges(page))).width).toBe((await box(workspaceName(page))).width);
-  expect((await box(saveChanges(page))).height).toBe(44);
+  await saveChanges(workspacePane(page)).scrollIntoViewIfNeeded();
+  await expect(saveChanges(workspacePane(page))).toBeInViewport({ ratio: 1 });
+  expect((await box(saveChanges(workspacePane(page)))).width).toBe((await box(workspaceName(page))).width);
+  expect((await box(saveChanges(workspacePane(page)))).height).toBe(44);
   await expectFits(page);
 });
 
@@ -406,7 +405,7 @@ test("Settings follows the device's dark mode, and works with the keyboard alone
   for (const words of [pane.getByRole("heading", { level: 2, name: "Workspace" }), pane.getByText("Data region", { exact: true }), workspaceName(page)]) await expect(words).toHaveCSS("color", darkColours.ink);
   for (const violet of [page.getByRole("link", { name: "Back to inbox" }), pane.getByRole("button", { name: "Change subdomain" })]) await expect(violet).toHaveCSS("color", darkColours.violetText);
   await expectNoLightBox(page);
-  await saveChanges(page).click();
+  await saveChanges(workspacePane(page)).click();
   await expect(changesSaved(page)).toHaveCSS("color", darkColours.green);
   await expectNoLightBox(page);
 
@@ -414,7 +413,7 @@ test("Settings follows the device's dark mode, and works with the keyboard alone
   await page.emulateMedia({ colorScheme: "light" });
   await workspaceName(page).focus();
   await expectOneFocusOutline(page);
-  for (const next of [pane.getByRole("button", { name: "Change subdomain" }), timezoneList(page), saveChanges(page)]) {
+  for (const next of [pane.getByRole("button", { name: "Change subdomain" }), timezoneList(page), saveChanges(workspacePane(page))]) {
     await page.keyboard.press("Tab");
     await expect(next).toBeFocused();
     await expectOneFocusOutline(page);
@@ -931,7 +930,7 @@ function emailPage(page: Page) {
     address: pane.getByRole("group", { name: "Your helpdesk's email address" }),
     senderName: pane.getByRole("textbox", { name: "Sender name" }),
     poweredBy: pane.getByRole("switch", { name: 'Show "Powered by ChatNow" on emails' }),
-    save: pane.getByRole("button", { name: "Save changes" }),
+    save: saveChanges(pane),
     saved: pane.getByRole("status").getByText("Changes saved"),
     used: (count: number) => pane.getByText(`You can email customers 100 times a day. ${count} used today.`),
   };
@@ -1034,7 +1033,7 @@ test("a sender name needs 1 to 60 characters, and is saved together with the swi
   // Filled in by us from the longest workspace name, it has 68, and saves.
   await openHere(page, "/settings/workspace");
   await workspaceName(page).fill(longest);
-  await saveChanges(page).click();
+  await saveChanges(workspacePane(page)).click();
   await senderQuestion(page).getByRole("button", { name: "Proceed" }).click();
   await expect(changesSaved(page)).toBeVisible();
   await settingsMenu(page).getByRole("link", { name: "Email" }).click();
@@ -1272,7 +1271,7 @@ test("the owner adds support addresses and tests one, whose status changes witho
   // The test email goes out, is forwarded in, and the status changes by itself.
   await rows.first().getByRole("button", { name: "Send test email" }).click();
   await expect(rows.first().getByRole("status")).toHaveText("Waiting for the test email. This can take 2 minutes.");
-  const tests = (await readCapturedEmails()).filter((m) => m.to === support);
+  const tests = await emailsTo(support);
   expect(tests).toHaveLength(1);
   expect(tests[0].subject).toBe("ChatNow forwarding test");
   const context = await browser.newContext();
@@ -1578,7 +1577,7 @@ test("emails to customers come from a tested address at the verified domain, the
   const { status, conversation, reply, send } = ticketOn(page, "Where is my parcel");
   await reply.fill("It's on its way.");
   await send.click();
-  const emails = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+  const emails = () => emailsTo(tom);
   await expect.poll(async () => (await emails()).map(({ from, replyTo }) => ({ from, replyTo }))).toEqual(Array(2).fill({ from: `Smoke Test Co Support <${billing}>`, replyTo: billing }));
   await expect(conversation).toContainText(`Emailed to ${tom}`);
   await service.goto("/test-email");
@@ -1719,7 +1718,7 @@ test("a domain that stops being verified falls back to the built-in address, and
   await service.getByLabel("To", { exact: true }).fill(builtIn);
   await service.getByRole("button", { name: "Send", exact: true }).click();
   await expect(service.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
-  const senders = async () => (await readCapturedEmails()).filter((m) => m.to === tom).map(({ from }) => from);
+  const senders = async () => (await emailsTo(tom)).map(({ from }) => from);
   await expect.poll(senders).toEqual([`Smoke Test Co Support <${builtIn}>`]);
 
   // It works again by itself. Said twice, it is still one email each.
@@ -1781,7 +1780,7 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   await openDetails();
   await expect(toggle).not.toBeChecked();
   await toggle.press("Space");
-  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(sheet).click();
   await expect(sheet).toHaveCount(0);
   await page.reload();
   await openDetails();
@@ -1847,7 +1846,7 @@ test("a staff member is emailed what customers do on any ticket, and never about
     await page.getByRole("menuitem", { name: "Your details" }).click();
     const sheet = page.getByRole("dialog", { name: "Your details" });
     await sheet.getByRole("switch", { name: "Email me about new tickets and customer replies" }).click();
-    await sheet.getByRole("button", { name: "Save changes" }).click();
+    await saveChanges(sheet).click();
     await expect(sheet).toHaveCount(0);
   };
   await turnSwitch();

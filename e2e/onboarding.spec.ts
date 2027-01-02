@@ -5,11 +5,10 @@ import {
   signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 import { rows } from "./inbox-list";
+import { phoneField } from "./phone-field";
 
 const nextButton = (page: Page) => page.getByRole("button", { name: "Next", exact: true });
 const goToInbox = (page: Page) => page.getByRole("button", { name: "Go to your inbox" });
-const country = (page: Page) => page.getByRole("combobox", { name: "Country" });
-const number = (page: Page) => page.getByRole("textbox", { name: "Number" });
 const back = (page: Page) => page.getByRole("link", { name: "Back" });
 
 /** Signs up a new owner, whose emailed link opens the first step. */
@@ -156,26 +155,26 @@ test("the phone step greets the owner by name, with the country they are in alre
   await expectStepLook(page, 2, ["Back", "Skip"]);
   await expect(nextButton(page)).toHaveCSS("background-color", colours.violet);
   await expect(page.getByText("Optional")).toHaveCSS("color", colours.grey);
-  await expect(number(page)).toHaveValue("");
+  await expect(phoneField(page).number).toHaveValue("");
   const rightEdge = async (of: Locator) => Math.round(await of.evaluate((e) => e.getBoundingClientRect().right));
-  expect(await rightEdge(page.getByText("Optional"))).toBe(await rightEdge(number(page)));
+  expect(await rightEdge(page.getByText("Optional"))).toBe(await rightEdge(phoneField(page).number));
 
   // The visitor is in the United Kingdom, as Playwright's config says.
-  await expect(country(page)).toHaveValue("GB");
+  await expect(phoneField(page).country).toHaveValue("GB");
   await expectCountryShown(page, "GB", "+44");
-  const names = await country(page).locator("option").allTextContents();
+  const names = await phoneField(page).country.locator("option").allTextContents();
   expect(names.filter((name) => !/^\S.* \(\+\d+\)$/.test(name))).toEqual([]);
   expect(names).toEqual([...names].sort(new Intl.Collator("en-GB").compare));
-  await country(page).selectOption({ label: "Germany (+49)" });
+  await phoneField(page).country.selectOption({ label: "Germany (+49)" });
   await expectCountryShown(page, "DE", "+49");
-  await expect(country(page).locator("+ div")).toHaveText("+49");
-  await country(page).selectOption({ label: "United Kingdom (+44)" });
+  await expect(phoneField(page).country.locator("+ div")).toHaveText("+49");
+  await phoneField(page).country.selectOption({ label: "United Kingdom (+44)" });
   await expectCountryShown(page, "GB", "+44");
 
   // Someone in France has theirs.
   const inFrance = await signInElsewhere(browser, subdomain, email, { "x-vercel-ip-country": "FR" });
   await expect(inFrance).toHaveURL(/\/onboarding\/phone$/);
-  await expect(country(inFrance)).toHaveValue("FR");
+  await expect(phoneField(inFrance).country).toHaveValue("FR");
   await expectCountryShown(inFrance, "FR", "+33");
 });
 
@@ -184,74 +183,74 @@ test("a phone number has to be valid for its country, and is shown again the way
   await startSetUp(page);
   await giveNames(page);
   const refused = "Enter a valid phone number";
-  await number(page).fill("12345");
+  await phoneField(page).number.fill("12345");
   await nextButton(page).click();
   await expectRefused(page, "Number", refused);
   // Off the button, as a field under the pointer has a darker edge.
   await page.mouse.move(0, 0);
-  await expect(country(page).locator("+ div")).toHaveCSS("border-top-color", colours.fieldEdge);
-  await expect(number(page)).toHaveValue("12345");
+  await expect(phoneField(page).country.locator("+ div")).toHaveCSS("border-top-color", colours.fieldEdge);
+  await expect(phoneField(page).number).toHaveValue("12345");
 
   // The cursor is in the number: a digit lands there, and the message goes.
   await page.keyboard.type("6");
-  await expect(number(page)).toHaveValue(/6/);
-  await expectNoMessage(number(page), refused);
+  await expect(phoneField(page).number).toHaveValue(/6/);
+  await expectNoMessage(phoneField(page).number, refused);
   // It goes when another country is chosen too, and stays away when the first one is chosen again.
   await nextButton(page).click();
   await expectRefused(page, "Number", refused);
   for (const chosen of ["DE", "GB"]) {
-    await country(page).selectOption(chosen);
-    await expectNoMessage(number(page), refused);
+    await phoneField(page).country.selectOption(chosen);
+    await expectNoMessage(phoneField(page).number, refused);
   }
 
   // A number valid only in Germany is refused for the United Kingdom, and accepted for Germany.
-  await number(page).fill("030 1234567");
+  await phoneField(page).number.fill("030 1234567");
   await nextButton(page).click();
   await expectRefused(page, "Number", refused);
-  await expect(number(page)).toHaveValue("030 1234567");
+  await expect(phoneField(page).number).toHaveValue("030 1234567");
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
   // Left and opened again, it still has the number and its message, but the cursor is moved only as an answer comes.
   await goBackTo(page, "name");
   await nextButton(page).click();
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
   await expectRedMessage(page, "Number", refused);
-  await expect(number(page)).toHaveValue("030 1234567");
-  await expect(number(page)).not.toBeFocused();
-  await country(page).selectOption("DE");
+  await expect(phoneField(page).number).toHaveValue("030 1234567");
+  await expect(phoneField(page).number).not.toBeFocused();
+  await phoneField(page).country.selectOption("DE");
   await nextButton(page).click();
   await expectTeamSize(page);
   await goBackTo(page, "phone");
-  await expect(country(page)).toHaveValue("DE");
+  await expect(phoneField(page).country).toHaveValue("DE");
   await expectCountryShown(page, "DE", "+49");
-  await expect(number(page)).toHaveValue("030 1234567");
+  await expect(phoneField(page).number).toHaveValue("030 1234567");
   await expect(page.getByText(refused)).toHaveCount(0);
 
   // Skip goes on without a number, whatever was typed, and forgets the saved one.
-  await number(page).fill("12345");
+  await phoneField(page).number.fill("12345");
   await page.getByRole("button", { name: "Skip" }).click();
   await expectTeamSize(page);
   await goBackTo(page, "phone");
-  await expect(number(page)).toHaveValue("");
-  await expect(country(page)).toHaveValue("GB");
+  await expect(phoneField(page).number).toHaveValue("");
+  await expect(phoneField(page).country).toHaveValue("GB");
   // So does Next with nothing typed.
   await nextButton(page).click();
   await expectTeamSize(page);
   await goBackTo(page, "phone");
-  await expect(number(page)).toHaveValue("");
+  await expect(phoneField(page).number).toHaveValue("");
 
   // The country's code may be typed too.
-  await number(page).fill("+44 20 7946 0000");
+  await phoneField(page).number.fill("+44 20 7946 0000");
   await nextButton(page).click();
   await expectTeamSize(page);
   await goBackTo(page, "phone");
-  await expect(country(page)).toHaveValue("GB");
-  await expect(number(page)).toHaveValue("020 7946 0000");
+  await expect(phoneField(page).country).toHaveValue("GB");
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
 });
 
 test("setup left halfway carries on in another browser at the first unfinished step, with the answers kept", { tag: ["@TC-324", "@TC-325"] }, async ({ page, browser }) => {
   const { email, subdomain } = await startSetUp(page);
   await giveNames(page);
-  await number(page).fill("020 7946 0000");
+  await phoneField(page).number.fill("020 7946 0000");
   await nextButton(page).click();
   await expectTeamSize(page);
 
@@ -263,14 +262,14 @@ test("setup left halfway carries on in another browser at the first unfinished s
   await expect(page).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByText(/Priya|Shah|7946/)).toHaveCount(0);
-  await expect(number(page)).toHaveCount(0);
+  await expect(phoneField(page).number).toHaveCount(0);
 
   const elsewhere = await signInElsewhere(browser, subdomain, email);
   await expectTeamSize(elsewhere);
   await expect(elsewhere.getByText("Step 3 of 3")).toBeVisible();
   await goBackTo(elsewhere, "phone");
-  await expect(country(elsewhere)).toHaveValue("GB");
-  await expect(number(elsewhere)).toHaveValue("020 7946 0000");
+  await expect(phoneField(elsewhere).country).toHaveValue("GB");
+  await expect(phoneField(elsewhere).number).toHaveValue("020 7946 0000");
   await goBackTo(elsewhere, "name");
   await expect(elsewhere.getByLabel("First name")).toHaveValue("Priya");
   await expect(elsewhere.getByLabel("Surname")).toHaveValue("Shah");
@@ -436,7 +435,7 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
   await expectDarkStep("What's your name?");
   await giveNames(page);
   await expectDarkStep("Thanks, Priya. What's your phone number?");
-  await expect(number(page)).toHaveCSS("color", darkColours.ink);
+  await expect(phoneField(page).number).toHaveCSS("color", darkColours.ink);
   await expectDarkOutline(back(page));
   await expectDarkOutline(page.getByRole("button", { name: "Skip" }));
   await page.getByRole("button", { name: "Skip" }).click();
@@ -465,20 +464,20 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
 
   // The list of countries is invisible, over the flag and code: the outline is round those.
-  await tabTo(country(page));
-  await expect(country(page).locator("+ div")).toHaveCSS("outline-style", "solid");
-  await expect(country(page).locator("+ div")).toHaveCSS("outline-color", colours.violet);
-  await tabThrough(number(page), back(page), page.getByRole("button", { name: "Skip" }), nextButton(page), signOut);
+  await tabTo(phoneField(page).country);
+  await expect(phoneField(page).country.locator("+ div")).toHaveCSS("outline-style", "solid");
+  await expect(phoneField(page).country.locator("+ div")).toHaveCSS("outline-color", colours.violet);
+  await tabThrough(phoneField(page).number, back(page), page.getByRole("button", { name: "Skip" }), nextButton(page), signOut);
   for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+Tab");
-  await expect(number(page)).toBeFocused();
+  await expect(phoneField(page).number).toBeFocused();
   await page.keyboard.type("020 7946 0000");
   await page.keyboard.press("Enter");
   await expectTeamSize(page);
   // Enter was Next, not Skip or Back: the number was saved.
   await back(page).press("Enter");
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
-  await expect(number(page)).toHaveValue("020 7946 0000");
-  await number(page).press("Enter");
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
+  await phoneField(page).number.press("Enter");
   await expectTeamSize(page);
 
   await tabTo(page.getByRole("radio", { name: "1", exact: true }));

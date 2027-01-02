@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
   addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName,
-  openAccountMenu, openHere, otherBrowser, sampleSubject, signUp, tabTo, toastsOn, verify,
+  openAccountMenu, openHere, otherBrowser, sampleSubject, saveChanges, signUp, tabTo, toastsOn, verify,
 } from "./helpers";
 import { bar, inbox, newTicketButton, rowOf, rows, sampleRow, undo } from "./inbox-list";
 import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
@@ -108,7 +108,7 @@ async function wantStaffEmails(page: Page) {
   await page.getByRole("menuitem", { name: "Your details" }).click();
   const sheet = page.getByRole("dialog", { name: "Your details" });
   await sheet.getByRole("switch", { name: "Email me about new tickets and customer replies" }).press("Space");
-  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(sheet).click();
   await expect(sheet).toHaveCount(0);
 }
 
@@ -225,7 +225,7 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
   await customersList(page).getByRole("link", { name: ana }).click();
   const details = page.getByRole("region", { name: "Details" });
   await details.getByLabel("Name").fill("Ana Diaz");
-  await details.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(details).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ana Diaz");
   await page.getByRole("table", { name: "Tickets" }).getByRole("link", { name: "Where is my parcel" }).click();
   await expect(open.chips).toHaveText(["Sam Lee", "Ana Diaz"]);

@@ -1,9 +1,8 @@
 // Deleting and restoring tickets (#92, #93). The cases: docs/test-scripts/area-11-deleting-and-restoring.md.
 // Mark as spam, which deletes too (#187), is in held-and-spam.spec.ts; what its Undo brings back (#389) is here.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { readCapturedEmails } from "../src/lib/captured-emails";
 import { startHelpdesk } from "./fresh-helpdesk";
-import { colours, darkColours, expectBusy, expectFieldRefused, expectOneFocusOutline, openHere, sampleSubject, signIn, site, title } from "./helpers";
+import { colours, darkColours, emailsTo, expectBusy, expectFieldRefused, expectNoSidewaysScroll, expectOneFocusOutline, expectOutlinedButton, openHere, sampleSubject, saveChanges, signIn, site, title } from "./helpers";
 import { bar, chooseStatus, inbox, listMenu, newTicketButton, nothingOpen, rowOf, rows, sampleRowStart, searchBox, sortButton, statusButton, undo } from "./inbox-list";
 import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
 import { customerPanel, line, openFromList, thread, ticketOn } from "./open-ticket";
@@ -36,13 +35,6 @@ async function expectWholeBar(page: Page, number: number, timeZone?: string) {
   return goneAt;
 }
 
-/** An outlined button's edge and words, in one colour, with nothing behind them. */
-async function expectOutlined(button: Locator, colour: string) {
-  await expect(button).toHaveCSS("color", colour);
-  await expect(button).toHaveCSS("border-top-color", colour);
-  await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-}
-
 /** In dark mode, no box on screen is white or light. */
 const expectNothingLight = (page: Page) =>
   expect
@@ -56,9 +48,6 @@ const expectNothingLight = (page: Page) =>
     )
     .toEqual([]);
 
-const expectNoSidewaysScroll = async (page: Page) =>
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-
 test("Delete takes a ticket away at once, and a bar says when it is gone for good", { tag: ["@TC-1101", "@TC-1102", "@TC-1103", "@TC-1104"] }, async ({ page, context }) => {
   await startHelpdesk(page, { owner: "delete", width: 1280 });
   await typeInTicket(page, fromSam("Broken lamp"));
@@ -71,8 +60,7 @@ test("Delete takes a ticket away at once, and a bar says when it is gone for goo
   await expect(header.nth(0)).toHaveText("Edit");
   await expect(header.nth(1)).toHaveText("Mark as spam");
   await expect(header.nth(2)).toHaveText("Delete");
-  await page.mouse.move(0, 0);
-  await expectOutlined(deleteButton(page), colours.red);
+  await expectOutlinedButton(deleteButton(page), colours.red);
   await deleteButton(page).hover();
   await expect(deleteButton(page)).toHaveCSS("background-color", "rgb(254, 226, 226)");
 
@@ -85,7 +73,7 @@ test("Delete takes a ticket away at once, and a bar says when it is gone for goo
   expect(Date.parse(goneAt)).toBeLessThanOrEqual(Date.now() + thirtyDays);
   await page.mouse.move(0, 0);
   await expect(bar(page)).toHaveCSS("border-top-color", colours.fieldEdge);
-  await expectOutlined(undo(page), colours.violet);
+  await expectOutlinedButton(undo(page), colours.violet);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(ticketOn(page, "Broken lamp").ticket).toHaveCount(0);
   await expect(customerPanel(page)).toHaveCount(0);
@@ -102,7 +90,7 @@ test("Delete takes a ticket away at once, and a bar says when it is gone for goo
   // The time is the helpdesk's: with another time zone in Settings, the same moment reads as it does there.
   await openHere(other, "/settings/workspace");
   await other.getByRole("combobox", { name: "Timezone" }).selectOption("Asia/Tokyo");
-  await other.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(other).click();
   await expect(other.getByRole("status").getByText("Changes saved")).toBeVisible();
   await page.reload();
   expect(await expectWholeBar(page, 2, "Asia/Tokyo")).toBe(goneAt);
@@ -378,7 +366,7 @@ test("a ticket deleted in another window takes no reply or change there until it
   await other.setViewportSize({ width: 1280, height: 900 });
   await other.goto(address);
   const lamp = ticketOn(other, "Broken lamp");
-  const emailsToSam = async () => (await readCapturedEmails()).filter((m) => m.to === sam).map((m) => m.text);
+  const emailsToSam = async () => (await emailsTo(sam)).map((m) => m.text);
   /** Refused under the box, with the cursor in it and the words still there. */
   const expectNotAdded = async (field: Locator, words: string) => {
     await expectFieldRefused(field, refusal);
@@ -497,8 +485,7 @@ test("Deleted tickets lists what was deleted, the last first, and Restore brings
   expect((await when.boundingBox())!.height).toBeLessThan(24);
   await expect(inbox(page).getByText("Deleted tickets stay 30 days, then they're gone for good.")).toBeVisible();
   const restore = (subject: string, on = page) => rowOf(on, subject).getByRole("button", { name: "Restore" });
-  await page.mouse.move(0, 0);
-  await expectOutlined(restore("Broken lamp"), colours.violet);
+  await expectOutlinedButton(restore("Broken lamp"), colours.violet);
   expect((await restore("Broken lamp").boundingBox())!.height).toBe(32);
 
   // A row can't be opened.
@@ -653,11 +640,10 @@ test("the bar and Deleted tickets fit a narrow window, and follow dark mode", { 
   await expectNothingLight(page);
   await expect(rows(page).getByText("Broken lamp")).toHaveCSS("color", darkColours.ink);
   await expect(rows(page).getByText(/^Deleted for good on/)).toHaveCSS("color", darkColours.grey);
-  await expectOutlined(restore, darkColours.violetText);
+  await expectOutlinedButton(restore, darkColours.violetText);
   await restore.click();
   await expect(title(page)).toHaveText("Broken lamp");
-  await page.mouse.move(0, 0);
-  await expectOutlined(deleteButton(page), "rgb(252, 165, 165)");
+  await expectOutlinedButton(deleteButton(page), "rgb(252, 165, 165)");
   await expectNothingLight(page);
   await deleteOpen(page, 2);
   await page.mouse.move(0, 0);
@@ -666,5 +652,5 @@ test("the bar and Deleted tickets fit a narrow window, and follow dark mode", { 
   await expect(bar(page)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(bar(page)).toHaveCSS("border-top-color", darkColours.fieldEdge);
   await expectNothingLight(page);
-  await expectOutlined(undo(page), darkColours.violetText);
+  await expectOutlinedButton(undo(page), darkColours.violetText);
 });

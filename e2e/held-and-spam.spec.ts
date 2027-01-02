@@ -1,10 +1,9 @@
 // The Held list, suspending a customer and Mark as spam (#147, #150, #185, #186, #187). The cases: docs/test-scripts/area-16-held-suspending-and-spam.md.
 // The mail service's verdicts, a virus and spam (#189), are in receiving-email.spec.ts; what's typed when a ticket is marked as spam (#389) is in deleting.spec.ts.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { readCapturedEmails } from "../src/lib/captured-emails";
 import { startHelpdesk } from "./fresh-helpdesk";
 import {
-  anotherOwner, colours, customersList, darkColours, expectBusy, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, openHere, otherBrowser, sampleSubject, signIn, site, tabTo, title, toastsOn,
+  anotherOwner, colours, customersList, darkColours, emailsTo, expectBusy, expectFits, expectNoLightBox, expectOneFocusOutline, expectOutlinedButton, linkFor, openHere, otherBrowser, sampleSubject, signIn, site, tabTo, title, toastsOn,
 } from "./helpers";
 import { bar, chooseStatus, inbox, listMenu, nothingOpen, rowOf, rows, sampleRowStart, searchBox, sortButton, statusButton, undo } from "./inbox-list";
 import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
@@ -32,8 +31,6 @@ async function startWithTom(page: Page, browser: Browser) {
   const helpdesk = await startHelpdesk(page, { owner: "held", width: 1360 });
   return { ...helpdesk, tom: `tom-held-${Date.now()}@example.com`, outside: await otherBrowser(browser) };
 }
-
-const emailsTo = async (address: string) => (await readCapturedEmails()).filter((mail) => mail.to === address);
 
 /** Sends the web form, and leaves the page that says to check your email open. */
 async function sendForm(outside: Page, subdomain: string, { subject, message = "Please help.", email, name = "Tom Baker" }: FormRequest) {
@@ -85,14 +82,6 @@ async function suspendTom(page: Page) {
   await expect(suspensionBox(page)).toContainText(isSuspended);
 }
 
-/** An outlined button's edge and words, in one colour, with nothing behind them. */
-async function expectOutlined(button: Locator, colour: string) {
-  await button.page().mouse.move(0, 0);
-  await expect(button).toHaveCSS("color", colour);
-  await expect(button).toHaveCSS("border-top-color", colour);
-  await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-}
-
 /** The bar, word for word, for a ticket marked as spam just now, in London's time zone. suspended: what it says of its customer. Returns the date it gives. */
 async function expectSpamBar(page: Page, number: number, suspended = ", and Tom Baker is suspended") {
   await expect(bar(page)).toContainText(`Ticket #${number} marked as spam and deleted${suspended}.`);
@@ -142,8 +131,8 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   await expect(rows(page)).toHaveText([row(long, `Ana Diaz · ${ana}`), row("Cheap watches", `Ana Diaz · ${ana}`), row("Where is my parcel", `Tom Baker · ${tom}`)]);
   await expect(inbox(page).getByText("1–3 of 3")).toBeVisible();
   const parcel = rowOf(page, "Where is my parcel");
-  await expectOutlined(parcel.getByRole("button", { name: "Make a ticket" }), colours.violet);
-  await expectOutlined(parcel.getByRole("button", { name: "Delete" }), colours.red);
+  await expectOutlinedButton(parcel.getByRole("button", { name: "Make a ticket" }), colours.violet);
+  await expectOutlinedButton(parcel.getByRole("button", { name: "Delete" }), colours.red);
   expect((await box(parcel.getByRole("button", { name: "Delete" }))).height).toBe(32);
   await parcel.getByRole("button", { name: "Make a ticket" }).hover();
   await expect(parcel.getByRole("button", { name: "Make a ticket" })).toHaveCSS("color", darkerViolet);
@@ -170,7 +159,7 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   expect(await words.innerText()).toBe("It was due on Monday.\nIs it lost?");
   await expect(message.getByText("From the web form", { exact: true })).toBeVisible();
   await expect(message.getByRole("button")).toHaveText(["Delete", "Make a ticket"]);
-  await expectOutlined(message.getByRole("button", { name: "Delete" }), colours.red);
+  await expectOutlinedButton(message.getByRole("button", { name: "Delete" }), colours.red);
   await expect(message.getByRole("button", { name: "Make a ticket" })).toHaveCSS("background-color", colours.violet);
   await expect(parcel).toHaveCSS("background-color", colours.selected);
   await expect(page.getByLabel("Your reply")).toHaveCount(0);
@@ -387,7 +376,7 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   // Suspend customer, in red, is on the line of "Customer since", at its right.
   await openTom(page);
   const customer = pane(page, "Tom Baker");
-  await expectOutlined(suspendButton(page), colours.red);
+  await expectOutlinedButton(suspendButton(page), colours.red);
   const [since, button] = [await box(customer.getByText(/^Customer since \d{1,2} [A-Z][a-z]+$/)), await box(suspendButton(page))];
   const whole = await box(customer);
   expect(button.x).toBeGreaterThan(since.x + since.width);
@@ -405,7 +394,7 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(suspendedPill(customer)).toHaveCSS("color", "rgb(153, 27, 27)");
   await expect(suspendedPill(customer).locator("svg")).toBeVisible();
   await expect(suspensionBox(page)).toHaveCSS("border-top-color", colours.fieldEdge);
-  await expectOutlined(liftButton(page), colours.violet);
+  await expectOutlinedButton(liftButton(page), colours.violet);
   const list = customersList(page);
   for (const again of [false, true]) {
     if (again) await page.reload();
@@ -583,7 +572,7 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
   // Between Edit and Delete, in red, with a light red fill under the pointer.
   const buttons = pane(page, "Cheap watches").getByRole("button");
   for (const [place, name] of ["Edit", "Mark as spam", "Delete"].entries()) await expect(buttons.nth(place)).toHaveText(name);
-  await expectOutlined(spamButton(page), colours.red);
+  await expectOutlinedButton(spamButton(page), colours.red);
   await spamButton(page).hover();
   await expect(spamButton(page)).toHaveCSS("background-color", redFill);
 
@@ -824,8 +813,8 @@ test("Held, suspending and spam fit a narrow window, and follow dark mode", { ta
   await expect(title(page)).toHaveCSS("color", darkColours.ink);
   await expect(rows(page).getByText("Private question")).toHaveCSS("color", darkColours.ink);
   await expect(rows(page).getByText(/^Deleted for good/)).toHaveCSS("color", darkColours.grey);
-  await expectOutlined(rows(page).getByRole("button", { name: "Make a ticket" }), darkColours.violetText);
-  await expectOutlined(remove, darkRed);
+  await expectOutlinedButton(rows(page).getByRole("button", { name: "Make a ticket" }), darkColours.violetText);
+  await expectOutlinedButton(remove, darkRed);
   await expect(make).toHaveCSS("background-color", "rgb(124, 58, 237)");
 
   // The customer's page, suspended and lifted, and the bar.
@@ -834,13 +823,13 @@ test("Held, suspending and spam fit a narrow window, and follow dark mode", { ta
   await expectNoLightBox(page);
   await expect(suspendedPill(pane(page, "Tom Baker"))).toHaveCSS("color", darkRed);
   await expect(suspensionBox(page)).toHaveCSS("color", darkColours.ink);
-  await expectOutlined(liftButton(page), darkColours.violetText);
+  await expectOutlinedButton(liftButton(page), darkColours.violetText);
   await liftButton(page).click();
   await expect(suspensionBox(page)).toHaveCSS("color", darkColours.green);
   await expect(suspensionBox(page)).toHaveCSS("border-top-color", darkColours.green);
   await page.goto(ticketAddress);
   await spamButton(page).click();
   await expect(bar(page)).toHaveCSS("color", darkColours.ink);
-  await expectOutlined(undo(page), darkColours.violetText);
+  await expectOutlinedButton(undo(page), darkColours.violetText);
   await expectNoLightBox(page);
 });

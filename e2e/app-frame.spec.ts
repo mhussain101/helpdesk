@@ -2,11 +2,12 @@
 // The cases: docs/test-scripts/area-07-app-frame-and-your-details.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  colours, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectNoMessage, expectOneFocusOutline, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, signIn,
+  colours, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectNoMessage, expectOneFocusOutline, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, saveChanges, signIn,
   signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 import { inbox, nothingOpen, sampleRow } from "./inbox-list";
 import { ticketOn } from "./open-ticket";
+import { phoneField } from "./phone-field";
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const sampleTicket = (page: Page) => ticketOn(page, sampleSubject).ticket;
@@ -20,11 +21,8 @@ const item = (page: Page, name: string) => menu(page).getByRole("menuitem", { na
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Your details" });
 const firstName = (page: Page) => sheet(page).getByLabel("First name");
 const surname = (page: Page) => sheet(page).getByLabel("Surname");
-const country = (page: Page) => sheet(page).getByLabel("Country");
-const number = (page: Page) => sheet(page).getByLabel("Number", { exact: true });
 const switchLabel = "Email me about new tickets and customer replies";
 const toggle = (page: Page) => sheet(page).getByRole("switch", { name: switchLabel });
-const saveChanges = (page: Page) => sheet(page).getByRole("button", { name: "Save changes" });
 const cancel = (page: Page) => sheet(page).getByRole("button", { name: "Cancel" });
 const close = (page: Page) => sheet(page).getByRole("button", { name: "Close" });
 
@@ -50,7 +48,7 @@ async function openDetails(page: Page) {
 
 /** Presses Save changes, which shuts the sheet. */
 async function save(page: Page) {
-  await saveChanges(page).click();
+  await saveChanges(sheet(page)).click();
   await expect(sheet(page)).toHaveCount(0);
 }
 
@@ -283,22 +281,22 @@ test("Your details opens over the page you are on, and keeps nothing until you s
   const crossBox = (await close(page).boundingBox())!;
   expect(crossBox.x).toBeGreaterThan(1200);
   expect(crossBox.y).toBeLessThan(40);
-  const tops = await Promise.all([firstName(page), surname(page), number(page), toggle(page), saveChanges(page)].map(async (e) => (await e.boundingBox())!.y));
+  const tops = await Promise.all([firstName(page), surname(page), phoneField(sheet(page)).number, toggle(page), saveChanges(sheet(page))].map(async (e) => (await e.boundingBox())!.y));
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await expect(firstName(page)).toBeFocused();
   const expectSaved = async () => {
     await expect(firstName(page)).toHaveValue("Priya");
     await expect(surname(page)).toHaveValue("Shah");
-    await expect(number(page)).toHaveValue("");
-    await expect(country(page)).toHaveValue("GB");
+    await expect(phoneField(sheet(page)).number).toHaveValue("");
+    await expect(phoneField(sheet(page)).country).toHaveValue("GB");
   };
   await expectSaved();
   await expectCountryShown(sheet(page), "GB", "+44");
   await expect(sheet(page).getByText("Phone number", { exact: true })).toBeVisible();
   await expect(sheet(page).getByText("Optional", { exact: true })).toHaveCSS("color", colours.grey);
   await expectSwitch(page, false);
-  await expect(saveChanges(page)).toHaveCSS("background-color", colours.violet);
-  await expect(saveChanges(page)).toHaveCSS("color", white);
+  await expect(saveChanges(sheet(page))).toHaveCSS("background-color", colours.violet);
+  await expect(saveChanges(sheet(page))).toHaveCSS("color", white);
   await expect(cancel(page)).toHaveCSS("color", colours.violet);
   await expect(cancel(page)).toHaveCSS("border-top-color", colours.violet);
   await expect(cancel(page)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -311,7 +309,7 @@ test("Your details opens over the page you are on, and keeps nothing until you s
   const shut = [() => close(page).click(), () => cancel(page).click(), () => page.keyboard.press("Escape")];
   for (const shutIt of shut) {
     await surname(page).fill("Changed");
-    await number(page).fill("020 7946 0000");
+    await phoneField(sheet(page)).number.fill("020 7946 0000");
     await shutIt();
     await expect(sheet(page)).toHaveCount(0);
     await expect(avatar(page)).toHaveText("PS");
@@ -360,7 +358,7 @@ test("Your details opens over the page you are on, and keeps nothing until you s
   for (const on of [true, false]) {
     await toggle(page).click();
     await firstName(page).fill("");
-    await saveChanges(page).click();
+    await saveChanges(sheet(page)).click();
     await expectFieldMessage(firstName(page), "Enter your first name");
     await expectSwitch(page, on);
     await firstName(page).fill("Priya");
@@ -377,7 +375,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await openDetails(page);
   await firstName(page).fill("");
   await surname(page).fill("");
-  await saveChanges(page).click();
+  await saveChanges(sheet(page)).click();
   await expectFieldMessage(firstName(page), "Enter your first name");
   await expectFieldMessage(surname(page), "Enter your surname");
   await expect(avatar(page)).toHaveText("PS");
@@ -390,7 +388,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await expectFieldMessage(surname(page), "Enter your surname");
   await page.keyboard.type("riya");
   await expect(firstName(page)).toHaveValue("Priya");
-  await saveChanges(page).click();
+  await saveChanges(sheet(page)).click();
   await expect(surname(page)).toBeFocused();
   await expectFieldMessage(surname(page), "Enter your surname");
   await expect(sheet(page).getByText("Enter your first name")).toHaveCount(0);
@@ -400,7 +398,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
 
   // Spaces alone are no name.
   await firstName(page).fill("   ");
-  await saveChanges(page).click();
+  await saveChanges(sheet(page)).click();
   await expectFieldMessage(firstName(page), "Enter your first name");
   await expect(sheet(page).getByText("Enter your surname")).toHaveCount(0);
   await expect(surname(page)).toHaveValue("Shah");
@@ -409,7 +407,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   expect(tooLong).toHaveLength(51);
   await firstName(page).fill(tooLong);
   await surname(page).fill(tooLong);
-  await saveChanges(page).click();
+  await saveChanges(sheet(page)).click();
   for (const field of [firstName(page), surname(page)]) {
     await expectFieldMessage(field, "Use 50 characters or fewer");
     await expect(field).toHaveValue(tooLong);
@@ -473,7 +471,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   page.on("request", (request) => {
     if (request.method() === "POST") saves++;
   });
-  await expectBusy(page, "/inbox", () => saveChanges(page).dblclick(), "Saving");
+  await expectBusy(page, "/inbox", () => saveChanges(sheet(page)).dblclick(), "Saving");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(avatar(page)).toHaveText("PS");
   await expect(inbox(page)).toContainText("Priya Shah");
@@ -485,78 +483,78 @@ test("a phone number in Your details is checked for its country, and shown again
   await startInInbox(page, "phone");
   const refused = "Enter a valid phone number";
   await openDetails(page);
-  await number(page).fill("12345");
-  await saveChanges(page).click();
-  await expectFieldMessage(number(page), refused);
-  await expect(number(page)).toBeFocused();
-  await expect(number(page)).toHaveValue("12345");
+  await phoneField(sheet(page)).number.fill("12345");
+  await saveChanges(sheet(page)).click();
+  await expectFieldMessage(phoneField(sheet(page)).number, refused);
+  await expect(phoneField(sheet(page)).number).toBeFocused();
+  await expect(phoneField(sheet(page)).number).toHaveValue("12345");
   // Off the button, as a field under the pointer has a darker edge.
   await page.mouse.move(640, 5);
-  await expect(country(page).locator("+ div")).toHaveCSS("border-top-color", colours.fieldEdge);
+  await expect(phoneField(sheet(page)).country.locator("+ div")).toHaveCSS("border-top-color", colours.fieldEdge);
 
   // The message goes with one more digit, or with another country.
-  await number(page).pressSequentially("6");
-  await expectNoMessage(number(page), refused);
-  await saveChanges(page).click();
-  await expectFieldMessage(number(page), refused);
-  await country(page).selectOption("DE");
-  await expectNoMessage(number(page), refused);
+  await phoneField(sheet(page)).number.pressSequentially("6");
+  await expectNoMessage(phoneField(sheet(page)).number, refused);
+  await saveChanges(sheet(page)).click();
+  await expectFieldMessage(phoneField(sheet(page)).number, refused);
+  await phoneField(sheet(page)).country.selectOption("DE");
+  await expectNoMessage(phoneField(sheet(page)).number, refused);
 
   // A number in Berlin isn't one in the United Kingdom. In a sheet opened again, with no message left from before.
   await cancel(page).click();
   await openDetails(page);
   await expect(sheet(page).getByText(refused)).toHaveCount(0);
-  await number(page).fill("030 1234567");
-  await saveChanges(page).click();
-  await expectFieldMessage(number(page), refused);
-  await expect(number(page)).toHaveValue("030 1234567");
+  await phoneField(sheet(page)).number.fill("030 1234567");
+  await saveChanges(sheet(page)).click();
+  await expectFieldMessage(phoneField(sheet(page)).number, refused);
+  await expect(phoneField(sheet(page)).number).toHaveValue("030 1234567");
   await expectCountryShown(sheet(page), "GB", "+44");
 
   // With one field wrong, none is saved.
   await cancel(page).click();
   await openDetails(page);
   await surname(page).fill("Changed");
-  await number(page).fill("12345");
-  await saveChanges(page).click();
-  await expectFieldMessage(number(page), refused);
+  await phoneField(sheet(page)).number.fill("12345");
+  await saveChanges(sheet(page)).click();
+  await expectFieldMessage(phoneField(sheet(page)).number, refused);
   await expect(surname(page)).toHaveValue("Changed");
   await cancel(page).click();
   await expect(avatar(page)).toHaveText("PS");
   await openDetails(page);
   await expect(surname(page)).toHaveValue("Shah");
-  await expect(number(page)).toHaveValue("");
+  await expect(phoneField(sheet(page)).number).toHaveValue("");
 
   // Typed with its code, it is shown without it.
-  await number(page).fill("+44 20 7946 0000");
+  await phoneField(sheet(page)).number.fill("+44 20 7946 0000");
   await save(page);
   await openDetails(page);
-  await expect(number(page)).toHaveValue("020 7946 0000");
+  await expect(phoneField(sheet(page)).number).toHaveValue("020 7946 0000");
   await expectCountryShown(sheet(page), "GB", "+44");
 
   // The same Berlin number, with its own country.
-  await country(page).selectOption({ label: "Germany (+49)" });
+  await phoneField(sheet(page)).country.selectOption({ label: "Germany (+49)" });
   await expectCountryShown(sheet(page), "DE", "+49");
   // The country stays after a refused save, so the right number is then saved with it.
-  await number(page).fill("12345");
-  await saveChanges(page).click();
-  await expectFieldMessage(number(page), refused);
-  await expect(country(page)).toHaveValue("DE");
+  await phoneField(sheet(page)).number.fill("12345");
+  await saveChanges(sheet(page)).click();
+  await expectFieldMessage(phoneField(sheet(page)).number, refused);
+  await expect(phoneField(sheet(page)).country).toHaveValue("DE");
   await expectCountryShown(sheet(page), "DE", "+49");
-  await number(page).fill("030 1234567");
+  await phoneField(sheet(page)).number.fill("030 1234567");
   await save(page);
   await page.reload();
   await openDetails(page);
-  await expect(country(page)).toHaveValue("DE");
+  await expect(phoneField(sheet(page)).country).toHaveValue("DE");
   await expectCountryShown(sheet(page), "DE", "+49");
-  await expect(number(page)).toHaveValue("030 1234567");
+  await expect(phoneField(sheet(page)).number).toHaveValue("030 1234567");
 
   // Emptied, it is gone, and the country is the one they are in: France by now, so not one kept from before.
-  await number(page).fill("");
+  await phoneField(sheet(page)).number.fill("");
   await save(page);
   await page.setExtraHTTPHeaders({ "x-vercel-ip-country": "FR" });
   await page.reload();
   await openDetails(page);
-  await expect(number(page)).toHaveValue("");
+  await expect(phoneField(sheet(page)).number).toHaveValue("");
   await expectCountryShown(sheet(page), "FR", "+33");
 });
 
@@ -586,7 +584,7 @@ test("new details show in your other browser, and saving after signing out in an
   await tab.goto(`${site(subdomain)}/inbox`);
   await signOutFromInbox(tab);
   await expect(tab).toHaveURL(/\/sign-in$/);
-  await saveChanges(page).click();
+  await saveChanges(sheet(page)).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(sheet(page)).toHaveCount(0);
   await signIn(page, email);
@@ -670,7 +668,7 @@ test("on a phone the bar at the bottom and More take the rail's place, down to 3
   // Your details fills the screen, with Save changes above Cancel, each as wide as the fields.
   await openDetails(page);
   expect(await sheet(page).boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 812 });
-  const [saveBox, cancelBox, nameBox] = await Promise.all([saveChanges(page), cancel(page), firstName(page)].map(async (e) => (await e.boundingBox())!));
+  const [saveBox, cancelBox, nameBox] = await Promise.all([saveChanges(sheet(page)), cancel(page), firstName(page)].map(async (e) => (await e.boundingBox())!));
   expect(saveBox.y + saveBox.height).toBeLessThan(cancelBox.y);
   expect(cancelBox.y + cancelBox.height).toBeLessThanOrEqual(812);
   for (const box of [saveBox, cancelBox]) expect([box.x, box.width]).toEqual([nameBox.x, nameBox.width]);
@@ -745,15 +743,15 @@ test("the frame, the menu and Your details follow dark mode, and work with the k
   await expect(sheet(page)).toHaveCSS("background-color", darkColours.card);
   await expect(sheet(page)).toHaveCSS("border-left-color", darkColours.line);
   await expect(sheet(page).getByRole("heading")).toHaveCSS("color", darkColours.ink);
-  for (const field of [firstName(page), surname(page), number(page), country(page).locator("+ div")]) {
+  for (const field of [firstName(page), surname(page), phoneField(sheet(page)).number, phoneField(sheet(page)).country.locator("+ div")]) {
     await expect(field).toHaveCSS("color", darkColours.ink);
     await expect(field).toHaveCSS("background-color", darkColours.card);
   }
   await expect(sheet(page).getByText(switchLabel)).toHaveCSS("color", darkColours.ink);
   await expect(toggle(page)).toHaveCSS("background-color", darkColours.card);
   await expect(cancel(page)).toHaveCSS("color", darkColours.violetText);
-  await expect(saveChanges(page)).toHaveCSS("background-color", "rgb(124, 58, 237)");
-  await expect(saveChanges(page)).toHaveCSS("color", white);
+  await expect(saveChanges(sheet(page))).toHaveCSS("background-color", "rgb(124, 58, 237)");
+  await expect(saveChanges(sheet(page))).toHaveCSS("color", white);
   await cancel(page).click();
   // The phone's bar, and More's menu, are dark too.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -808,7 +806,7 @@ test("the frame, the menu and Your details follow dark mode, and work with the k
   await openByEnter();
   await page.keyboard.press("Enter");
   await expect(firstName(page)).toBeFocused();
-  for (const stop of [surname(page), country(page), number(page), toggle(page), saveChanges(page), cancel(page)]) {
+  for (const stop of [surname(page), phoneField(sheet(page)).country, phoneField(sheet(page)).number, toggle(page), saveChanges(sheet(page)), cancel(page)]) {
     await page.keyboard.press("Tab");
     await expect(stop).toBeFocused();
     if (await stop.evaluate((e) => e.tagName === "SELECT")) {
