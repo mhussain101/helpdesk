@@ -54,6 +54,8 @@ export interface GitHub {
   /** Every open issue, or those with this label, PRs left out. */
   openIssues(label?: string): Promise<Issue[]>;
   issue(number: number): Promise<Issue>;
+  /** Replaces an issue's text. */
+  editIssue(number: number, body: string): Promise<void>;
   /** What GitHub links as blocking this issue, the closed ones too. */
   blockersOf(number: number): Promise<{ number: number; open: boolean; labels: string[] }[]>;
   /** The issues closed as done since then, PRs left out. */
@@ -260,6 +262,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     },
     openIssues: (label) => issues(`state=open${label ? `&labels=${encodeURIComponent(label)}` : ""}`),
     issue: async (number) => toIssue(await call("GET", `issues/${number}`)),
+    editIssue: async (number, body) => void (await call("PATCH", `issues/${number}`, { body }, true)),
     blockersOf: async (number) =>
       (await all(`issues/${number}/dependencies/blocked_by`)).map((raw) => ({ number: raw.number, open: raw.state === "open", labels: raw.labels.map((label: Json) => label.name) })),
     doneSince: async (date) =>

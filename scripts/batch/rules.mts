@@ -236,8 +236,8 @@ export function pointsToLookAt(body: string): string[] {
 
 /** "Decisions logged", or "Decisions", as a heading or in bold, and what follows it on that line. */
 const DECISIONS = /^(?:#{1,6} +|\*\*)Decisions(?: logged)?(?: *$|(?::\*\*|\*\*:?|:)(.*)$)/i;
-/** As SECTION_ENDS, but for a decision in bold. */
-const DECISIONS_END = /^(?:#{1,6} |-{3,} *$|\*\*(?!\d)[^*]+\*\*:? *$|🤖|_Generated )/u;
+/** As SECTION_ENDS, but for a decision, or a criterion that isn't met (criteria.mts), in bold. */
+export const DECISIONS_END = /^(?:#{1,6} |-{3,} *$|\*\*(?!\d)[^*]+\*\*:? *$|🤖|_Generated )/u;
 
 /**
  * The numbers that "Decisions logged" in a PR's description names, or null without that section. Each list item, paragraph and line that
