@@ -30,7 +30,8 @@ async function CheckCustomerEmail() {
   if (!waiting) redirect("/portal/sign-up");
   return (
     <PublicPage title={TITLE} business={workspace.name} login>
-      <SendAgainCard next={waiting.next}>
+      {/* key: the browser keeps a page it leaves, so another sign-up would get the last one's card. */}
+      <SendAgainCard key={waiting.id} next={waiting.next}>
         <p>
           We sent a link to <Strong>{waiting.email}</Strong>. Open it to finish signing up.
         </p>

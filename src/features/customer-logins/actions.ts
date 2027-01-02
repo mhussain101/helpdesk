@@ -14,7 +14,7 @@ import { signOutCustomerHere, WAITING_COOKIE } from "./current-customer";
 import { emailSignUpLink, sendAgain, SIGN_UP_LINK_MS, signIn, signUp, type SignUpErrors, type SignUpInput } from "./customer-logins";
 import { emailLocked } from "./lockout";
 import { requestPasswordReset, resetPassword } from "./password-reset";
-import { SIGN_UP_EMAIL_WAIT_MS, type NextSignUpEmail } from "./sign-up-emails";
+import type { NextSignUpEmail } from "./sign-up-emails";
 
 /**
  * problem: a refusal that isn't about one field, for the top of the card. checks: how many bot checks this page has used up; each new
@@ -69,7 +69,7 @@ export async function sendSignUpEmailAgainAction(): Promise<SendAgainState> {
     case "sent":
       after(() => emailSignUpLink(liveSender({ db, workspace }), result.signUpId));
       await keepWaiting(waiting!);
-      return { state: "wait", ms: SIGN_UP_EMAIL_WAIT_MS, said: "sent" };
+      return { ...result.next, said: "sent" };
     case "too-many":
       return { state: "ready", said: "too-many" };
     // Finished in another browser, say. The sign-up page sends on whoever is signed in by now.

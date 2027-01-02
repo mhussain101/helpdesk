@@ -133,8 +133,8 @@ export async function emailSignUpLink(by: Sender, signUpId: string): Promise<voi
   if (!sent) await by.db.update(customerSignUp).set(due.lastLink).where(and(eq(customerSignUp.id, signUpId), eq(customerSignUp.linkHash, hashOf(token))));
 }
 
-/** The sign-up that this browser waits on, by its cookie. Null: none, too long ago, or finished since. */
-async function signUpOfBrowser(db: Pick<WorkspaceDb, "select">, waiting: string | undefined): Promise<{ id: string; email: string } | null> {
+/** The sign-up that this browser waits on, by its cookie, for "Check your email". Null: none, too long ago, or finished since. */
+export async function waitingSignUp(db: Pick<WorkspaceDb, "select">, waiting: string | undefined): Promise<{ id: string; email: string } | null> {
   if (!waiting) return null;
   const [found] = await db
     .select({ id: customerSignUp.id, email: customerSignUp.email })
@@ -144,15 +144,12 @@ async function signUpOfBrowser(db: Pick<WorkspaceDb, "select">, waiting: string 
   return found ?? null;
 }
 
-/** What "Check your email" shows this browser: the address its sign-up is for. Null when it waits on none. */
-export async function waitingSignUp(db: WorkspaceDb, waiting: string | undefined): Promise<{ email: string } | null> {
-  const found = await signUpOfBrowser(db, waiting);
-  return found && { email: found.email };
-}
-
-export type SentAgain =
-  /** An email may go: call emailSignUpLink with signUpId. The browser waits for its link, so its cookie lasts SIGN_UP_LINK_MS from now. */
-  | { state: "sent"; signUpId: string }
+export type SendAgainResult =
+  /**
+   * An email may go: call emailSignUpLink with signUpId. The browser waits for its link, so its cookie lasts SIGN_UP_LINK_MS from now.
+   * next: when one more may. "limit" if this was its address's third.
+   */
+  | { state: "sent"; signUpId: string; next: NextSignUpEmail }
   /** Nothing goes, for its address's minute or its 3 emails. "ready": its minute ended just now. */
   | NextSignUpEmail
   /** Too many presses from this IP address here (./ip-limit). */
@@ -164,8 +161,8 @@ export type SentAgain =
  * "Send the email again", for the sign-up that this browser waits on. Only a press that may send an email counts for the IP address, whoever's
  * the sign-up's address is: a suspended customer's counts too, or the sixth press would tell. ip: the browser's, or null if unknown.
  */
-export async function sendAgain({ db, ip }: { db: WorkspaceDb; ip: string | null }, waiting: string | undefined): Promise<SentAgain> {
-  const signUp = await signUpOfBrowser(db, waiting);
+export async function sendAgain({ db, ip }: { db: WorkspaceDb; ip: string | null }, waiting: string | undefined): Promise<SendAgainResult> {
+  const signUp = await waitingSignUp(db, waiting);
   if (!waiting || !signUp) return { state: "not-waiting" };
   const next = await nextSignUpEmail(db, signUp.email);
   if (next.state !== "ready") return next;
@@ -177,7 +174,7 @@ export async function sendAgain({ db, ip }: { db: WorkspaceDb; ip: string | null
     .update(customerSignUpBrowser)
     .set({ expiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) })
     .where(eq(customerSignUpBrowser.secretHash, hashOf(waiting)));
-  return { state: "sent", signUpId: signUp.id };
+  return { state: "sent", signUpId: signUp.id, next: await nextSignUpEmail(db, signUp.email) };
 }
 
 /** auth: the customers' logins of this workspace. headers: the browser's request. */
@@ -235,7 +232,7 @@ async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undef
     if (await hasLogin(tx, found.email)) return null;
     const { email, passwordHash: password, linkHash: signUpLinkHash, linkExpiresAt: signUpLinkExpiresAt } = found;
     const name = `${found.firstName} ${found.surname}`;
-    const waitedHere = (await signUpOfBrowser(tx, waiting))?.id === id;
+    const waitedHere = (await waitingSignUp(tx, waiting))?.id === id;
 
     const customerId = await customerFor(tx, email, name);
     await fillName(tx, email, name);

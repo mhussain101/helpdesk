@@ -1,7 +1,7 @@
 "use client";
 // The card of a customer's "Check your email" (#479): its text, and under it "Send the email again" (#486, docs/DESIGN.md "Customer sign-in,
 // sign-up and passwords"). The button isn't drawn in the minute after an email, nor after 3 emails in 24 hours.
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { Form } from "@/components/form";
 import { Button, Card, Notice } from "@/components/ui";
 import { sendSignUpEmailAgainAction, type SendAgainState } from "@/features/customer-logins/actions";
@@ -10,9 +10,12 @@ export function SendAgainCard({ next, children }: { next: SendAgainState; childr
   const [state, formAction, pending] = useActionState(sendSignUpEmailAgainAction, next);
   /** The wait that is over, as each answer brings a new one. */
   const [waited, setWaited] = useState<SendAgainState>();
+  /** When the wait ends, by this page's clock: the effect runs again when the customer comes back to the page, and the minute mustn't. */
+  const wait = useRef<{ state: SendAgainState; ends: number }>(undefined);
   useEffect(() => {
     if (state.state !== "wait") return;
-    const timer = setTimeout(() => setWaited(state), state.ms);
+    if (wait.current?.state !== state) wait.current = { state, ends: performance.now() + state.ms };
+    const timer = setTimeout(() => setWaited(state), wait.current.ends - performance.now());
     return () => clearTimeout(timer);
   }, [state]);
 

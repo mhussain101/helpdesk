@@ -27,7 +27,10 @@ const TOM = "tom@example.com";
 const ready = { state: "ready" };
 const limit = { state: "limit" };
 const tooMany = { state: "too-many" };
-const sent = { state: "sent", signUpId: expect.any(String) };
+/** next: when the page's button comes back. */
+const sentThen = (next: object) => ({ state: "sent", signUpId: expect.any(String), next });
+const sent = sentThen({ state: "wait", ms: MINUTE });
+const sentTheLast = sentThen(limit);
 const gone = { outcome: "gone" };
 
 let dbs: TestDatabases;
@@ -138,7 +141,7 @@ describe("the links", () => {
     at(23 * HOUR);
     await press(waiting);
     at(47 * HOUR - 1000);
-    expect(await waitingSignUp(acme.db, waiting)).toEqual({ email: TOM });
+    expect(await waitingSignUp(acme.db, waiting)).toMatchObject({ email: TOM });
     expect(await open(tokens()[1], waiting)).toEqual({ outcome: "signed-in" });
   });
 
@@ -151,7 +154,7 @@ describe("the links", () => {
     acme.failNext(0);
     at(2 * MINUTE);
     await emailsIn(acme.db, "sent", 200, { kind: "login_confirm" });
-    expect(await press(waiting)).toEqual(sent);
+    expect(await press(waiting)).toEqual(sentTheLast);
     expect(acme.mails).toHaveLength(1);
     expect(await open(tokens()[0], waiting)).toEqual({ outcome: "signed-in" });
   });
@@ -160,10 +163,10 @@ describe("the links", () => {
 describe("3 emails to one address in 24 hours", () => {
   it("are all that one sign-up's presses get, until 24 hours after the first", async () => {
     const waiting = await signsUp();
-    for (const ms of [MINUTE, 2 * MINUTE]) {
-      at(ms);
-      expect(await press(waiting)).toEqual(sent);
-    }
+    at(MINUTE);
+    expect(await press(waiting)).toEqual(sent);
+    at(2 * MINUTE);
+    expect(await press(waiting)).toEqual(sentTheLast);
     for (const ms of [3 * MINUTE, DAY - 1]) {
       at(ms);
       expect(await press(waiting)).toEqual(limit);
@@ -171,7 +174,7 @@ describe("3 emails to one address in 24 hours", () => {
     }
     expect(acme.mails).toHaveLength(3);
     at(DAY);
-    expect(await press(waiting)).toEqual(sent);
+    expect(await press(waiting)).toEqual(sentTheLast);
     expect(acme.mails).toHaveLength(4);
   });
 
@@ -181,7 +184,7 @@ describe("3 emails to one address in 24 hours", () => {
     await signsUp();
     expect(acme.mails).toHaveLength(3);
     const fourth = await signsUp();
-    expect(await waitingSignUp(acme.db, fourth)).toEqual({ email: TOM });
+    expect(await waitingSignUp(acme.db, fourth)).toMatchObject({ email: TOM });
     expect(await nextSignUpEmail(acme.db, TOM)).toEqual(limit);
     at(MINUTE);
     for (const waiting of [first, fourth]) expect(await press(waiting)).toEqual(limit);
@@ -189,6 +192,14 @@ describe("3 emails to one address in 24 hours", () => {
     // Another address has its own.
     await signsUp("ann@example.com");
     expect(acme.mails).toHaveLength(4);
+  });
+
+  it("are sent to sign-ups at nearly the same moment, when a server whose clock is ahead was first", async () => {
+    at(50);
+    await signsUp();
+    at(0);
+    await signsUp();
+    expect(acme.mails).toHaveLength(2);
   });
 
   it("aren't passed by sign-ups at the same moment", async () => {
@@ -253,7 +264,7 @@ describe("5 presses an hour from one IP address", () => {
     expect(await press(first)).toEqual(sent);
     for (let i = 0; i < 5; i++) expect(await press(first)).toMatchObject({ state: "wait" });
     at(2 * MINUTE);
-    expect(await press(first)).toEqual(sent);
+    expect(await press(first)).toEqual(sentTheLast);
     at(3 * MINUTE);
     for (let i = 0; i < 5; i++) expect(await press(first)).toEqual(limit);
     for (const waiting of others.slice(0, 3)) expect(await press(waiting)).toEqual(sent);

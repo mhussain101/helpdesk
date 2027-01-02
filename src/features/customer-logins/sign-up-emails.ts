@@ -36,21 +36,22 @@ export async function nextSignUpEmail(db: WorkspaceDb, email: string): Promise<N
 export async function countSignUpEmail(db: WorkspaceDb, email: string, { wait }: { wait: boolean }): Promise<boolean> {
   const now = new Date();
   const dayAgo = before(now, DAY_MS);
+  // Only when it waits: a server whose clock is ahead may have counted one that is later than now.
+  const waited = wait ? sql`and not (${before(now, SIGN_UP_EMAIL_WAIT_MS)} < any(${SENT_AT}))` : sql``;
   const counted = await db
     .insert(customerSignUpEmails)
     .values({ email, sentAt: [now] })
     .onConflictDoUpdate({
       target: customerSignUpEmails.email,
       set: { sentAt: sql`array(select t from unnest(${SENT_AT}) t where t > ${dayAgo}) || ${before(now, 0)}` },
-      setWhere: sql`(select count(*) from unnest(${SENT_AT}) t where t > ${dayAgo}) < ${EMAILS_PER_ADDRESS}
-        and not (${before(now, wait ? SIGN_UP_EMAIL_WAIT_MS : 0)} < any(${SENT_AT}))`,
+      setWhere: sql`(select count(*) from unnest(${SENT_AT}) t where t > ${dayAgo}) < ${EMAILS_PER_ADDRESS} ${waited}`,
     })
     .returning({ email: customerSignUpEmails.email });
   await forgetQuietAddresses(db);
   return counted.length > 0;
 }
 
-/** Deletes the addresses with no email in the last 24 hours. Every count does; for a daily job, which takes what the last count left. */
-export async function forgetQuietAddresses(db: WorkspaceDb): Promise<void> {
+/** Deletes the addresses with no email in the last 24 hours. */
+async function forgetQuietAddresses(db: WorkspaceDb): Promise<void> {
   await db.delete(customerSignUpEmails).where(sql`not (${before(new Date(), DAY_MS)} < any(${SENT_AT}))`);
 }

@@ -194,6 +194,16 @@ test("a fourth sign-up for one address in a day sends nothing, and the page says
   // Time for a fourth to arrive, if there were one.
   await customer.waitForTimeout(2_000);
   expect(await emailsTo(email)).toHaveLength(3);
+
+  // By the page's links, with no page load between, as that keeps the card of the last sign-up in the browser.
+  await customer.getByRole("link", { name: "Back to sign in" }).click();
+  await customer.getByRole("main").getByRole("link", { name: "Sign up" }).click();
+  const other = `ann-${Date.now()}@example.com`;
+  await fillInSignUp(customer, { firstName: "Ann", surname: "Cole", email: other, password: customerPassword });
+  await submitSignUp(customer);
+  await expect(customer.getByText(`We sent a link to ${other}. Open it to finish signing up.`)).toBeVisible();
+  await expect(most).toHaveCount(0);
+  await expect(customer.getByRole("button", { name: "Send the email again" })).toHaveCount(0);
 });
 
 test("twenty failed customer sign-ins from one IP address refuse the next, but not other addresses", { tag: "@TC-484-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {

@@ -37,7 +37,8 @@ customer. A phone, or a browser window about 390 px wide.
 Steps:
 1. Sign up at /portal/sign-up with the customer's address, 4 times in all, one after another.
 2. Look in the customer's mailbox.
+3. On "Check your email" click "Back to sign in", then "Sign up", and sign up with another address.
 
 Expected: Step 1: "Check your email" every time. After the third and the fourth it also has a grey box at the top of the card, "We've sent 3 emails to
 this address in the last 24 hours, which is the most we send. Look for the newest one in your spam or junk folder.", and there is no button, also
-not after a minute. Step 2: 3 emails.
+not after a minute. Step 2: 3 emails. Step 3: "Check your email" names the other address, without the grey box. There is no button for a minute.

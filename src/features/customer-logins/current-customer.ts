@@ -16,7 +16,7 @@ export const customerHere = cache(async (): Promise<SignedInCustomer | null> => 
 });
 
 /** The sign-up that this browser waits on here, or null. next: when its email may be sent again. */
-export async function waitingSignUpHere(): Promise<{ email: string; next: NextSignUpEmail } | null> {
+export async function waitingSignUpHere(): Promise<{ id: string; email: string; next: NextSignUpEmail } | null> {
   const { db } = await requirePublicWorkspace();
   const waiting = await waitingSignUp(db, (await cookies()).get(WAITING_COOKIE)?.value);
   return waiting && { ...waiting, next: await nextSignUpEmail(db, waiting.email) };
