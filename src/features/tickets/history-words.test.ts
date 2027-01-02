@@ -25,6 +25,7 @@ describe("a history line says", () => {
     expect(words({ kind: "created", ...aisha })).toBe("**Aisha Khan** created the ticket");
     expect(words({ kind: "created", ...tom }, CAME.web_form)).toBe("**Tom Baker** created the ticket from the web form");
     expect(words({ kind: "created", ...tom }, CAME.email)).toBe("**Tom Baker** created the ticket by email");
+    expect(words({ kind: "created", ...tom }, CAME.portal)).toBe("**Tom Baker** created the ticket");
     expect(words({ kind: "created", actorId: null, customer: null })).toBe("**ChatNow** created the ticket");
     expect(words({ kind: "let_through", actorId: "u-priya" })).toBe("**Priya Shah** made the ticket from a held message");
   });

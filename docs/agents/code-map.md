@@ -43,7 +43,7 @@ Read this before changing the database, sign-in, workspaces or files.
   passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
-- `src/features/portal/requests.ts`: every read of a customer's own requests. Each function starts from a `PortalCustomer` (a workspace's database and the
+- `src/features/portal/requests.ts`: every read of a customer's own requests, and what they do to one: `replyToRequest()`, which holds a suspended customer's. Each function starts from a `PortalCustomer` (a workspace's database and the
   signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
   customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. A file on a request opens through `openFile()` there,
   at `/portal/files/<id>`, never at the staff's `/files/<id>`. Nothing else in the portal reads
@@ -67,7 +67,7 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
 - `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
-  receipt and who gets one, and the news for staff. A new way in (the portal, a chat) is one more kind of `Message`, and decides for itself first
+  receipt and who gets one, and the news for staff. A new way in (a chat) is one more kind of `Message`, and decides for itself first
   whether to hold it. A held message goes through `placeHeld()` (`held-messages.ts`). Then send what is left with `sendPlaced()` (`send-placed.ts`).
 - `src/features/tickets/ticket-change.ts`: how a ticket changes. In a transaction, `openForChange()` locks it, `change()` sets its columns and updated
   time, and what that gives writes the history lines (`line()`). A ticket just made has `justMade()`, and deleting and restoring have `writeDeletion()`. No other

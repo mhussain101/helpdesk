@@ -4,10 +4,11 @@ import { LeftOutLine, RequestFiles } from "@/components/file-chip";
 import { MessageBody } from "@/components/message-body";
 import { PublicPage } from "@/components/public-page";
 import { CcTag, RequestStatusBadge } from "@/components/ticket-marks";
-import { ButtonLink, Card } from "@/components/ui";
+import { ButtonLink, Card, Notice } from "@/components/ui";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { openRequest, type RequestMessage } from "@/features/portal/requests";
 import { ticketTime } from "@/features/tickets/tickets";
+import { ReplyForm } from "./reply-form";
 
 type Params = Promise<{ reference: string }>;
 
@@ -45,11 +46,17 @@ async function Request({ params }: { params: Params }) {
         <RequestStatusBadge status={status} />
       </p>
       {copiedIn.length > 0 && <p className="mt-3 max-w-115 text-center text-sm text-ink [overflow-wrap:anywhere]">Copied in: {copiedIn.join(", ")}</p>}
+      {status === "solved" && (
+        <div className="mt-6 -mb-5 w-full max-w-115">
+          <Notice tone="info">This request is solved. Reply to open it again.</Notice>
+        </div>
+      )}
       <ol aria-label="Messages" className="mt-6 flex w-full max-w-115 flex-col gap-3">
         {messages.map((message) => (
           <Message key={message.id} message={message} timezone={timezone} />
         ))}
       </ol>
+      <ReplyForm key={number} reference={number} />
     </PublicPage>
   );
 }

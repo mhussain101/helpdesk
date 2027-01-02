@@ -190,7 +190,7 @@ export async function insertTicket(
   tx: Writing,
   values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source"> & { id?: string },
   body: string,
-  from: { mailMessageId: string; writtenTo: string | null; cameAt?: Date } | null = null,
+  from: { mailMessageId: string | null; writtenTo: string | null; cameAt?: Date } | null = null,
 ): Promise<{ id: string; number: number; messageId: string; at: MadeTicket }> {
   // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
   const [{ number }] = await tx
@@ -264,22 +264,22 @@ export async function answeredTicket(
 const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
 
 /**
- * Adds a customer's emailed reply to their ticket (#149), or to one they are a CC on (#193): the message, the ticket's updated time and, when it was
+ * Adds a customer's reply, by email (#149) or from the portal (#521), to their ticket, or to one they are a CC on (#193): the message, the ticket's updated time and, when it was
  * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. Returns the message's
  * ID, and at, for the lines of the CCs it copies in (copyIn); or null, with nothing written, when it can't join after all:
- * the ticket was deleted, moved to another customer or lost them as a CC meanwhile. cameAt: when the email came in, if it
+ * the ticket was deleted, moved to another customer or lost them as a CC meanwhile. cameAt: when the reply came in, if it
  * then waited in Held (#427), which is the message's time. Call it in a transaction.
  */
 export async function addCustomerReply(
   tx: Writing & Pick<WorkspaceDb, "$count">,
   id: string,
-  email: { address: string; body: string; mailMessageId: string; writtenTo: string | null; cameAt?: Date },
+  reply: { address: string; body: string; mailMessageId: string | null; writtenTo: string | null; cameAt?: Date },
 ): Promise<{ messageId: string; at: MadeChange } | null> {
   const open = await openForChange(tx, id);
   if (open === "missing" || open === "deleted") return null;
   const { status, customerId } = open.ticket;
   // Read after the lock, so that a move to another customer or a CC taken off at the same moment counts.
-  const from = await customerWithEmail(tx, email.address);
+  const from = await customerWithEmail(tx, reply.address);
   if (!from) return null;
   const isCc = async () => (await tx.$count(ticketCc, and(eq(ticketCc.ticketId, id), eq(ticketCc.customerId, from.id)))) > 0;
   if (from.id !== customerId && !(await isCc())) return null;
@@ -288,7 +288,7 @@ export async function addCustomerReply(
   const at = await open.change(reopens ? { status: "open" } : {});
   const [added] = await tx
     .insert(message)
-    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, writtenTo: email.writtenTo, createdAt: email.cameAt ?? at.time })
+    .values({ ticketId: id, customerId: from.id, body: reply.body, mailMessageId: reply.mailMessageId, writtenTo: reply.writtenTo, createdAt: reply.cameAt ?? at.time })
     .returning({ id: message.id });
   if (reopens) await at.line({ kind: "changed", field: "status", from: status, to: "open", by: { customerId: from.id } });
   return { messageId: added.id, at };
@@ -774,11 +774,11 @@ export type ThreadEntry =
    */
   /**
    * delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages.
-   * byEmail: the customer sent it by email, however the ticket itself came (#149). writtenTo: which of the workspace's addresses that email was to (#203), or null when that wasn't recorded. cc: what its writer is called now, when
+   * byEmail: the customer sent it by email, however the ticket itself came (#149). fromPortal: they sent it from the customer portal (#521), which staff are never told: it only says nothing of how it came. writtenTo: which of the workspace's addresses that email was to (#203), or null when that wasn't recorded. cc: what its writer is called now, when
    * they aren't the ticket's customer but were a CC (#193), still one or not; null for any other message. files: those attached to it (#195), in order.
    * leftOut: those on the customer's email that weren't kept (#198).
    */
-  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; writtenTo: string | null; cc: string | null; files: ShownFile[]; leftOut: LeftOut[] }
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; fromPortal: boolean; writtenTo: string | null; cc: string | null; files: ShownFile[]; leftOut: LeftOut[] }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
   | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** A staff member added or removed a CC (#192). cc: what they are called now. */
@@ -883,6 +883,8 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       at: m.createdAt,
       delivery: deliveries.get(m.id) ?? null,
       byEmail: m.mailMessageId !== null,
+      // Nobody typed it in, it is no email, and it didn't come with the ticket: only the portal is left.
+      fromPortal: m.kind === "customer" && m.addedBy === null && m.mailMessageId === null && (m.id !== messages[0].id || found.ticket.source === "portal"),
       writtenTo: m.writtenTo,
       cc: m.customerId && m.customerId !== found.ticket.customerId ? called.get(m.customerId)! : null,
       files: files.get(m.id) ?? [],

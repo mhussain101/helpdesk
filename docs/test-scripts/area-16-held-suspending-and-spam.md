@@ -1,5 +1,5 @@
 # Area 16: Held list, suspending and spam
-Release: R3a to R3b · Requirements: REQ-1601 to REQ-1613
+Release: R3a to R3c · Requirements: REQ-1601 to REQ-1613
 
 What shouldn't become a ticket by itself waits under **Held**, the last choice in the Status menu, with the reason and the days it has left: a web form request that its sender hasn't confirmed (7 days), and automatic, risky or unwanted
 email (14 days). **Make a ticket** lets a message through and **Delete** ends it, both at once. **Suspend customer** and **Mark as spam** stop someone for good, until it is lifted or undone.
@@ -7,7 +7,7 @@ The same rows are in the owner's test sheet, in the tab "Run – 16 Held list an
 
 Integration tests check what nobody can see or make by hand. `src/features/held-messages/held-messages.test.ts`: 50 to a page; the days counting down to 1; one ticket and one receipt however often, or at the same moment as the sender's link,
 "Make a ticket" is pressed; staff who may not see the list; another workspace's message. `src/features/held-messages/suspended-customer.test.ts`: messages held for another reason, or from someone else, stay held when a suspension is
-lifted; a customer whose address was changed meanwhile. `src/features/tickets/spam.test.ts`: a suspension lifted, or set again, before Undo; Undo pressed twice at once. `src/lib/automatic-mail.test.ts`: the headers of real automatic mail. `src/features/receiving/receiving.test.ts`: the
+lifted; a customer whose address was changed meanwhile. `src/features/portal/requests.test.ts`: a held reply from the portal whose ticket was deleted or moved meanwhile, and several let through at once. `src/features/tickets/spam.test.ts`: a suspension lifted, or set again, before Undo; Undo pressed twice at once. `src/lib/automatic-mail.test.ts`: the headers of real automatic mail. `src/features/receiving/receiving.test.ts`: the
 order of the reasons; the 20th and 21st email in an hour, and the next one after it. `src/features/auth/daily-cleanup.test.ts`: the daily job deletes a message when its days are over.
 
 - REQ-1601 (TC-1601, TC-1602, TC-1603, TC-1604, TC-1605, TC-1606, TC-1607, TC-1608): As an owner, I want to see what is waiting and why, so that no real customer is missed.
@@ -17,7 +17,7 @@ order of the reasons; the 20th and 21st email in an hour, and the next one after
 - REQ-1605 (TC-1621, TC-1622): As an owner, I want held messages to stay private so that nobody outside my helpdesk reads them.
 - REQ-1606 (TC-1623, TC-1624, TC-1625, TC-1626, TC-1627): As an owner, I want to suspend a customer so that they can't bother us any more.
 - REQ-1607 (TC-1628, TC-1629): As an owner, I want to know that a suspended customer isn't emailed so that I don't wait for an answer.
-- REQ-1608 (TC-1630, TC-1631, TC-1632, TC-1633, TC-1634): As an owner, I want what a suspended customer sends to be held, without telling them, so that they don't try another way.
+- REQ-1608 (TC-1630, TC-1631, TC-1632, TC-1633, TC-1634, TC-1672): As an owner, I want what a suspended customer sends to be held, without telling them, so that they don't try another way.
 - REQ-1609 (TC-1635, TC-1636, TC-1637, TC-1638, TC-1639): As an owner, I want to lift a suspension so that a mistake costs the customer nothing.
 - REQ-1610 (TC-1640, TC-1641, TC-1642, TC-1643, TC-1644, TC-1645, TC-1646, TC-1647): As an owner, I want to mark a ticket as spam so that the ticket goes and its sender stops.
 - REQ-1611 (TC-1648, TC-1649, TC-1650, TC-1651, TC-1652, TC-1653, TC-1654, TC-1655, TC-1656, TC-1657): As an owner, I want to do all this on any device, and with the keyboard, so that I can keep the inbox clean wherever I am.
@@ -1075,3 +1075,22 @@ Steps:
 
 Expected: Step 1, on screen: "Deleted for good in 7 days".
 Step 2, on screen: "Deleted for good in 6 days".
+
+## TC-1672 — A suspended customer's reply in the portal is held, and "Make a ticket" adds it to its ticket
+Type: Playwright
+Playwright: a customer's reply on a solved request opens it again, and waits in Held while they are suspended
+
+Preconditions: Signed in to qa-held in Window 1. In Window 2, Tom is signed in at https://qa-held.chatnow.help/portal, and has a request "Cracked kettle lid". In Window 1, its ticket is "Solved", and Tom is suspended
+
+Steps:
+1. In Window 2, open "Cracked kettle lid" from "My requests", type Is anyone there? in "Your reply" and click "Send reply"
+2. In Window 1, open the ticket "Cracked kettle lid"
+3. Choose "Held" as Status, and click "Cracked kettle lid"
+4. Click "Make a ticket"
+5. In Window 2, reload the page
+
+Expected: Step 1, on screen: the box is empty, as after any reply. Nothing says that the reply is held.
+Step 2, stays the same: the ticket is "Solved", and the reply isn't on it.
+Step 3, on screen: the row says "From a suspended customer" and "Deleted for good in 14 days". The open message says "Is anyone there?", and nothing under it about how it came.
+Step 4, on screen: the ticket "Cracked kettle lid", with "Is anyone there?" at the time Tom sent it, and "Tom Baker replied, so status changed from Solved to Open". Status says "Open".
+Step 5, on screen: "Is anyone there?" is the last message, headed "You", and the request is "Open".

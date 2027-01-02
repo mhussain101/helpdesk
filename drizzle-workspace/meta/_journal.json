@@ -295,6 +295,13 @@
       "when": 1798862011477,
       "tag": "0041_glossy_firelord",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798897454824,
+      "tag": "0042_massive_lester",
+      "breakpoints": true
     }
   ]
 }
