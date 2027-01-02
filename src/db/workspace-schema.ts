@@ -623,6 +623,8 @@ export const heldMessage = pgTable(
     answersTicketId: uuid("answers_ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     /** Whether it is a new request from the customer portal (#522). A reply from there says so by answersTicketId. */
     portalRequest: boolean("portal_request").notNull().default(false),
+    /** The addresses in such a request's CC field (#524), in lower case, for when it is let through; none for anything else. */
+    copied: jsonb("copied").$type<string[]>(),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),

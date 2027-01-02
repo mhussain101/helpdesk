@@ -5,10 +5,12 @@ import { MessageBody } from "@/components/message-body";
 import { PublicPage } from "@/components/public-page";
 import { CcTag, RequestStatusBadge } from "@/components/ticket-marks";
 import { ButtonLink, Card } from "@/components/ui";
+import { senderNameOf } from "@/features/customer-email/sender";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { openRequest, type RequestMessage } from "@/features/portal/requests";
 import { ticketTime } from "@/features/tickets/ticket-times";
 import { RequestSent } from "../request-sent";
+import { CopiedIn } from "./copied-in";
 import { MarkAsSolved, SolvedLine } from "./mark-as-solved";
 import { ReplyForm } from "./reply-form";
 
@@ -48,7 +50,7 @@ async function Request({ params, searchParams }: { params: Params; searchParams:
         #{number}
         <RequestStatusBadge status={status} />
       </p>
-      {copiedIn.length > 0 && <p className="mt-3 max-w-115 text-center text-sm text-ink [overflow-wrap:anywhere]">Copied in: {copiedIn.join(", ")}</p>}
+      <CopiedIn key={`copied-${number}`} reference={number} copiedIn={copiedIn} senderName={senderNameOf(workspace)} />
       {(await searchParams).sent === "1" && <RequestSent reference={number} />}
       {status === "solved" && <SolvedLine byYou={solvedByYou} />}
       <ol aria-label="Messages" className="mt-6 flex w-full max-w-115 flex-col gap-3">

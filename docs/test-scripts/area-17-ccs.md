@@ -1,5 +1,5 @@
 # Area 17: CCs
-Release: R3 · Requirements: REQ-1701 to REQ-1713
+Release: R3 · Requirements: REQ-1701 to REQ-1714
 
 People copied in on a ticket: the line over the reply box that says who a reply goes to, adding someone and taking them off, one email to everyone, keeping
 the old customer copied in when a ticket moves, a CC's address that fails, the people an email copies in, and what a CC writes back.
@@ -10,7 +10,7 @@ Integration tests (`src/features/tickets/ccs.test.ts`, `src/features/receiving/c
 nobody can make by hand: two staff members adding the tenth CC at once; the same email arriving twice; a name of over 100 characters in an email; someone left out
 past ten who isn't made a customer; a ticket that is deleted, unknown or another helpdesk's; a held email whose sender became a CC in the meantime;
 no box to keep an old customer who is a staff member or the helpdesk's own address; and a CC's message that keeps its name and tag when the ticket moves
-to another customer. The customer portal, where CCs never see the ticket, isn't built yet.
+to another customer. `src/features/portal/requests.test.ts` checks whom a customer can't copy in from the portal, and that CCs never see the request there.
 
 - REQ-1701 (TC-1701, TC-1702, TC-1703, TC-1704): As a staff member, I want to see who a reply goes to so that I never write to the wrong people.
 - REQ-1702 (TC-1705, TC-1706, TC-1707, TC-1708, TC-1709, TC-1710, TC-1711, TC-1712, TC-1713): As a staff member, I want to copy people in on a ticket so that everyone who needs to know gets the reply.
@@ -25,6 +25,7 @@ to another customer. The customer portal, where CCs never see the ticket, isn't 
 - REQ-1711 (TC-1770, TC-1771, TC-1772, TC-1773, TC-1774, TC-1775, TC-1776, TC-1777, TC-1778): As a CC, I want to answer by email so that what I know reaches the helpdesk.
 - REQ-1712 (TC-1779, TC-1780, TC-1781, TC-1782, TC-1783, TC-1784, TC-1785): As a staff member, I want CCs to work on any device so that I can answer wherever I am.
 - REQ-1713 (TC-1786, TC-1787, TC-1788, TC-1789): As a staff member, I want to know before I send when a reply needs more emails than are left today so that nobody is left out by surprise.
+- REQ-1714 (TC-1792): As a customer, I want to copy someone in from my request's page so that they get the answers too.
 
 ## TC-1701 — The reply box says who a reply goes to
 Type: Playwright
@@ -1245,3 +1246,20 @@ Steps:
 Expected: Step 1: "Enter a valid email address" is in red under "CC's email", and the cursor is in that field.
 Step 2: "Enter a reply" is in red under "Your reply", and the cursor is in the reply. "CC's email" still has sam@ and its message.
 Step 3: the cursor is in "CC's email" again.
+
+## TC-1792 — A customer copies someone in from the portal
+Type: Playwright
+Playwright: a customer copies someone in on a request, and an address that can't be copied in is refused
+
+Preconditions: Window 1 shows "Where is my parcel" (#2, Tom Baker). It has no CCs. Window 2 is signed in to the customer portal as Tom Baker, with the same request open.
+
+Steps:
+1. In Window 2, press "Add someone", type you+sam's address and press "Add".
+2. Press "Add someone", type the address you sign in with as the owner and press "Add".
+3. In Window 1, reload the page.
+4. In your mailbox, look for a new email.
+
+Expected: Step 1: On screen: "Copied in:" with that address, then "Add someone".
+Step 2: Message: "That address can't be copied in". Where: under "Email address", in red.
+Step 3: On screen: that person's name over the reply box as a CC, or the address if no name is saved. The conversation ends with "Tom Baker copied in" and the same name or address.
+Step 4: Email: none.

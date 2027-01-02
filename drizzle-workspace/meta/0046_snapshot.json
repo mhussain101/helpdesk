@@ -1,5 +1,5 @@
 {
-  "id": "7ecddafc-e020-4648-9fd0-de4555a55395",
+  "id": "4cb83be8-66ef-4500-bea9-b7f64ee4cfff",
   "prevId": "a87cd476-5bfc-4a4a-86c6-624c76fcba43",
   "version": "7",
   "dialect": "postgresql",
@@ -1143,6 +1143,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "copied": {
+          "name": "copied",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "ticket_id": {
           "name": "ticket_id",
@@ -2903,12 +2909,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},

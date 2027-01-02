@@ -51,6 +51,8 @@ export type PortalMessage = {
   /** A new request's own; a reply has its request's, for the ticket it makes instead when it can't join that one. */
   subject: string;
   body: string;
+  /** Who a new one copies in (#524): addresses that whyCustomerCannotAdd has checked. A reply copies in nobody. */
+  copied: string[];
 };
 
 /** Files that whoever had the ticket's upload link sent by it (#506), which is a message from its customer. It never makes a ticket. */
@@ -98,6 +100,8 @@ export async function place(tx: Tx, files: MessageFiles, message: Message, { now
   await fillName(tx, from.address, from.name);
   if (provesAddress) await rememberAddress(tx, from.address);
   if (message.by === "email") await copyIn(tx, on.ticketId, at, from.address, message.copied);
+  // One at a time, so that each has a line of its own. One who can't be a CC any more, as the request was held, is left out as an email's is.
+  if (message.by === "portal") for (const address of message.copied) await copyIn(tx, on.ticketId, at, from.address, [{ name: null, address }]);
   if (held) await copyHeldFiles(tx, files, held.id, on);
   else if (message.by === "upload_link") await recordFiles(tx, on, message.files);
   else await storeFiles(tx, files, on, files.arrived ?? []);

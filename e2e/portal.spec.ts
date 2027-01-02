@@ -1,4 +1,4 @@
-// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), "Mark as solved" (#525), and a new request (#522), drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), "Mark as solved" (#525), "Add someone" (#524), and a new request (#522), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
@@ -363,6 +363,64 @@ test("a customer marks a request as solved, and their reply opens it again", { t
   await customer.reload();
   await expect(main.getByText("This request is solved. Reply to open it again.")).toBeVisible();
   await expect(markAsSolved).toHaveCount(0);
+});
+
+test("a customer copies someone in on a request, and an address that can't be copied in is refused", { tag: ["@TC-524-01", "@TC-1792"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain, email: owner } = await startHelpdesk(page, { owner: "portal-copy-in", width: 1440 });
+  const stamp = Date.now();
+  const [email, sam] = [`tom-${stamp}@example.com`, `sam-${stamp}@example.com`];
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+
+  // #2 is Sam's own, so he has a name, and #3 is Tom's; the sample is #1.
+  await typeInTicket(page, requestOf(sam, "Wrong size", "Sam Lee"));
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+
+  await openHere(customer, "/portal/3");
+  const main = customer.getByRole("main");
+  const addSomeone = main.getByRole("button", { name: "Add someone" });
+  const field = main.getByLabel("Email address");
+  const add = main.getByRole("button", { name: "Add", exact: true });
+  await expect(main.getByText("Copied in:")).toHaveCount(0);
+  await addSomeone.click();
+  await expect(field).toBeFocused();
+  await expect(main.getByText("They'll get Smoke Test Co Support's replies by email. They won't see this page.")).toBeVisible();
+  await expect(addSomeone).toHaveCount(0);
+  await expectFits(customer);
+  await customer.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(addSomeone).toBeFocused();
+
+  await addSomeone.click();
+  await field.fill(sam);
+  await add.click();
+  await expect(main.getByText(`Copied in: ${sam}`, { exact: true })).toBeVisible();
+  await expect(field).toHaveCount(0);
+  await expect(addSomeone).toBeFocused();
+  await expectFits(customer);
+
+  // Refused: the owner's own address, without a word about why. Nothing changes, and nothing there takes Sam off.
+  await addSomeone.click();
+  await field.fill(owner);
+  await field.press("Enter");
+  await expect(main.getByText("That address can't be copied in")).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(owner);
+  await expectFits(customer);
+  await main.getByRole("button", { name: "Cancel" }).click();
+  await expect(main.getByText(`Copied in: ${sam}`, { exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: /remove/i })).toHaveCount(0);
+  expect(await emailsTo(sam)).toEqual([]);
+
+  // Staff see him among the CCs, and he gets their next reply.
+  await page.reload();
+  await expect(lid.chips).toHaveCount(1);
+  await expect(lid.chips).toContainText("Sam Lee");
+  await expect(lid.line("Tom Baker copied in Sam Lee")).toBeVisible();
+  await lid.sendReply("A new lid is on its way.");
+  await expect.poll(async () => (await emailsTo(email)).at(-1)).toMatchObject({ text: expect.stringContaining("A new lid is on its way."), cc: [sam] });
 });
 
 test("a customer who is signed in sends a new request, and it waits in Held once they are suspended", { tag: ["@TC-522-01", "@TC-1379", "@TC-1673"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
