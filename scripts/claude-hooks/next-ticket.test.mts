@@ -19,15 +19,24 @@ const gh = (body: string) => {
   chmodSync(path.join(dir, "bin/gh"), 0o755);
 };
 
-type Labelled = { number: number; labels?: string[]; touches?: string; blocked?: number };
-const issue = ({ number, labels = [], touches = "no schema; settings", blocked = 0 }: Labelled) => ({
+type Labelled = { number: number; labels?: string[]; touches?: string; blocked?: number; assigned?: boolean };
+const issue = ({ number, labels = [], touches = "no schema; settings", blocked = 0, assigned = false }: Labelled) => ({
   number,
   title: `Ticket ${number}`,
   body: `## Touches\n\n${touches}\n`,
   state: "open",
   labels: labels.map((name) => ({ name })),
   issue_dependencies_summary: { blocked_by: blocked },
+  assignees: assigned ? [{ login: "owner" }] : [],
 });
+/** What the board says of each ticket. */
+const board = (statuses: Record<number, string>) => writeFileSync(fileOf("graphql"), JSON.stringify({ data: { repository: { issues: {
+  pageInfo: { hasNextPage: false, endCursor: "" },
+  nodes: Object.entries(statuses).map(([number, name]) => ({ number: Number(number), projectItems: { nodes: [
+    { project: { number: 7 }, fieldValueByName: { name: "Done" } },
+    { project: { number: 1 }, fieldValueByName: { name } },
+  ] } })),
+} } } }));
 function issues(label: string, ...list: Labelled[]) {
   answer(`issues?state=open&labels=${label}&per_page=100&page=1`, list.map((one) => issue({ ...one, labels: [label] })));
 }
@@ -55,35 +64,37 @@ function pulls(...list: Pr[]) {
   }
 }
 
+/** Runs a script in the stand-in repository, with the stand-in `gh`. */
+const node = (args: string[], env: Record<string, string> = {}, input = "") => spawnSync("node", args, {
+  cwd: path.join(dir, "repo"), input, env: { ...process.env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, ...env }, encoding: "utf8",
+});
+
 type Output = { systemMessage?: string; decision?: string; reason?: string; hookSpecificOutput?: { hookEventName: string; additionalContext: string } };
 function hook(input: Record<string, unknown>, env: Record<string, string> = {}): Output {
-  const run = spawnSync("node", [script], {
-    cwd: path.join(dir, "repo"),
-    input: JSON.stringify({ session_id: "s1", ...input }),
-    env: {
-      ...process.env, GITHUB_ACTIONS: "", CLAUDE_CODE_REMOTE: "", TMPDIR: dir, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, ...env,
-    },
-    encoding: "utf8",
-  });
+  const run = node([script], { GITHUB_ACTIONS: "", CLAUDE_CODE_REMOTE: "", TMPDIR: dir, ...env }, JSON.stringify({ session_id: "s1", ...input }));
   expect(run.stderr).toBe("");
   expect(run.status).toBe(0);
   return run.stdout ? (JSON.parse(run.stdout) as Output) : {};
 }
 const start = (env?: Record<string, string>) => hook({ hook_event_name: "SessionStart", source: "startup" }, env);
-const implement = (command_args: string, extra: Record<string, unknown> = {}) =>
-  hook({ hook_event_name: "UserPromptExpansion", command_name: "mattpocock-skills:implement", command_args, ...extra });
+const implement = (command_args: string, extra: Record<string, unknown> = {}, env?: Record<string, string>) =>
+  hook({ hook_event_name: "UserPromptExpansion", command_name: "mattpocock-skills:implement", command_args, ...extra }, env);
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "next-ticket-"));
   for (const name of ["bin", "answers", "repo"]) mkdirSync(path.join(dir, name));
   execFileSync("git", ["init", "-q"], { cwd: path.join(dir, "repo") });
   execFileSync("git", ["remote", "add", "origin", "https://github.com/owner/app.git"], { cwd: path.join(dir, "repo") });
-  // gh api <path>, and gh project, which moves a ticket on the board
+  // gh api <path>, which also assigns a ticket, and gh project, which moves it on the board
   gh(`echo "$*" >> "${dir}/calls"
 if [ "$1" = project ]; then
   if [ -f "${dir}/no-board" ]; then cat "${dir}/no-board" >&2; exit 1; fi
   echo '{"id":"ITEM"}'; exit 0
 fi
+case "$4" in */assignees)
+  if [ -f "${dir}/no-assigning" ]; then cat "${dir}/no-assigning" >&2; exit 1; fi
+  echo '{}'; exit 0;;
+esac
 [ "$1" = api ] || { echo "only gh api works in a cloud session" >&2; exit 1; }
 file="${dir}/answers/$(printf %s "$2" | tr -c 'A-Za-z0-9_' _)"
 if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404): $2" >&2; exit 1; fi`);
@@ -110,7 +121,7 @@ describe("when a session starts", () => {
         "High risk and green, for you to test and merge: PR 50 (Sign-in (#5)).",
         "Batch 1 is closed and its suite passed. Look at what its PR lists first, then merge it.",
         "For you to decide or do: #20 (Ticket 20).",
-        "Next, unless another session is on it: `/implement #7` (Ticket 7).",
+        "Next: `/implement #7` (Ticket 7).",
       ].join("\n"),
     });
   });
@@ -118,6 +129,25 @@ describe("when a session starts", () => {
   it.each([["is still open", { draft: true }], ["has a failing suite", { checks: "failure" }]])("says nothing of a batch that %s", (_, batch) => {
     pulls({ number: 53, head: "batch/1", title: "Batch 1", ...batch });
     expect(start().systemMessage).not.toContain("Batch 1");
+  });
+
+  it("passes over tickets that are assigned, or that the board says are started, and a card on another board says nothing", () => {
+    issues("ready-for-agent", { number: 5, assigned: true }, { number: 6 }, { number: 7 }, { number: 8 });
+    board({ 6: "In progress", 7: "Ready", 8: "Backlog" });
+    expect(start().systemMessage).toBe("Next: `/implement #7` (Ticket 7).");
+  });
+
+  it.each(["In progress", "In review", "Done"])("passes over a ticket in %s on the board", (status) => {
+    issues("ready-for-agent", { number: 5 }, { number: 6 });
+    board({ 5: status });
+    expect(start().systemMessage).toContain("`/implement #6`");
+  });
+
+  it("goes by who is assigned in a cloud session, which can't reach the board", () => {
+    issues("ready-for-agent", { number: 5, assigned: true }, { number: 6 }, { number: 7 });
+    board({ 6: "In progress" });
+    expect(start({ CLAUDE_CODE_REMOTE: "true" }).systemMessage).toContain("`/implement #6`");
+    expect(readFileSync(path.join(dir, "calls"), "utf8")).not.toContain("graphql");
   });
 
   it("in a cloud session, has Claude say it too", () => {
@@ -204,29 +234,44 @@ describe("/implement #<n>", () => {
   });
 });
 
-describe("the board, when /implement runs", () => {
+describe("the ticket, when /implement runs", () => {
   const ticket = (one: Labelled) => answer(`issues/${one.number}`, issue(one));
-  const boardCalls = () => (existsSync(path.join(dir, "calls")) ? readFileSync(path.join(dir, "calls"), "utf8") : "")
-    .split("\n").filter((call) => call.startsWith("project "));
+  const calls = () => (existsSync(path.join(dir, "calls")) ? readFileSync(path.join(dir, "calls"), "utf8") : "").split("\n");
+  const boardCalls = () => calls().filter((call) => call.startsWith("project "));
+  const assignCalls = () => calls().filter((call) => call.includes("/assignees"));
+  const cloud = { CLAUDE_CODE_REMOTE: "true" };
 
-  it.each([["", "5"], [", also with `anyway`", "5 anyway"]])("moves the ticket to In progress%s", (_, args) => {
+  it.each([["", "5"], [", also with `anyway`", "5 anyway"]])("is assigned to the owner and moves to In progress%s", (_, args) => {
     ticket({ number: 5 });
     expect(implement(args)).toEqual({});
+    expect(assignCalls()).toEqual(["api -X POST /repos/owner/app/issues/5/assignees -f assignees[]=owner"]);
     const [add, edit, ...more] = boardCalls();
     expect(more).toEqual([]);
-    expect(add).toBe("project item-add 1 --owner owner --url https://github.com/owner/app/issues/5 --format json");
+    expect(add).toBe("project item-add 1 --owner @me --url https://github.com/owner/app/issues/5 --format json");
     expect(edit).toContain("project item-edit --id ITEM --project-id ");
     expect(edit).toContain("--single-select-option-id 9c73b742");
   });
 
-  it("leaves a refused ticket where it is", () => {
-    ticket({ number: 5, touches: "workspace schema" });
-    pulls({ number: 50, files: ["drizzle-workspace/0040_x.sql"] });
-    expect(implement("#5").decision).toBe("block");
+  it.each(["5", "5 anyway"])("is only assigned in a cloud session, which can't reach the board: /implement %s", (args) => {
+    writeFileSync(path.join(dir, "no-board"), "unknown owner type\n");
+    ticket({ number: 5 });
+    expect(implement(args, {}, cloud)).toEqual({});
+    // Only a new assignment starts the workflow that moves the card, and the owner may have the ticket already.
+    expect(assignCalls()).toEqual([
+      "api -X DELETE /repos/owner/app/issues/5/assignees -f assignees[]=owner",
+      "api -X POST /repos/owner/app/issues/5/assignees -f assignees[]=owner",
+    ]);
     expect(boardCalls()).toEqual([]);
   });
 
-  it("still runs the command when the board refuses, and says so beside any warning", () => {
+  it("stays as it is when refused", () => {
+    ticket({ number: 5, touches: "workspace schema" });
+    pulls({ number: 50, files: ["drizzle-workspace/0040_x.sql"] });
+    expect(implement("#5").decision).toBe("block");
+    expect([...assignCalls(), ...boardCalls()]).toEqual([]);
+  });
+
+  it("still gets built when the board refuses, which is said beside any warning", () => {
     writeFileSync(path.join(dir, "no-board"), "your token is missing the project scope\n");
     ticket({ number: 5, touches: "" });
     const { decision, systemMessage, hookSpecificOutput } = implement("5");
@@ -235,6 +280,32 @@ describe("the board, when /implement runs", () => {
     expect(systemMessage).toContain("#5 wasn't moved to In progress on the board: your token is missing the project scope");
     expect(hookSpecificOutput?.additionalContext).toContain(systemMessage);
     expect(implement("5 anyway").systemMessage).toBe("#5 wasn't moved to In progress on the board: your token is missing the project scope");
+  });
+
+  it("still gets built when it can't be assigned, and in a cloud session the owner hears that its card stays too", () => {
+    writeFileSync(path.join(dir, "no-assigning"), "gh: Forbidden (HTTP 403)\n");
+    ticket({ number: 5 });
+    expect(implement("5").systemMessage).toBe("#5 wasn't assigned to you: gh: Forbidden (HTTP 403)");
+    expect(boardCalls()).toHaveLength(2);
+    expect(implement("5", {}, cloud).systemMessage).toBe(
+      "#5 wasn't assigned to you, so its card won't move to In progress on the board either: gh: Forbidden (HTTP 403)",
+    );
+  });
+});
+
+describe("move-ticket.mts, which the workflow \"Ticket in progress\" runs", () => {
+  const move = () => node([path.join(import.meta.dirname, "move-ticket.mts"), "5"]);
+
+  it("moves the card", () => {
+    expect(move().status).toBe(0);
+    expect(readFileSync(path.join(dir, "calls"), "utf8")).toMatch(/^project item-add .*issues\/5 .*\nproject item-edit .*9c73b742\n$/);
+  });
+
+  it("fails, and says why, when it can't", () => {
+    writeFileSync(path.join(dir, "no-board"), "HTTP 401: Bad credentials\n");
+    const { status, stderr } = move();
+    expect(status).toBe(1);
+    expect(stderr).toContain("HTTP 401: Bad credentials");
   });
 });
 
@@ -246,6 +317,7 @@ describe("when GitHub can't be asked", () => {
     expect(decision).toBeUndefined();
     expect(systemMessage).toBe([
       "Whether #5 can start now wasn't checked: error connecting to api.github.com",
+      "#5 wasn't assigned to you: error connecting to api.github.com",
       "#5 wasn't moved to In progress on the board: error connecting to api.github.com",
     ].join("\n"));
     // It did start.
@@ -258,6 +330,7 @@ describe("when GitHub can't be asked", () => {
     const before = Date.now();
     expect(implement("#5").systemMessage).toBe([
       "Whether #5 can start now wasn't checked: GitHub didn't answer within 10 seconds",
+      "#5 wasn't assigned to you: GitHub didn't answer within 7 seconds",
       "#5 wasn't moved to In progress on the board: GitHub didn't answer within 7 seconds",
     ].join("\n"));
     expect(Date.now() - before).toBeLessThan(20_000);

@@ -4,17 +4,14 @@
 import { useActionState, useState } from "react";
 import { Field } from "@/components/fields";
 import { Form } from "@/components/form";
-import { Card, Notice, SubmitButton } from "@/components/ui";
+import { loadWhole } from "@/components/load-whole";
+import { Card, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { signInCustomerAction, type SignInState } from "@/features/customer-logins/actions";
 
 /** Signs in, then loads the next page whole (decision 120). The button stays busy until then. */
 async function signInAndGo(prev: SignInState, data: FormData): Promise<SignInState> {
   const next = await signInCustomerAction(prev, data);
-  if (next.goTo) {
-    const left = new Promise((resolve) => window.addEventListener("pagehide", resolve, { once: true }));
-    window.location.assign(next.goTo);
-    await left;
-  }
+  if (next.goTo) await loadWhole(next.goTo);
   return next;
 }
 
@@ -34,6 +31,9 @@ export function SignInForm({ email = "", notice }: { email?: string; notice?: st
       <Form action={formAction} answer={state} emptied="password" onInput={() => setChangedSince(state)} className="flex flex-col gap-4.5">
         <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" required defaultValue={state.email} error={errors.email} answer={state} live />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required error={errors.password} answer={state} live />
+        <p className="-mt-2 text-sm">
+          <TextLink href="/portal/forgot-password">Forgot password?</TextLink>
+        </p>
         <SubmitButton pending={pending} busyLabel="Signing in">
           Sign in
         </SubmitButton>

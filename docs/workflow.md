@@ -13,6 +13,9 @@ doesn't let Claude run them.
 A new session also shows the owner what waits for them and the next command to paste, before they type anything. In a cloud session, which
 starts with their first message, Claude's first reply begins with it. (`scripts/claude-hooks/next-ticket.mts`)
 
+Slack tells the owner the same while they are away from Claude: what happened and the one thing to do next, with what to paste
+([`agents/batches.md`](agents/batches.md), "Slack").
+
 ## The stages
 
 | Stage | Starts when | Skill or step | Started by | Leaves | For |
@@ -79,8 +82,9 @@ whether a brief is any good, only that the owner has approved one.
    session already started another ticket, or 12 high-risk PRs, with CI and the review passed, wait for the owner. It only warns when the ticket has no "Touches" or
    shares an area with an open PR: compare them before building. A blocker labelled `merged-into-batch` is built.
    `/implement #<n> anyway` always runs. If GitHub doesn't answer within 10 seconds, the command runs and says that it wasn't checked.
-   When the command runs, it also moves the ticket to In progress on the board. A cloud session can't: it says so.
-   It can't see a ticket that another session is building until its PR is open.
+   When the command runs, it also assigns the ticket to the owner and moves it to In progress on the board (`agents/issue-tracker.md`, "Project board").
+   The next ticket it names, as a new session and Slack do, is never one that is started: assigned, In progress, In review or Done on the board, or with an
+   open PR. With three being built it names none. A cloud session can't read the board, so there the other two signs count.
    Neither it nor a new session suggests building a spec (an issue titled "Spec: …"), even one labelled `ready-for-agent`: the work is in its tickets.
 
 ## Ship
@@ -90,8 +94,8 @@ about ticking every case on the batch's preview. High-risk ticket PRs are still 
 
 **What to look at** is at the top of the batch PR, and in the comment that calls the owner: at most five things, high risk first. Each comes
 from a ticket PR's section "Look at", which says in one or two lines what only a person can judge (an email's wording, a new screen), with
-where to click and what should happen, or "Nothing". The owner looks at them on the live site once the batch is out: a batch has no preview
-(ADR 0013), and a ticket's own stops working when its PR closes. If no ticket names anything, the batch PR says that it can be merged.
+where to click and what should happen, or "Nothing". The owner looks at them on the live site once the batch is out: a batch and a
+low-risk ticket have no preview (ADR 0013), and a high-risk one's stops working when its PR closes. If no ticket names anything, the batch PR says that it can be merged.
 
 **"What went wrong more than once?"** When a batch has merged, the "Batch" Action has Claude read its PRs' "Review" sections and review
 comments (`.github/workflows/repeated-mistakes.yml`). If a mistake was made in more than one PR, it files one issue for the batch, labelled

@@ -8,6 +8,8 @@ export const TICKETS_PER_BATCH = 12;
 export const FIX = "batch-fix/";
 export const REVERT = "batch-revert/";
 export const AGAIN = "again/";
+/** Before a high-risk PR's number: the only branches vercel.json has Vercel make previews of. */
+export const PREVIEW = "pr-preview/";
 
 export type Result = "passed" | "failed" | "running" | "none";
 
@@ -224,14 +226,19 @@ export function pointsToLookAt(body: string): string[] {
   return points.map(({ text }) => text).filter((text) => !NOTHING.test(text));
 }
 
-/** What only a person can judge in a batch, high risk first. Null when no ticket names anything. */
+/** What only a person can judge in a batch, high risk first: as many as are shown, and how many are left out. */
+export function thingsToLookAt(merged: Merged[]): { shown: { point: string; pull: Merged }[]; left: number } {
+  const all = (["high", "low"] as const).flatMap((risk) =>
+    merged.filter((pr) => pr.risk === risk).flatMap((pull) => pointsToLookAt(pull.body).map((point) => ({ point, pull }))));
+  return { shown: all.slice(0, MOST_TO_LOOK_AT), left: Math.max(0, all.length - MOST_TO_LOOK_AT) };
+}
+
+/** The same, as the batch PR says it. Null when no ticket names anything. */
 export function whatToLookAt(merged: Merged[]): string | null {
-  const points = (["high", "low"] as const).flatMap((risk) =>
-    merged.filter((pr) => pr.risk === risk).flatMap((pr) => pointsToLookAt(pr.body).map((point) => `- ${point} ([PR ${pr.number}](${pr.url}), ${risk} risk)`)));
-  if (points.length === 0) return null;
-  const left = points.length - MOST_TO_LOOK_AT;
+  const { shown, left } = thingsToLookAt(merged);
+  if (shown.length === 0) return null;
   const more = left > 0 ? `\n\n${left} more ${left === 1 ? "was" : "were"} left out: see "Look at" in the tickets' own PRs.` : "";
-  return points.slice(0, MOST_TO_LOOK_AT).join("\n") + more;
+  return shown.map(({ point, pull }) => `- ${point} ([PR ${pull.number}](${pull.url}), ${pull.risk} risk)`).join("\n") + more;
 }
 
 export type Repeated = { mistake: string; prs: number[]; check: string };

@@ -1,7 +1,7 @@
 # Roadmap: releases a real team could use
 
 Source for every rule: the area files listed in [`docs/requirements/baseline.md`](requirements/baseline.md), which also says where each § cited below went.
-Each release from 3 to Go-live is a GitHub milestone, due on its date in [The dates](#the-dates). Each bullet is roughly one ticket: one PR, one preview link, at most a day.
+Each release from 3 to Go-live is a GitHub milestone, due on its date in [The dates](#the-dates). Each bullet is roughly one ticket: one PR, at most a day.
 Before each release: `/grill-with-docs` → `/to-spec` → `/to-tickets`. The bullets below are a starting point for that grilling, not a fixed spec.
 
 The old MVP was about 90 stories across 11 epics. That's months of work. The order below gets something **usable by a 3-person email support team** first (Releases 0–3), then adds what makes it better than the alternatives. Selling starts at version 1, once everything is in, webhooks included (baseline §1c).
@@ -10,26 +10,30 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 
 ## The dates
 
-Predicted on 1 Jan 2027 from the pace of merged tickets. Each is an even chance: as likely to be early as late. The weeks in the
-headings below are the original plan, counted from 19 Dec 2026. Nothing else waits on these dates. Releases 11b and 12
-come after go-live and have none yet.
+Predicted on 1 Jan 2027 from the pace of merged tickets, plus 2 days to plan each release that has no spec yet. Each is an even
+chance: as likely to be early as late. The weeks in the headings below are the original plan, counted from 19 Dec 2026. Nothing
+else waits on these dates. Releases 11b and 12 come after go-live and have none yet.
 
-| Release | Original plan | Predicted | Tickets left |
-| --- | --- | --- | --- |
-| 1 | 25 Dec | Done 20 Dec | 0 |
-| 1b | Not in it | Done 21 Dec | 0 |
-| 2 | 1 Jan | Done 24 Dec | 0 |
-| 3 | 15 Jan | **6 Jan** | 35 |
-| 4 | 22 Jan | **11 Jan** | about 34 |
-| 5 | 29 Jan | **16 Jan** | about 36 |
-| 6 | 19 Feb | **24 Jan** | about 50 |
-| 7 | No date | **28 Jan** | about 32 |
-| 8 | No date | **3 Feb** | about 38 |
-| 9 | No date | **5 Feb** | about 18 |
-| 9b | No date | **7 Feb** | about 12 |
-| 10 | No date | **9 Feb** | about 18 |
-| 11 | No date | **13 Feb** | about 22 |
-| Go-live | No date | **16 Feb** | about 24 |
+| Release | Original plan | Predicted | Tickets left | Still to plan (2 days) |
+| --- | --- | --- | --- | --- |
+| 1 | 25 Dec | Done 20 Dec | 0 | |
+| 1b | Not in it | Done 21 Dec | 0 | |
+| 2 | 1 Jan | Done 24 Dec | 0 | |
+| 3 | 15 Jan | **6 Jan** | 35 | Nothing |
+| 4 | 22 Jan | **13 Jan** | about 34 | Brief, spec |
+| 5 | 29 Jan | **20 Jan** | about 36 | Brief, spec |
+| 6 | 19 Feb | **30 Jan** | about 50 | `/wayfinder`, research (what carries live messages), brief, spec |
+| 7 | No date | **5 Feb** | about 32 | Research (what runs jobs every 5 minutes), brief, spec |
+| 8 | No date | **13 Feb** | about 38 | Brief, spec |
+| 9 | No date | **17 Feb** | about 18 | Research (the AI service), brief, spec |
+| 9b | No date | **21 Feb** | about 12 | Brief, spec |
+| 10 | No date | **25 Feb** | about 18 | Brief, spec |
+| 11 | No date | **3 Mar** | about 22 | Research (Slack), brief, spec |
+| Go-live | No date | **8 Mar** | about 24 | Research (payments, virus scanner), brief, spec |
+
+The order is research, the grilling, the brief, the spec, then the tickets (`workflow.md`, "The stages"). "Research" is named where a
+release relies on an outside service that `docs/research/` doesn't cover; 9b uses the AI service chosen for 9. What Zendesk does is
+already there for every release but Go-live. The grilling can still find a choice that is hard to undo, which needs research too.
 
 **How they are predicted**
 
@@ -37,12 +41,14 @@ come after go-live and have none yet.
    as pace, but the days they took do: 102 tickets in 13 days, or 7.8 a day (9 on 20 Dec, 9.6 a day on 21–29 Dec, 2.3 a day on 30 Dec–1 Jan).
 2. **Work left:** the open tickets of a release that has them. For one that doesn't, an estimate from its bullets and
    `requirements/later/`. Every "about" is a guess until `/to-tickets` has run.
-3. **Dates:** replay those 13 days at random, 20,000 times, until the work is done, with each "about" anywhere from 20% fewer tickets to
+3. **Planning:** 2 days for each release that has no spec (No. 219), counted as if no ticket merges in them.
+4. **Dates:** replay those 13 days at random, 20,000 times, until the work is done, with each "about" anywhere from 20% fewer tickets to
    45% more, and Release 3 up to 20% more. The middle result is the date.
-4. **Check the order:** "Blocked by", at most three sessions at once, and one ticket at a time that changes the database.
+5. **Check the order:** "Blocked by", at most three sessions at once, and one ticket at a time that changes the database.
    Release 3's 35 tickets need 14 to 17 rounds.
 
-If every later release has 45% more tickets than estimated, go-live is about 28 Feb; with 20% fewer, about 4 Feb. Waits
+If every later release has 45% more tickets than estimated, go-live is about 20 Mar; with 20% fewer, about 24 Feb. The planning
+days add 20 days to go-live: a release planned while the one before it is being built gets its 2 days back. Waits
 outside the code, such as legal pages and a payment provider's checks, aren't counted.
 
 **Predict again** when a release is finished or its tickets are written: update this table and the milestones' due dates, and say which
