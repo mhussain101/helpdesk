@@ -238,7 +238,7 @@ describe("the limit of 2 changes in any 30 days", () => {
 describe("the old subdomain", () => {
   const signUpAt = (subdomain: string) =>
     signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow: testChatNowMail(regionDbs).chatNow },
       { email: `new-${subdomain}@example.com`, password, workspaceName: "New", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
     );
 

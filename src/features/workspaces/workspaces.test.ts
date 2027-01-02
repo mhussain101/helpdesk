@@ -1,9 +1,6 @@
 // Workspace databases through the real sign-up and verification (#75): PGlite in memory for the accounts
-// database and for each workspace database, and the file-capturing mailer.
+// database and for each workspace database, and a mail service that is a list.
 import { eq } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
@@ -15,16 +12,14 @@ import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { saveEmailSettings } from "@/features/settings/email-settings";
 import { saveWorkspaceSettings } from "@/features/settings/workspace-settings";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { moveTo } from "@/test/workspaces";
 import { findPublicWorkspace, findWorkspace, openStaffWorkspace, settingsOf } from "./workspaces";
 
 let regionDbs: RegionDbs;
 let main: MainDb;
-let mailer: Mailer;
-let emailDir: string;
+let by: TestChatNowMail;
 let eu: MemoryServer;
 let uk: MemoryServer;
 let workspaces: WorkspaceDirectory;
@@ -39,18 +34,17 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = dbs);
   eu = dbs.servers.eu;
   uk = dbs.servers.uk;
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
+  by = testChatNowMail(regionDbs);
 });
 afterEach(() => vi.useRealTimers());
 
 async function signUp(email: string, workspaceAddress: string, dataRegion = "eu", { name = workspaceAddress, timezone = "Europe/London" } = {}) {
   const result = await signUpOwner(
-    { regionDbs, main, mailer },
+    { regionDbs, main, chatNow: by.chatNow },
     { email, password, workspaceName: name, workspaceAddress, timezone, dataRegion },
   );
   if (!result.ok) throw new Error("sign-up failed");
-  const mail = (await readCapturedEmails(emailDir)).filter((m) => m.to === email).at(-1)!;
+  const mail = by.mails.filter((m) => m.to === email).at(-1)!;
   const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
   return { ...result, token };
 }

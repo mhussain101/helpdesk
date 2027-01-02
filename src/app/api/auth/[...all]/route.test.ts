@@ -8,6 +8,7 @@ import { emailSignUpLink, openSignUpLink, signIn as signInCustomer, signUp as si
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { testBrowser } from "@/test/browser";
 import { testSender } from "@/test/customer-emails";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { GET, POST } from "./route";
@@ -27,7 +28,7 @@ beforeEach(async () => {
   acme = await verifiedOwner({ ...dbs, mailer }, { email, workspaceAddress: "acme", password: "acme-password-1" });
   await verifiedOwner({ ...dbs, mailer }, { email, workspaceAddress: "beta", password: "beta-password-1" });
   await signUpOwner(
-    { ...dbs, mailer },
+    { ...dbs, chatNow: testChatNowMail(dbs.regionDbs).chatNow },
     { email: "tom@example.com", password: "toms-password-1", workspaceName: "New", workspaceAddress: "unfinished", timezone: "Europe/London", dataRegion: "eu" },
   );
 });

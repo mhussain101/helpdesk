@@ -8,9 +8,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset } from "./password-reset";
@@ -29,6 +31,7 @@ let auth: Auth;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
+let chatNow: ChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -39,6 +42,7 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = await testDatabases());
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
+  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -214,7 +218,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
     signIn({ regionDbs, main, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
   beforeEach(async () => {
     const result = await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
@@ -231,7 +235,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("gives another unfinished sign-up, with its right password, the same answer after the same password work", async () => {
     await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow },
       { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
     );
     for (const [pw, who] of [[password, "tom@example.com"], [password, "nobody@example.com"], [wrong, email]]) {
@@ -260,7 +264,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("opens the sign-up at that subdomain, of two with one email (#216)", async () => {
     const beta = await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow },
       { email, password: "battery-staple-2", workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
     );
     expect(await at("battery-staple-2")).toEqual({ ok: false, error: "wrong" });

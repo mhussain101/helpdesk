@@ -1,19 +1,16 @@
 // "Send the email again" (#5, D82): a one-minute wait, at most 3 emails in 24 hours, only the newest link works.
-// Real Postgres (PGlite, in memory), the file-capturing mailer and fake clocks.
+// Real Postgres (PGlite, in memory), a mail service that is a list and a fake clock.
 import { eq } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
-import { unfinishedSignUp } from "@/db/schema";
+import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { resendFromHoldingPage } from "./change-email";
 import { getResendStatus } from "./verification-email";
 import { signUpOwner } from "./sign-up";
+import { findSignUp } from "./unfinished-sign-ups";
 import { verifyLink } from "./verification";
 
 let regionDbs: RegionDbs;
@@ -21,8 +18,7 @@ let regionDbs: RegionDbs;
 let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
-let emailDir: string;
-let mailer: Mailer;
+let by: TestChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -34,24 +30,78 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
+  by = testChatNowMail(regionDbs);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const email = "priya@example.com";
 
 async function signUp(workspaceAddress = "acme") {
-  const result = await signUpOwner({ regionDbs, main, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
+  const result = await signUpOwner({ regionDbs, main, chatNow: by.chatNow }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error("sign-up failed");
   return result.workspaceId;
 }
-const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filter((m) => m.to === to);
+const emailsTo = async (to: string) => by.mails.filter((m) => m.to === to);
 const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 const latestToken = async () => tokenIn((await emailsTo(email)).at(-1)!.text);
-const resend = (signUpId: string) => resendFromHoldingPage({ db, region: "eu", mailer }, signUpId);
+const resend = (signUpId: string) => resendFromHoldingPage({ db, region: "eu", chatNow: by.chatNow }, signUpId);
 /** Whether the sign-up still waits in the region database: verifying takes it out (#215). */
 const isWaiting = async (signUpId: string) => (await db.$count(unfinishedSignUp, eq(unfinishedSignUp.id, signUpId))) === 1;
+
+describe("the email (#464)", () => {
+  const MARKED = { region: "eu", subject: "Confirm your email address", headers: { "Auto-Submitted": "auto-generated" } };
+  const savedLink = async (id: string) => {
+    const { linkHash, linkExpiresAt, emailServiceId } = (await findSignUp(db, id))!;
+    return { linkHash, linkExpiresAt, emailServiceId };
+  };
+
+  it("is tried three times at sign-up and when sent again, under a key of its own that holds no token and no address", async () => {
+    by.failNext(2);
+    const signUpId = await signUp();
+    expect(by.tries).toHaveLength(3);
+    at(MINUTE);
+    by.failNext(2);
+    await resend(signUpId);
+    expect(by.tries).toHaveLength(6);
+    expect(by.mails).toMatchObject([MARKED, MARKED]);
+
+    const keys = by.tries.map((mail) => mail.idempotencyKey!);
+    expect(new Set(keys.slice(0, 3)).size).toBe(1);
+    expect(new Set(keys.slice(3)).size).toBe(1);
+    expect(keys[0]).not.toBe(keys[3]);
+    for (const [i, mail] of by.tries.entries()) {
+      // The token is the sign-up's ID and a secret.
+      for (const part of tokenIn(mail.text).split(".")) expect(keys[i]).not.toContain(part);
+      expect(keys[i]).not.toContain("@");
+    }
+  });
+
+  it("saves its link with the mail service's ID once it has gone, and leaves the last link working when it can't go", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    by.failNext(3);
+    const signUpId = await signUp();
+    expect(await savedLink(signUpId)).toEqual({ linkHash: null, linkExpiresAt: null, emailServiceId: null });
+
+    at(MINUTE);
+    expect((await resend(signUpId)).status).toBe("sent");
+    const saved = await savedLink(signUpId);
+    expect(saved).toMatchObject({ linkHash: expect.any(String), emailServiceId: "service-1" });
+
+    at(2 * MINUTE);
+    by.failNext(3);
+    await resend(signUpId);
+    expect(await savedLink(signUpId)).toEqual(saved);
+    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: await latestToken() })).toMatchObject({ status: "verified", email });
+  });
+
+  it("is remembered for a bounce by its sign-up alone", async () => {
+    await signUp();
+    expect(await db.$count(sentStaffEmail)).toBe(0);
+  });
+});
 
 describe("the one-minute wait", () => {
   it("refuses a resend within a minute of the last email, and sends one after", async () => {

@@ -191,7 +191,7 @@ describe("a password reset", () => {
 describe("the verification link", () => {
   it("writes Signed in when it signs in the browser that signed up, with that browser's IP address", async () => {
     const result = await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");

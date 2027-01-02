@@ -1,7 +1,6 @@
 // The daily cleanup's route (#47, #93): only Vercel Cron, with the secret, may run it. The handler is called directly
 // with a Request, on a real Postgres (PGlite, in memory, for each region and each workspace) and a fake clock.
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
@@ -13,7 +12,7 @@ import { addOwnDomain } from "@/features/settings/own-domain";
 import { createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { createDnsLookup } from "@/lib/dns-lookup";
 import { createDomainService } from "@/lib/domain-service";
-import { fileMailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { GET } from "./route";
@@ -59,9 +58,8 @@ beforeEach(async () => {
   if (!added?.ok) throw new Error("domain refused");
 
   // An unfinished sign-up, 8 days old by then.
-  const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   const signedUp = await signUpOwner(
-    { regionDbs, main, mailer },
+    { regionDbs, main, chatNow: testChatNowMail(regionDbs).chatNow },
     { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!signedUp.ok) throw new Error("sign-up failed");

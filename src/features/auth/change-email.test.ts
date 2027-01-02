@@ -11,6 +11,7 @@ import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { user as staffLogin } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
@@ -30,6 +31,7 @@ let main: MainDb;
 let uk: MemoryServer;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
+let chatNow: ChatNowMail;
 let emailDir: string;
 
 const start = new Date("2026-12-20T09:00:00Z");
@@ -46,8 +48,12 @@ beforeEach(async () => {
   db = await regionDbs("eu");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
+  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const typo = "priya@exmaple.com";
 const fixed = "priya@example.com";
@@ -55,12 +61,12 @@ const password = "correct-horse-1";
 const owner: SignUpInput = { email: typo, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/Berlin", dataRegion: "eu" };
 
 async function signUp(input: SignUpInput = owner) {
-  const result = await signUpOwner({ regionDbs, main, mailer }, input);
+  const result = await signUpOwner({ regionDbs, main, chatNow }, input);
   if (!result.ok) throw new Error("sign-up failed");
   // The owner's login gets the sign-up's ID.
   return { ...result, userId: result.workspaceId };
 }
-const deps = () => ({ db, region: "eu", mailer });
+const deps = () => ({ db, region: "eu", chatNow });
 const change = (userId: string, email: string) => changeEmail(deps(), userId, { email });
 const resend = (userId: string) => resendFromHoldingPage(deps(), userId);
 const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filter((m) => m.to === to);
@@ -76,7 +82,7 @@ async function workspaceOf(email: string) {
   const [{ id: userId, role }] = await own.select().from(staffLogin).where(eq(staffLogin.email, email));
   const { name, timezone } = await settingsOf(own);
   const signIn = (as: string, pw: string) =>
-    createAuth(own, { regionDb: db, main, workspaceId: id, region: "eu", chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow, nextjs: false }).api.signInEmail({ body: { email: as, password: pw } });
+    createAuth(own, { regionDb: db, main, workspaceId: id, region: "eu", chatNow, nextjs: false }).api.signInEmail({ body: { email: as, password: pw } });
   return { details: { userId, name, slug, timezone, role }, signIn };
 }
 
@@ -157,7 +163,7 @@ describe("changing the address", () => {
   it("keeps the data region: verifying the new address makes the database there (#94)", async () => {
     const { userId, pendingCookie } = await signUp({ ...owner, dataRegion: "uk" });
     at(MINUTE);
-    await changeEmail({ db: await regionDbs("uk"), region: "uk", mailer }, userId, { email: fixed });
+    await changeEmail({ db: await regionDbs("uk"), region: "uk", chatNow }, userId, { email: fixed });
     await verifyLink({ regionDbs, main, workspaces }, { region: "uk", token: await latestTokenTo(fixed), cookie: pendingCookie });
     expect(await workspaces.all()).toMatchObject([{ region: "uk" }]);
     expect(uk.created).toBe(1);
@@ -179,10 +185,10 @@ describe("changing the address", () => {
   it("ends the old address's link even when its email is still on its way (#216)", async () => {
     let arrive = () => {};
     let late = "";
-    const slow: Mailer = { send: (mail) => ((late = mail.text), new Promise((resolve) => (arrive = () => resolve(undefined as never)))) };
+    const slow: Mailer = { send: (mail) => ((late = mail.text), new Promise((resolve) => (arrive = () => resolve({ id: "late" })))) };
     const { userId } = await signUp();
     at(MINUTE);
-    const resending = resendFromHoldingPage({ db, region: "eu", mailer: slow }, userId);
+    const resending = resendFromHoldingPage({ db, region: "eu", chatNow: testChatNowMail(regionDbs, { through: slow }).chatNow }, userId);
     await vi.waitFor(() => expect(late).not.toBe(""));
     await change(userId, fixed);
     arrive();
@@ -190,6 +196,23 @@ describe("changing the address", () => {
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: tokenIn(late) })).toEqual({ status: "invalid" });
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: await latestTokenTo(fixed) })).toMatchObject({ status: "verified", email: fixed });
   });
+});
+
+it("tries the email to the new address three times, and the change stands when it can't be sent (#464)", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const by = testChatNowMail(regionDbs);
+  const changeTo = (signUpId: string, email: string) => changeEmail({ db, region: "eu", chatNow: by.chatNow }, signUpId, { email });
+  const { userId } = await signUp();
+  at(MINUTE);
+  by.failNext(3);
+  expect(await changeTo(userId, "a@example.com")).toEqual({ ok: true, email: "a@example.com" });
+  expect(by.tries).toHaveLength(3);
+  expect(by.mails).toEqual([]);
+  at(2 * MINUTE);
+  by.failNext(2);
+  expect(await changeTo(userId, fixed)).toEqual({ ok: true, email: fixed });
+  expect(by.mails.map((mail) => mail.to)).toEqual([fixed]);
+  expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: tokenIn(by.mails[0].text) })).toMatchObject({ status: "verified", email: fixed });
 });
 
 describe("3 emails a day, counted per address", () => {
