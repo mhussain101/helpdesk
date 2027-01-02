@@ -86,7 +86,8 @@ export function DetailsForm({
           error={e.number}
           answer={state}
         />
-        <input type="hidden" name="timezoneChosen" value={picked === null ? "" : "yes"} />
+        {/* What the menu started on, so that one picked before this script has loaded counts as picked too. */}
+        <input type="hidden" name="timezoneStart" value={picked === null ? shownIn : ""} />
         <TimezoneField
           timezones={timezoneNames}
           value={picked ?? shownIn}

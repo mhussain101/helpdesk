@@ -231,7 +231,7 @@ from and what it replaced: `docs/requirements/archive/`.
   is stored with their login and goes when the login ends. A browser that gives no time zone gets the workspace's.
   Emails keep the workspace's time zone. [#500, decision 167]
   - "Save" in Profile keeps a time zone only when the customer picked one from the menu, which starts on their browser's.
-    [#528, decision 528.1]
+    [owner, 2 Jan 2027, #528, decision 528.1]
   - A browser that gives only "UTC" counts as giving none. [#528, decision 528.2]
   - Until the page's script has loaded, someone who has chosen none sees the workspace's. [#528, decision 528.3]
 - Customer-facing statuses: New, Open and On-hold show "Open", Pending shows "Awaiting your reply", Solved and Closed

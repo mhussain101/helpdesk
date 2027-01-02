@@ -96,7 +96,8 @@ export type DetailsState = { values: DetailsInput; fieldErrors: DetailsErrors; s
 export async function saveMyDetailsAction(_prev: DetailsState, formData: FormData): Promise<DetailsState> {
   const { db, customer } = await requireCustomer();
   const field = (name: string) => String(formData.get(name) ?? "");
-  const timezone = field("timezoneChosen") === "yes" ? field("timezone") : null;
+  // Left as it started, the menu chose nothing (decision 528.1).
+  const timezone = field("timezone") === field("timezoneStart") ? null : field("timezone");
   const values = { name: field("name"), country: field("country"), number: field("number"), timezone };
   const result = await saveMyDetails({ db, customer }, values);
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
