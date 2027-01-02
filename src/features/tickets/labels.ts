@@ -17,10 +17,12 @@ export const PRIORITY_LABELS = { low: "Low", normal: "Normal", high: "High", urg
 
 export type TicketPriority = keyof typeof PRIORITY_LABELS;
 
-/** How a ticket its customer started came, on the web form (#144) or by email (#148): in its header and history, and on its first message. Every message sent by email says so too (#149). */
+/** How a ticket its customer started came, on the web form (#144), by email (#148) or from the portal (#521): in its header and history, and on its first message. Every message sent by email says so too (#149). */
 export const CAME = {
   web_form: { how: "from the web form", label: "From the web form" },
   email: { how: "by email", label: "By email" },
+  /** Nothing tells staff that it came from the portal (decision 172). */
+  portal: { how: "", label: "" },
 } as const;
 
 export type CameBy = (typeof CAME)[keyof typeof CAME];

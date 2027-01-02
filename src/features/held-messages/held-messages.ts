@@ -1,16 +1,17 @@
 // Held messages (#147, EML-04, baseline §1k): what was sent in but hasn't become a ticket, which the owner reads, makes
 // a ticket of or deletes: web form requests whose sender hasn't confirmed them (src/features/web-form), and emails that
-// shouldn't become a ticket by themselves (#150, src/features/receiving), and either from a suspended customer (#186),
+// shouldn't become a ticket by themselves (#150, src/features/receiving), and either, or a reply from the portal (#521), from a suspended customer (#186),
 // until lifting the suspension lets them through.
 // Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone who may
 // not (permissions.ts). A message counts only until its days are up, whether or not the daily job has deleted it yet.
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, notExists, type SQL } from "drizzle-orm";
-import { customer, heldFile, heldMessage, outgoingEmail, type HELD_REASONS, type LeftOut } from "@/db/workspace-schema";
+import { customer, heldFile, heldMessage, outgoingEmail, ticket, type HELD_REASONS, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, suspendedSender, type SuspendResult } from "@/features/customers/customers";
 import type { FileDeps } from "@/features/files/files";
 import { deleteHeldFiles, heldFiles, storingFiles } from "@/features/files/incoming-files";
 import { emailMessage } from "@/features/receiving/read-email";
+import { HELD_FOR_MS } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
 import { place, type Message, type Placed } from "@/features/tickets/place";
@@ -34,6 +35,13 @@ export const HELD_REASON_LABELS: Record<HeldReason, string> = {
   suspended_customer: "From a suspended customer",
   too_many: "Too many emails from this sender",
 };
+
+/** What holds something from a suspended customer that isn't an email (#186), for as long as their email, from now. */
+export const heldAsSuspended = (suspendedCustomerId: string, now: Date) => ({
+  reason: "suspended_customer" as const,
+  suspendedCustomerId,
+  expiresAt: new Date(now.getTime() + HELD_FOR_MS),
+});
 
 type By = { staffId: string; role: string };
 
@@ -97,8 +105,8 @@ export async function heldList(db: WorkspaceDb, by: By, page: string | undefined
   };
 }
 
-/** byEmail: it came by email, not from the web form. files: its own (#198, #199), which nothing opens until it is a ticket. leftOut: those that weren't kept. */
-export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean; files: { name: string; size: number }[]; leftOut: LeftOut[] };
+/** byEmail: it came by email. fromPortal: it is a reply from the customer portal (#521), which staff aren't told. With neither, it came from the web form. files: its own (#198, #199), which nothing opens until it is a ticket. leftOut: those that weren't kept. */
+export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean; fromPortal: boolean; files: { name: string; size: number }[]; leftOut: LeftOut[] };
 
 export type OpenHeldResult =
   | { state: "held"; message: OpenHeldMessage }
@@ -112,19 +120,28 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
   if (!may(by, "the held list")) return null;
   if (!isId(id)) return { state: "gone" };
   const [found] = await db
-    .select({ ...rowColumns, body: heldMessage.body, email: heldMessage.email, leftOut: heldMessage.leftOut, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
+    .select({ ...rowColumns, body: heldMessage.body, email: heldMessage.email, leftOut: heldMessage.leftOut, answersTicketId: heldMessage.answersTicketId, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
     .from(heldMessage)
     .where(and(eq(heldMessage.id, id), gt(heldMessage.expiresAt, now)));
   if (!found) return { state: "gone" };
-  const { ticketId, expiresAt, email, leftOut, ...message } = found;
+  const { ticketId, answersTicketId, expiresAt, email, leftOut, ...message } = found;
   if (ticketId) return { state: "ticket", ticketId };
   const files = (await heldFiles(db, id)).map(({ name, size }) => ({ name, size }));
-  return { state: "held", message: { ...message, byEmail: email !== null, files, leftOut: email?.leftOut ?? leftOut ?? [], daysLeft: daysLeft(expiresAt, now) } };
+  return { state: "held", message: { ...message, byEmail: email !== null, fromPortal: answersTicketId !== null, files, leftOut: email?.leftOut ?? leftOut ?? [], daysLeft: daysLeft(expiresAt, now) } };
+}
+
+/** The message as it was before it was held. */
+async function messageOf(tx: Pick<WorkspaceDb, "select">, { email, answersTicketId, suspendedCustomerId, senderEmail, senderName, subject, body }: typeof heldMessage.$inferSelect): Promise<Message> {
+  if (email) return emailMessage(email);
+  if (!answersTicketId) return { by: "web_form", email: senderEmail, name: senderName, subject, body };
+  const [{ number }] = await tx.select({ number: ticket.number }).from(ticket).where(eq(ticket.id, answersTicketId));
+  // The portal only holds what a suspended customer sends, whom the row then names (held_message_suspended).
+  return { by: "portal", customerId: suspendedCustomerId!, answers: number, subject, body };
 }
 
 /**
  * Places a held message that is waiting, and marks it with the ticket it became: when its sender confirms it, or, with `by`, when
- * that staff member lets it through. An email (#150) is handled as if it had never been held, but for its receipt (place).
+ * that staff member lets it through. An email (#150) or a reply from the portal (#521) is handled as if it had never been held, but for its receipt (place).
  * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most, in storingFiles.
  */
 export async function placeHeld(
@@ -133,9 +150,7 @@ export async function placeHeld(
   held: typeof heldMessage.$inferSelect,
   { by, now }: { by: string | null; now: Date },
 ): Promise<Placed> {
-  const message: Message = held.email
-    ? emailMessage(held.email)
-    : { by: "web_form", email: held.senderEmail, name: held.senderName, subject: held.subject, body: held.body };
+  const message = await messageOf(tx, held);
   const leftOut = held.email?.leftOut ?? held.leftOut ?? [];
   // Staff letting a form request through says nothing of whose address it is; its sender's own link does.
   const provesAddress = message.by === "email" || by === null;

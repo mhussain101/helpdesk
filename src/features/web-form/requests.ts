@@ -14,9 +14,8 @@ import type { FileDeps, KeptFile } from "@/features/files/files";
 import { formFileName, keepFormFiles, openPass, startFormUploads, type FormUploads } from "@/features/files/form-files";
 import { recordHeldFiles, storingFiles } from "@/features/files/incoming-files";
 import { whatFits } from "@/features/files/storage";
-import { lockHeld, placeHeld } from "@/features/held-messages/held-messages";
+import { heldAsSuspended, lockHeld, placeHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
-import { HELD_FOR_MS } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
@@ -54,13 +53,6 @@ export type FirstSendResult = SendResult | { ok: false; uploads: FormUploads };
 const newToken = () => randomBytes(32).toString("base64url");
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 const confirmLink = (slug: string, token: string) => `${workspaceOrigin(slug, deployment())}/contact/confirm?token=${token}`;
-
-/** What holds a suspended customer's request (#186), for as long as their email, from now. */
-const heldAsSuspended = (suspendedCustomerId: string, now: Date) => ({
-  reason: "suspended_customer" as const,
-  suspendedCustomerId,
-  expiresAt: new Date(now.getTime() + HELD_FOR_MS),
-});
 
 type Request = { senderName: string; senderEmail: string; subject: string; body: string };
 

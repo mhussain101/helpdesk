@@ -408,8 +408,8 @@ export const ticketCounter = pgTable(
 /** The fixed statuses (TKT-01, baseline §1e), in the order the menu and the sort use. */
 export const TICKET_STATUSES = ["new", "open", "pending", "on_hold", "solved", "closed"] as const;
 export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
-/** How a ticket came: typed in by a staff member (or ChatNow's sample), or sent by the customer on the web form (#144) or by email (#148). */
-export const TICKET_SOURCES = ["staff", "web_form", "email"] as const;
+/** How a ticket came: typed in by a staff member (or ChatNow's sample), or sent by the customer on the web form (#144), by email (#148) or from the customer portal (#521). */
+export const TICKET_SOURCES = ["staff", "web_form", "email", "portal"] as const;
 
 const oneOf = (column: unknown, values: readonly string[]) =>
   sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
@@ -573,7 +573,7 @@ export const heldMessage = pgTable(
     senderEmail: text("sender_email").notNull(),
     subject: text("subject").notNull(),
     body: text("body").notNull(),
-    /** An email's, whole: "Make a ticket" handles it as if it had never been held. None for a web form request. */
+    /** An email's, whole: "Make a ticket" handles it as if it had never been held. None for a web form request or a reply from the portal. */
     email: jsonb("email").$type<HeldEmail>(),
     /** An email's Message-ID, as message has it, so the same email delivered twice is held once. */
     mailMessageId: text("mail_message_id").unique(),
@@ -585,6 +585,8 @@ export const heldMessage = pgTable(
     suspendedCustomerId: uuid("suspended_customer_id").references(() => customer.id),
     /** The files on a web form request that weren't kept (#201), if any. An email's are in email. */
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
+    /** For a reply from the customer portal (#521), the ticket it answers. That ticket outlasts it: a deleted one is kept for longer than a held message. */
+    answersTicketId: uuid("answers_ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
@@ -603,6 +605,7 @@ export const heldMessage = pgTable(
     check("held_message_suspended", sql`(${t.reason} = 'suspended_customer') = (${t.suspendedCustomerId} is not null)`),
     index("held_message_ticket_id_idx").on(t.ticketId),
     index("held_message_suspended_customer_id_idx").on(t.suspendedCustomerId),
+    index("held_message_answers_ticket_id_idx").on(t.answersTicketId),
   ],
 );
 

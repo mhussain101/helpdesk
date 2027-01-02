@@ -28,7 +28,7 @@ type Named = { names: (id: string | null) => string; authors: (id: string | null
 export function historyWords(entry: HistoryEntry, { names, authors, came }: Named): HistoryPart[] {
   switch (entry.kind) {
     case "created":
-      return [bold(entry.customer ?? authors(entry.actorId)), ` created the ticket${entry.customer !== null && came ? ` ${came.how}` : ""}`];
+      return [bold(entry.customer ?? authors(entry.actorId)), ` created the ticket${entry.customer !== null && came?.how ? ` ${came.how}` : ""}`];
     case "let_through":
       return [bold(authors(entry.actorId)), " made the ticket from a held message"];
     case "deleted":

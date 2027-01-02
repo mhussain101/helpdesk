@@ -106,7 +106,10 @@ from and what it replaced: `docs/requirements/archive/`.
   171]
 - **Letting a held portal message through** (`web-form-and-held.md`, "Make a ticket"): a held reply joins the request it
   answered, and reopens it by the usual rule. A held new request becomes a ticket, and its receipt goes then, as a held
-  form request's does, unless its customer is still suspended. [#500, decisions 165, 170]
+  form request's does, unless its customer is still suspended. [#500, decisions 165, 170] A held reply has the subject of
+  the request it answered in the Held list, and once let through it shows the time it was sent, as a held email does. One
+  whose request was deleted or moved to another customer meanwhile becomes a ticket of its own with that subject, whose
+  history says which ticket it answered, and no receipt goes, as for a held email. [#521, decisions 521.1, 521.2, 521.3]
 - **A suspended customer's held new request** has a page like any request's, at an address of its own, with "Request
   sent."; once it is let through, that address opens the request it became. A reply on it is held with it: let through
   after its request, it joins that request's ticket; let through first, it becomes a ticket with that request's subject.

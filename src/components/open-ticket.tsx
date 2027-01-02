@@ -64,7 +64,7 @@ export function HeldMessagePage({ message, place, authors, timezone, back }: { m
       <div className="border-t border-line pt-5">
         <Message
           as="div"
-          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, writtenTo: null, cc: null, files: [], leftOut: message.leftOut }}
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, fromPortal: message.fromPortal, writtenTo: null, cc: null, files: [], leftOut: message.leftOut }}
           heldFiles={message.files}
           customer={message.senderName || message.senderEmail}
           came={CAME.web_form}
@@ -153,7 +153,7 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in, or how it came (CAME), and a CC's has their name with a "CC" tag (#193); a public reply has the mark of what became of its
+ * A message in the thread. The customer's own says who typed it in, or how it came (CAME), but for one from the portal (#521), and a CC's has their name with a "CC" tag (#193); a public reply has the mark of what became of its
  * email (#142, #250), and a line when it wasn't sent; an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
  * Its files (#195) are under the text, then those left out of a customer's email (#198). heldFiles: a held message's, only named.
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90; a held message, #147).
@@ -202,7 +202,7 @@ export function Message({
         <MessageFiles files={entry.files} />
         <HeldFilesLine files={heldFiles} />
         <LeftOutLine leftOut={entry.leftOut} />
-        {entry.type === "customer" && (
+        {entry.type === "customer" && !entry.fromPortal && (
           <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{entry.byEmail ? `${CAME.email.label}${writtenTo === null ? "" : ` to ${writtenTo}`}` : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
         )}
         {entry.type === "reply" && <NotSentLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}

@@ -5,16 +5,19 @@
 // What a customer reads is chosen here, column by column, and never taken from the staff's read of a ticket (getTicket): something
 // that staff get later doesn't show to customers unless it is added here too.
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { customer, message, ticket, ticketCc, ticketFile, user, type LeftOut } from "@/db/workspace-schema";
+import { customer, heldMessage, message, ticket, ticketCc, ticketFile, user, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { senderNameOf } from "@/features/customer-email/sender";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
 import { customerName, isId } from "@/features/customers/customers";
 import { fileLink, filesOn, type FileDeps, type ShownFile } from "@/features/files/files";
+import { heldAsSuspended } from "@/features/held-messages/held-messages";
 import { hasWord, numberIn } from "@/features/search/search";
 import { searchWords } from "@/features/search/search-text";
 import type { TicketStatus } from "@/features/tickets/labels";
+import { place, type Placed } from "@/features/tickets/place";
 import { statusMovedAt } from "@/features/tickets/ticket-change";
+import { emailOf, messageInput } from "@/features/tickets/tickets";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";
 import { AT_A_TIME, type RequestsView } from "./requests-view";
@@ -89,15 +92,18 @@ export type RequestMessage = { id: string; by: "you" | "staff" | "cc"; name: str
 /** copiedIn: its CCs' addresses, in the order they were added. messages: the oldest first. */
 export type OpenRequest = { number: number; subject: string; status: RequestStatus; copiedIn: string[]; messages: RequestMessage[] };
 
+/** The number that a reference in a page's address is, or null for what is no ticket's: a longer one is too big for the database to compare. */
+const numberOf = (reference: string) => (/^[1-9]\d{0,8}$/.test(reference) ? Number(reference) : null);
+
 /** One of their requests, by its reference as the page's address has it, or null: "We can't find that request". */
 export async function openRequest(reader: PortalCustomer, reference: string): Promise<OpenRequest | null> {
-  // A longer number is no ticket's, and too big for the database to compare.
-  if (!/^[1-9]\d{0,8}$/.test(reference)) return null;
+  const number = numberOf(reference);
+  if (number === null) return null;
   const { db } = reader;
   const [found] = await db
     .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status })
     .from(ticket)
-    .where(and(eq(ticket.number, Number(reference)), isTheirs(reader)));
+    .where(and(eq(ticket.number, number), isTheirs(reader)));
   if (!found) return null;
   const { id, ...request } = found;
   const [written, ccs, settings, files] = await Promise.all([
@@ -148,4 +154,40 @@ export async function openFile(reader: PortalCustomer, files: FileDeps, id: stri
     .innerJoin(message, eq(message.id, ticketFile.messageId))
     .where(and(eq(ticketFile.id, id), isTheirs(reader), isPublic));
   return theirs ? fileLink(reader.db, files, id) : null;
+}
+
+/** placed: what is left to send (sendPlaced), or null when the reply was held, which the customer is never told. error: what is wrong with the text, or null: "We can't find that request". */
+export type ReplyResult = { ok: true; placed: Placed | null } | { ok: false; error: string | null };
+
+const replyInput = messageInput("Enter a reply");
+
+/**
+ * Their reply on one of their requests (#521): it joins the ticket as an emailed reply does. A suspended customer's is held instead (#186), and
+ * the ticket stays as it was.
+ */
+export async function replyToRequest(reader: PortalCustomer, files: FileDeps, reference: string, text: string, now = new Date()): Promise<ReplyResult> {
+  // A form sends each line break as two characters.
+  const reply = replyInput.safeParse(text.replace(/\r\n?/g, "\n").trim());
+  if (!reply.success) return { ok: false, error: reply.error.issues[0].message };
+  const number = numberOf(reference);
+  if (number === null) return { ok: false, error: null };
+  return reader.db.transaction(async (tx) => {
+    // The customer, then the ticket, as markAsSpam locks them: a reply sent as they are suspended is on the ticket already, or held.
+    const [sender] = await tx.select().from(customer).where(eq(customer.id, reader.customer.id)).for("no key update");
+    const [answered] = await tx
+      .select({ id: ticket.id, subject: ticket.subject })
+      .from(ticket)
+      .where(and(eq(ticket.number, number), isTheirs(reader)))
+      .for("update");
+    if (!sender || !answered) return { ok: false as const, error: null };
+    const { id: answersTicketId, subject } = answered;
+    if (sender.suspendedAt) {
+      await tx
+        .insert(heldMessage)
+        .values({ senderName: sender.name ?? "", senderEmail: emailOf(sender.email), subject, body: reply.data, answersTicketId, receivedAt: now, ...heldAsSuspended(sender.id, now) });
+      return { ok: true as const, placed: null };
+    }
+    const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: number, subject, body: reply.data }, { now, provesAddress: false });
+    return { ok: true as const, placed };
+  });
 }

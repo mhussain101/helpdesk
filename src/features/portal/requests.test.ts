@@ -3,8 +3,10 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { customer, ticket, ticketFile } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, ticketFile, user } from "@/db/workspace-schema";
 import { send } from "@/features/customer-email/customer-email";
+import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
+import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { createCustomerAuth } from "@/features/customer-logins/auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signUp, type SignedInCustomer } from "@/features/customer-logins/customer-logins";
 import { suspendCustomer } from "@/features/customers/customers";
@@ -16,12 +18,13 @@ import { addMessage, changeCustomer, changeTicket, createTicket, deleteTicket, g
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { readLocalFile } from "@/lib/local-file-store";
-import { acme, bolt, cleanAcmeEachTest, main, PRIYA } from "@/test/acme";
+import { acme, bolt, cleanAcmeEachTest, main, PRIYA, regionDbs } from "@/test/acme";
 import { testBrowser } from "@/test/browser";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { bytes, CONTENT, testFiles, upload } from "@/test/files";
 import * as portal from "./requests";
-import { openFile, openRequest, type PortalCustomer } from "./requests";
+import { openFile, openRequest, replyToRequest, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -548,6 +551,192 @@ describe("a request's files", () => {
   });
 });
 
+/** Tom answers on the page of his request, as it stands now. */
+const answer = (on: Made, body = "Any news?", reader = tom) => replyToRequest(reader, files, String(on.number), body);
+/** What staff have on the ticket: its status, its customer's messages, and its history in short. */
+async function forStaff({ id }: Made) {
+  const { status, thread } = (await getTicket(acme, id))!;
+  return {
+    status,
+    wrote: thread.flatMap((entry) => (entry.kind === "message" && entry.type === "customer" ? [entry] : [])),
+    changes: thread.flatMap((entry) => (entry.kind === "changed" ? [[entry.customer, entry.from, entry.to]] : [])),
+  };
+}
+
+describe("a reply on a request's page", () => {
+  it("is on the page at once, headed You, and on the ticket with nothing that says how it came", async () => {
+    const lid = await byWebForm("Lid");
+    const at = later();
+    expect(await answer(lid, "  Any news?\r\nIt was due on Monday. ")).toMatchObject({ ok: true });
+    expect((await page(lid)).messages.at(-1)).toMatchObject({ by: "you", name: "You", body: "Any news?\nIt was due on Monday.", at });
+    const { wrote } = await forStaff(lid);
+    expect(wrote).toMatchObject([
+      { body: "About: Lid", fromPortal: false },
+      { body: "Any news?\nIt was due on Monday.", addedBy: null, byEmail: false, writtenTo: null, cc: null, fromPortal: true, at },
+    ]);
+  });
+
+  it.each(["pending", "on_hold", "solved"])("opens a ticket that is %s again, with the line an emailed reply writes", async (status) => {
+    const [mailed, answered] = [await typedIn("By email"), await typedIn("In the portal")];
+    for (const made of [mailed, answered]) await change(made, "status", status);
+    later();
+    await byEmail("Re: lid", { answers: mailed });
+    await answer(answered);
+    const after = await forStaff(answered);
+    expect(after).toMatchObject({ status: "open", changes: [[null, "new", status], ["Tom Baker", status, "open"]] });
+    expect(after.changes).toEqual((await forStaff(mailed)).changes);
+    expect((await page(answered)).status).toBe("open");
+  });
+
+  it.each(["new", "open"])("leaves one that is %s as it is, with no line", async (status) => {
+    const lid = await typedIn("Lid");
+    if (status !== "new") await change(lid, "status", status);
+    const before = await forStaff(lid);
+    await answer(lid);
+    expect(await forStaff(lid)).toMatchObject({ status, changes: before.changes });
+  });
+
+  it("is emailed to the staff who asked for that, and nothing goes to the customer", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
+    const lid = await typedIn("Lid");
+    await acme.update(user).set({ ticketEmails: true });
+    const [mails, recorded] = [by.mails.length, await acme.$count(outgoingEmail)];
+    const result = await answer(lid, "Any news?");
+    if (!result.ok || !result.placed) throw new Error("Not placed");
+    expect(result.placed).toMatchObject({ joined: true, receipt: null, news: { kind: "customer_reply", by: null } });
+    const staffMail = testChatNowMail(regionDbs);
+    await sendTicketNews({ chatNow: staffMail.chatNow, main, db: acme, workspace: by.workspace }, result.placed.news);
+    expect(staffMail.mails).toMatchObject([{ to: "priya@example.com", subject: `Tom Baker replied on #${lid.number}: Lid` }]);
+    expect(staffMail.mails[0].text).toContain("Any news?");
+    expect([by.mails.length, await acme.$count(outgoingEmail)]).toEqual([mails, recorded]);
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["", "Enter a reply"],
+    [" \r\n ", "Enter a reply"],
+    ["x".repeat(20_001), "Keep it under 20,000 characters"],
+  ])("is refused when it is empty or too long (%#), and changes nothing", async (body, error) => {
+    const lid = await typedIn("Lid");
+    await change(lid, "status", "solved");
+    const before = await getTicket(acme, lid.id);
+    expect(await answer(lid, body)).toEqual({ ok: false, error });
+    expect(await getTicket(acme, lid.id)).toEqual(before);
+  });
+
+  it("may have 20,000 characters, each line break counted once", async () => {
+    const lid = await typedIn("Lid");
+    expect(await answer(lid, `${"x".repeat(19_998)}\r\nx`)).toMatchObject({ ok: true });
+  });
+});
+
+describe("a suspended customer's reply on a request's page", () => {
+  const DAY = 24 * 60 * MINUTE;
+  const held = async () => (await heldList(acme, priya, undefined))!.rows;
+  const suspendTom = async () => expect(await suspendCustomer(acme, priya, tom.customer.id)).toMatchObject({ ok: true });
+  /** His request, Solved, and then he is suspended. */
+  async function solvedThenSuspended(subject = "Lid") {
+    const lid = await typedIn(subject);
+    await change(lid, "status", "solved");
+    await suspendTom();
+    return lid;
+  }
+
+  it("is held for 14 days, which nothing tells them, and the ticket stays as it was", async () => {
+    const lid = await solvedThenSuspended();
+    const before = [await getTicket(acme, lid.id), await page(lid), await myRequests(tom)];
+    later();
+    expect(await answer(lid)).toEqual({ ok: true, placed: null });
+    expect([await getTicket(acme, lid.id), await page(lid), await myRequests(tom)]).toEqual(before);
+    const [row, ...others] = await held();
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({ subject: "Lid", senderName: "Tom Baker", senderEmail: "tom@example.com", reason: "suspended_customer", daysLeft: 14 });
+    expect(await openHeldMessage(acme, priya, row.id)).toMatchObject({ state: "held", message: { body: "Any news?", byEmail: false, fromPortal: true } });
+  });
+
+  it("is refused when it is empty, as anyone's is", async () => {
+    const lid = await solvedThenSuspended();
+    expect(await answer(lid, " ")).toEqual({ ok: false, error: "Enter a reply" });
+    expect(await held()).toEqual([]);
+  });
+
+  it("joins its ticket by Make a ticket, at the time it was sent, and opens it again", async () => {
+    const lid = await solvedThenSuspended();
+    const sentAt = later();
+    await answer(lid);
+    later();
+    const [{ id }] = await held();
+    expect(await ticketFromHeldMessage(acme, files, priya, id)).toMatchObject({ ok: true, ticketId: lid.id, receipt: null, news: { kind: "customer_reply", by: "u-priya" } });
+    const after = await forStaff(lid);
+    expect(after).toMatchObject({ status: "open", changes: [[null, "new", "solved"], ["Tom Baker", "solved", "open"]] });
+    expect(after.wrote.at(-1)).toMatchObject({ body: "Any news?", at: sentAt, fromPortal: true });
+    expect((await page(lid)).messages.at(-1)).toMatchObject({ by: "you", body: "Any news?" });
+    expect(await held()).toEqual([]);
+  });
+
+  it("is let through with their others when the suspension is lifted, the oldest first", async () => {
+    const [lid, cups] = [await typedIn("Lid"), await typedIn("Cups")];
+    await suspendTom();
+    for (const [on, body] of [[lid, "One"], [cups, "Two"], [lid, "Three"]] as const) {
+      later();
+      await answer(on, body);
+    }
+    later();
+    const lifted = await liftSuspension(acme, files, priya, tom.customer.id);
+    if (!lifted.ok) throw new Error(`Refused: ${lifted.status}`);
+    expect(lifted.placed.map(({ ticketId, joined, receipt }) => [ticketId, joined, receipt])).toEqual([[lid.id, true, null], [cups.id, true, null], [lid.id, true, null]]);
+    expect((await page(lid)).messages.map(({ body }) => body)).toEqual(["About: Lid", "One", "Three"]);
+    expect((await page(cups)).messages.map(({ body }) => body)).toEqual(["About: Cups", "Two"]);
+  });
+
+  it("joins its ticket when staff changed the customer's address meanwhile", async () => {
+    const lid = await solvedThenSuspended();
+    await answer(lid);
+    await acme.update(customer).set({ email: "thomas@example.com" }).where(eq(customer.id, tom.customer.id));
+    expect(await ticketFromHeldMessage(acme, files, priya, (await held())[0].id)).toMatchObject({ ticketId: lid.id });
+  });
+
+  // As a held email that answers such a ticket.
+  it.each<[string, (lid: Made) => Promise<unknown>]>([
+    ["was deleted", (lid) => deleteTicket(acme, priya, lid.id)],
+    [
+      "belongs to someone else by then",
+      async (lid) => {
+        await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" });
+        await changeCustomer(acme, priya, lid.id, { customerId: await idOf("ana@example.com") }, { main, workspace: by.workspace, keepAsCc: false });
+      },
+    ],
+  ])("becomes a ticket of its own, which says what it answered, when its ticket %s", async (_, happens) => {
+    const lid = await solvedThenSuspended();
+    await answer(lid);
+    await happens(lid);
+    const made = await ticketFromHeldMessage(acme, files, priya, (await held())[0].id);
+    if (!made.ok || !made.ticketId) throw new Error("Not made");
+    expect(made).toMatchObject({ receipt: null, news: { kind: "new_ticket" } });
+    expect(made.ticketId).not.toBe(lid.id);
+    const own = (await getTicket(acme, made.ticketId))!;
+    expect(own).toMatchObject({ subject: "Lid", status: "new", customer: { email: "tom@example.com" } });
+    expect(own.thread).toMatchObject([
+      { kind: "message", body: "Any news?", fromPortal: true },
+      { kind: "created", customer: "Tom Baker" },
+      { kind: "in_reply_to", ticket: { number: lid.number } },
+      { kind: "let_through", actorId: "u-priya" },
+    ]);
+  });
+
+  it("is gone once staff delete it, or its 14 days are up", async () => {
+    const lid = await solvedThenSuspended();
+    await answer(lid, "One");
+    await deleteHeldMessage(acme, files, priya, (await held())[0].id);
+    expect(await held()).toEqual([]);
+    await answer(lid, "Two");
+    vi.setSystemTime(Date.now() + 14 * DAY);
+    expect(await held()).toEqual([]);
+    expect(await deleteExpiredHeldMessages(acme, files)).toBe(1);
+    expect((await page(lid)).messages.map(({ body }) => body)).toEqual(["About: Lid"]);
+  });
+});
+
 it("shows nothing of an internal note, a file on it or a history line, in the list or on the page", async () => {
   const lid = await typedIn("Lid");
   await add(lid, { kind: "note", body: "Secret: he always complains" }, { files: await attached("secret.pdf") });
@@ -582,6 +771,11 @@ describe("the wall", () => {
     },
     openRequest: { ask: (reference) => openRequest(tom, reference), his: expect.objectContaining({ subject: "His" }), refused: null },
     openFile: { ask: async (reference) => openFile(tom, files, await fileOn(reference)), his: expect.stringContaining("/api/file-store?"), refused: null },
+    replyToRequest: {
+      ask: (reference) => replyToRequest(tom, files, reference, "Any news?"),
+      his: { ok: true, placed: expect.objectContaining({ joined: true }) },
+      refused: { ok: false, error: null },
+    },
   };
 
   const NEVER = "4040";
@@ -630,6 +824,16 @@ describe("the wall", () => {
       await typedIn("His");
       expect(await ask(await made())).toEqual(refused);
     });
+  });
+
+  it.each(cases)("lets no reply on %s change anything, from a suspended customer either", async (_, made) => {
+    const reference = await made();
+    const all = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.$count(heldMessage)]);
+    const before = await all();
+    await replyToRequest(tom, files, reference, "Any news?");
+    await suspendCustomer(acme, priya, tom.customer.id);
+    expect(await replyToRequest(tom, files, reference, "Any news?")).toEqual({ ok: false, error: null });
+    expect(await all()).toEqual(before);
   });
 
   it.each(["", "0", "abc", "1.0", " 1", "01", "+1", "-1", "99999999999999999999", "1;2"])("takes %j for no request at all", async (reference) => {

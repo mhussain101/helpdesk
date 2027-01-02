@@ -1,10 +1,10 @@
-// The customer portal's pages: "My requests" (#518), its search and status menu (#520), and a request with its files (#519), drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), and a reply on it (#521), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
-import { expectBadge, expectFits, openHere, openTicketOn, otherBrowser, site } from "./helpers";
-import { inbox } from "./inbox-list";
+import { emailsTo, expectBadge, expectFits, openHere, openTicketOn, otherBrowser, site } from "./helpers";
+import { inbox, rowOf } from "./inbox-list";
 import { fillInNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
@@ -234,4 +234,77 @@ test("a customer searches their requests, chooses a status and clears the search
   await choose("Awaiting your reply", "All");
   await expect(customer).toHaveURL(`${site(subdomain)}/portal`);
   await expect(requestRows(customer)).toHaveCount(2);
+});
+
+test("a customer's reply on a solved request opens it again, and waits in Held while they are suspended", { tag: ["@TC-521-01", "@TC-1672"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-reply", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+
+  // #2, as the sample is #1.
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+  await lid.send("A new lid is on its way.", "Solved");
+  await expect(lid.status).toHaveValue("solved");
+
+  await openHere(customer, "/portal/2");
+  const main = customer.getByRole("main");
+  const solved = main.getByText("This request is solved. Reply to open it again.");
+  const box = main.getByLabel("Your reply");
+  const sendReply = main.getByRole("button", { name: "Send reply" });
+  await expect(main.getByText("Solved", { exact: true })).toBeVisible();
+  await expect(solved).toBeVisible();
+  await sendReply.click();
+  await expect(main.getByText("Enter a reply")).toBeVisible();
+  await expect(box).toBeFocused();
+
+  const emailsBefore = (await emailsTo(email)).length;
+  await box.fill("It never came.");
+  await sendReply.click();
+  await expect(requestMessages(customer)).toHaveCount(3);
+  await expect(requestMessages(customer).last()).toContainText("You");
+  await expect(requestMessages(customer).last()).toContainText("It never came.");
+  await expect(box).toHaveValue("");
+  await expect(solved).toHaveCount(0);
+  await expectBadge(main, "Open");
+  await expectFits(customer);
+
+  // Staff get it as an emailed reply, with nothing under it about how it came.
+  await page.reload();
+  await expect(lid.status).toHaveValue("open");
+  await expect(lid.lines.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
+  const reply = lid.lines.filter({ hasText: "It never came." });
+  await expect(reply).toBeVisible();
+  await expect(reply.getByText(/Added by|By email|web form|portal/i)).toHaveCount(0);
+  expect(await emailsTo(email)).toHaveLength(emailsBefore);
+
+  // Solved again, and then he is suspended: what he sends next looks sent to him.
+  await lid.status.selectOption("Solved");
+  await expect(lid.lines.last()).toContainText("changed status from Open to Solved");
+  await page.getByRole("region", { name: "Customer", exact: true }).getByRole("link", { name: "Open customer" }).click();
+  await page.getByRole("button", { name: "Suspend customer" }).click();
+  await expect(page.getByRole("button", { name: "Lift suspension" })).toBeVisible();
+  await customer.reload();
+  await expect(solved).toBeVisible();
+  await box.fill("Is anyone there?");
+  await sendReply.click();
+  await expect(box).toHaveValue("");
+  await expect(main.getByText(/held|suspended/i)).toHaveCount(0);
+
+  await openHere(page, "/inbox?status=held");
+  await expect(rowOf(page, "Cracked kettle lid")).toContainText("From a suspended customerDeleted for good in 14 days");
+  await rowOf(page, "Cracked kettle lid").getByRole("link").click();
+  const held = page.getByRole("region", { name: "Cracked kettle lid", exact: true });
+  await expect(held.getByText("Is anyone there?")).toBeVisible();
+  await expect(held.getByText(/Added by|By email|web form|portal/i)).toHaveCount(0);
+  await held.getByRole("button", { name: "Make a ticket" }).click();
+  await expect(lid.status).toHaveValue("open");
+  await expect(lid.lines.filter({ hasText: "Is anyone there?" })).toBeVisible();
+  await expect(lid.lines.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
+
+  await customer.reload();
+  await expect(requestMessages(customer).last()).toContainText("Is anyone there?");
+  await expectBadge(main, "Open");
 });
