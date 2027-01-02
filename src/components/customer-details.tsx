@@ -3,15 +3,16 @@
 // opens a small menu, Send email and Copy email address, and the details form changes who the customer is with New
 // customer's fields and rules. The menu is only here, not on a ticket's customer panel.
 import Link from "next/link";
-import { useActionState, useId, useState, type ReactNode } from "react";
-import { saveCustomerAction, type CustomerDetailsState, type NewCustomerValues } from "@/features/customers/actions";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { saveCustomerAction, signOutCustomerEverywhereAction, type CustomerDetailsState, type NewCustomerValues } from "@/features/customers/actions";
 import { Icon } from "./icon";
 import { useMenu } from "./menu";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { Field } from "./fields";
 import { Form } from "./form";
 import { ReadOnlyValue } from "./read-only-value";
-import { linkClass, SubmitButton } from "./ui";
+import { Button, linkClass, Notice, SubmitButton } from "./ui";
+import { useOnce } from "./use-once";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 const itemClass = `flex h-10 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink hover:bg-selected-row focus-visible:bg-selected-row ${focusRing} max-md:h-11`;
@@ -62,7 +63,7 @@ export function EmailMenu({ email }: { email: string }) {
   );
 }
 
-/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. login: "Has a login since 26 Dec 2026" or "No login" (#482). loginOf: what a customer who has a login is called, for the message that a new address ends it (#487); else null. */
+/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. login: "Has a login since 26 Dec 2026" or "No login" (#482). loginOf: what a customer who has a login is called, for the message that a new address ends it (#487); else null. maySignOut: whether this staff member may sign the customer out everywhere (#512). */
 export function CustomerDetailsForm({
   id,
   values,
@@ -70,6 +71,7 @@ export function CustomerDetailsForm({
   underPhone,
   login,
   loginOf,
+  maySignOut,
 }: {
   id: string;
   values: NewCustomerValues;
@@ -77,6 +79,7 @@ export function CustomerDetailsForm({
   underPhone?: ReactNode;
   login: string;
   loginOf: string | null;
+  maySignOut: boolean;
 }) {
   // The page behind has fields of these names too: these need IDs of their own.
   const formId = useId();
@@ -97,6 +100,20 @@ export function CustomerDetailsForm({
     if (!asTyped) setEmail(state.values.email);
   }
 
+  /** How often they were signed out everywhere from here: each time the message is drawn, and so said, again. */
+  const [signOuts, setSignOuts] = useState(0);
+  const signedOut = useRef<HTMLDivElement>(null);
+  const signOut = useOnce(async () => {
+    await signOutCustomerEverywhereAction(id);
+    setSignOuts((times) => times + 1);
+  });
+  // The button is under the fields, and the message above them may be off the screen.
+  useEffect(() => {
+    if (signOuts > 0) signedOut.current?.scrollIntoView({ block: "nearest" });
+  }, [signOuts]);
+  // Next keeps a page you leave, hidden, with its state: coming back doesn't say it again.
+  useLayoutEffect(() => () => setSignOuts(0), []);
+
   // Compared as it is saved, trimmed and in any case, with the address the customer has now, which someone else may have changed.
   const endsLogin = loginOf !== null && email.trim().toLowerCase() !== values.email.toLowerCase();
 
@@ -113,70 +130,89 @@ export function CustomerDetailsForm({
     );
 
   return (
-    <Form
-      action={formAction}
-      onSubmit={(event) => setSent(Object.fromEntries(new FormData(event.currentTarget)))}
-      answer={state}
-      className="flex max-w-md flex-col gap-4.5"
-    >
-      <div key={stored.redrawn} className="flex flex-col gap-4.5">
-        <Field
-          label="Name"
-          id={`${formId}-name`}
-          name="name"
-          autoComplete="off"
-          required
-          defaultValue={stored.values.name}
-          error={state.fieldErrors.name}
-          answer={state}
-        />
-        <div>
+    <div className="max-w-md">
+      {/* Always on the page, empty when there is nothing to say, so a screen reader announces the words as they appear. */}
+      <div ref={signedOut} role="status" className="[overflow-wrap:anywhere]">
+        {signOuts > 0 && loginOf !== null && (
+          <Notice key={signOuts} tone="success">
+            {loginOf} is signed out everywhere
+          </Notice>
+        )}
+      </div>
+      <Form
+        action={formAction}
+        onSubmit={(event) => setSent(Object.fromEntries(new FormData(event.currentTarget)))}
+        answer={state}
+        className="flex flex-col gap-4.5"
+      >
+        <div key={stored.redrawn} className="flex flex-col gap-4.5">
           <Field
-            label="Email"
-            id={`${formId}-email`}
-            name="email"
-            type="email"
-            inputMode="email"
+            label="Name"
+            id={`${formId}-name`}
+            name="name"
             autoComplete="off"
             required
-            defaultValue={stored.values.email}
-            onChange={(event) => setEmail(event.target.value)}
-            error={emailError}
+            defaultValue={stored.values.name}
+            error={state.fieldErrors.name}
             answer={state}
           />
-          {/* Always on the page, empty when there is nothing to say, so a screen reader announces the words as they appear. */}
-          <input type="hidden" name="toldLoginEnds" value={endsLogin ? "yes" : ""} />
-          <div role="status">
-            {endsLogin && (
-              <p className="mt-1.5 rounded-field border border-field-border px-4 py-3 text-sm text-ink [overflow-wrap:anywhere]">
-                {loginOf} has a login for this address. If you change it, that login ends and they sign up again with the new address.
-              </p>
-            )}
+          <div>
+            <Field
+              label="Email"
+              id={`${formId}-email`}
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              required
+              defaultValue={stored.values.email}
+              onChange={(event) => setEmail(event.target.value)}
+              error={emailError}
+              answer={state}
+            />
+            {/* Always on the page, empty when there is nothing to say, so a screen reader announces the words as they appear. */}
+            <input type="hidden" name="toldLoginEnds" value={endsLogin ? "yes" : ""} />
+            <div role="status">
+              {endsLogin && (
+                <p className="mt-1.5 rounded-field border border-field-border px-4 py-3 text-sm text-ink [overflow-wrap:anywhere]">
+                  {loginOf} has a login for this address. If you change it, that login ends and they sign up again with the new address.
+                </p>
+              )}
+            </div>
           </div>
+          <PhoneField
+            label="Phone"
+            id={`${formId}-number`}
+            optional
+            countries={countries}
+            country={stored.values.country}
+            number={stored.values.number}
+            error={state.fieldErrors.number}
+            answer={state}
+          />
         </div>
-        <PhoneField
-          label="Phone"
-          id={`${formId}-number`}
-          optional
-          countries={countries}
-          country={stored.values.country}
-          number={stored.values.number}
-          error={state.fieldErrors.number}
-          answer={state}
-        />
-      </div>
-      {underPhone}
-      <ReadOnlyValue label="Login">{login}</ReadOnlyValue>
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
-        <div className="md:w-44">
-          <SubmitButton pending={pending} busyLabel="Saving">
-            Save changes
-          </SubmitButton>
+        {underPhone}
+        <div className="flex flex-col gap-2">
+          <ReadOnlyValue label="Login">{login}</ReadOnlyValue>
+          {loginOf !== null && maySignOut && (
+            <div className="flex flex-wrap gap-2">
+              <Button {...signOut.button} look="outline" size="small" busy={signOut.busy} busyLabel="Signing out">
+                Sign out everywhere
+              </Button>
+            </div>
+          )}
         </div>
-        <p role="status" className="text-[13px] text-muted">
-          {state.saved && !pending ? "Changes saved" : ""}
-        </p>
-      </div>
-    </Form>
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
+          <div className="md:w-44">
+            <SubmitButton pending={pending} busyLabel="Saving">
+              Save changes
+            </SubmitButton>
+          </div>
+          <p role="status" className="text-[13px] text-muted">
+            {state.saved && !pending ? "Changes saved" : ""}
+          </p>
+        </div>
+      </Form>
+    </div>
   );
 }
