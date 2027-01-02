@@ -2,14 +2,14 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { chmodSync } from "node:fs";
-import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, anotherOwner, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
-  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, tabTo, title, verify,
+  addCustomer, anotherOwner, colours, customersList, darkColours, emailsTo, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
+  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, saveChanges, shown, signIn, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
 import { inbox, rows, sampleRowStart } from "./inbox-list";
 import { ticketOn } from "./open-ticket";
+import { phoneField } from "./phone-field";
 
 // The business's page: area 12 of the test pack, docs/test-scripts/area-12-….md. Its form is area 13's, further down.
 const contactUs = (page: Page) => page.getByRole("link", { name: "Contact us" });
@@ -92,7 +92,7 @@ test("the business's page shows a new name, however long, and never as HTML", { 
   await page.goto(`${site(subdomain)}/settings/workspace`);
   const rename = async (name: string) => {
     await page.getByRole("textbox", { name: "Workspace name" }).fill(name);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await saveChanges(page).click();
     // It asks about the sender name first, which follows the workspace's here.
     await page.getByRole("dialog").getByRole("button", { name: "Proceed" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -223,8 +223,6 @@ async function sendRequest(page: Page, subdomain: string, email: string, typed: 
   await sendButton(page).click();
   await expectPageSays(page, checkEmail(email));
 }
-
-const emailsTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
 
 /** The link that confirms the request with this subject. */
 async function confirmLink(email: string, subject = parcel.Subject) {
@@ -585,7 +583,7 @@ test("a web form request made while email is down is kept, and its sender is tol
     chmodSync(EMAIL_DIR, 0o755);
   }
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
-  expect((await readCapturedEmails()).filter((m) => m.to === tom)).toEqual([]);
+  expect(await emailsTo(tom)).toEqual([]);
   await context.close();
 });
 
@@ -607,7 +605,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await customer.goto(link);
   await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
   const card = phoneCard(customer);
-  const number = customer.getByLabel("Number", { exact: true });
+  const number = phoneField(customer).number;
   const save = customer.getByRole("button", { name: "Save number" });
   await expect(card).toBeVisible();
   const help = customer.getByText("In case our emails don't reach you, we'll call or message you instead.");
@@ -639,7 +637,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await expectNoMessage(number, error);
   await save.click();
   await expectFieldRefused(number, error);
-  await customer.getByLabel("Country").selectOption("DE");
+  await phoneField(customer).country.selectOption("DE");
   await expectNoMessage(number, error);
   await number.fill("123");
   // Waits for the answer: the country went back only with it.
@@ -647,7 +645,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await expectFieldRefused(number, error);
   await expect(number).toHaveValue("123");
   await expectCountryShown(customer, "DE", "+49");
-  await expect(customer.getByLabel("Country")).toHaveValue("DE");
+  await expect(phoneField(customer).country).toHaveValue("DE");
   await customer.keyboard.type("4");
   await expectNoMessage(number, error);
   await expect(help).toBeVisible();
@@ -665,9 +663,9 @@ test("a customer who confirms a request is asked once for a phone number, which 
 
   // A good one is saved, and the page never asks again nor shows it.
   // The flag follows once the page's script runs, so the press is its own.
-  await customer.getByLabel("Country").selectOption("DE");
+  await phoneField(customer).country.selectOption("DE");
   await expectCountryShown(customer, "DE", "+49");
-  await customer.getByLabel("Country").selectOption("GB");
+  await phoneField(customer).country.selectOption("GB");
   await number.fill("020 7946 0000");
   await expectBusy(customer, new URL(customer.url()).pathname, () => save.click(), "Saving");
   const thanks = customer.getByRole("status").getByText("Thanks, we've saved your number.");
@@ -686,7 +684,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await page.getByRole("link", { name: "Open customer" }).click();
   await expect(title(page)).toHaveText("Tom Baker");
   await expectCountryShown(page, "GB", "+44");
-  await expect(page.getByLabel("Number", { exact: true })).toHaveValue("020 7946 0000");
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
   await context.close();
 });
 
@@ -697,8 +695,8 @@ test("the card for a phone number starts in the customer's own country, and neve
   const customer = await otherBrowser(browser, { extraHTTPHeaders: { "x-forwarded-for": freshIp(), "x-vercel-ip-country": "DE" } });
   const leo = `leo-${Date.now()}@example.com`;
   const saveNumber = async (tab: Page, number: string) => {
-    await tab.getByLabel("Country").selectOption("GB");
-    await tab.getByLabel("Number", { exact: true }).fill(number);
+    await phoneField(tab).country.selectOption("GB");
+    await phoneField(tab).number.fill(number);
     await tab.getByRole("button", { name: "Save number" }).click();
     await expect(phoneCard(tab)).toHaveCount(0);
   };
@@ -729,7 +727,7 @@ test("the card for a phone number starts in the customer's own country, and neve
   await page.goto(`${site(subdomain)}/customers`);
   await customersList(page).getByRole("link", { name: /^Leo Hart/ }).click();
   await expect(title(page)).toHaveText("Leo Hart");
-  await expect(page.getByLabel("Number", { exact: true })).toHaveValue("020 7946 0000");
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
 });
 
 test("the web form's pages follow the device's dark mode and fit a window 320 px wide", { tag: ["@TC-1368", "@TC-1369", "@TC-1370", "@TC-1371"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -789,7 +787,7 @@ test("the web form's pages follow the device's dark mode and fit a window 320 px
     visitor.getByText("#2", { exact: true }),
     visitor.getByText(eva, { exact: true }),
     flag,
-    visitor.getByLabel("Number", { exact: true }),
+    phoneField(visitor).number,
     save,
     visitor.getByRole("button", { name: "No thanks" }),
   );
@@ -827,12 +825,12 @@ test("a request and a phone number can be sent with the keyboard alone", { tag: 
 
   // The country's outline is round its flag and code, as its list is invisible over them.
   await visitor.goto(await confirmLink(tom));
-  await tabTo(visitor.getByLabel("Country"));
+  await tabTo(phoneField(visitor).country);
   const flagAndCode = visitor.getByText("+44", { exact: true }).locator("xpath=..");
   await expect(flagAndCode).toHaveCSS("outline-style", "solid");
   await expect(flagAndCode).toHaveCSS("outline-color", colours.violet);
   const save = visitor.getByRole("button", { name: "Save number" });
-  await next(visitor.getByLabel("Number", { exact: true }));
+  await next(phoneField(visitor).number);
   await keyboard.type("020 7946 0000");
   await next(save);
   await next(visitor.getByRole("button", { name: "No thanks" }));

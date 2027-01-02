@@ -2,10 +2,9 @@
 // Held messages, bounces, CCs and files are in receiving-email.spec.ts.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { readCapturedEmails } from "../src/lib/captured-emails";
 import { startHelpdesk } from "./fresh-helpdesk";
 import {
-  anotherOwner, colours, customersList, darkColours, expectBadge, expectFits, expectNoLightBox, expectOneFocusOutline, longCustomerName, openHere, tabTo, title,
+  anotherOwner, colours, customersList, darkColours, emailsTo, expectBadge, expectFits, expectNoLightBox, expectOneFocusOutline, longCustomerName, openHere, tabTo, title,
 } from "./helpers";
 import { bar, inbox, newTicketButton, rowOf, rows, searchBox, undo } from "./inbox-list";
 import { customerPanel, line, openByNumber, theTicket, thread, time } from "./open-ticket";
@@ -15,8 +14,6 @@ const quoted = "\n\nOn Thu, 24 Dec 2026 at 10:02, Smoke Test Co Support <smoke@m
 
 /** An address no other test writes from. */
 const customer = (name: string) => `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
-
-const emailsTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
 
 /** /test-email in another browser, which stands in for the mail service: what it sends is handled as a real email. */
 async function openMail(browser: Browser, to: string) {

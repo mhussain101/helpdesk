@@ -605,7 +605,7 @@ export const heldMessage = pgTable(
     senderEmail: text("sender_email").notNull(),
     subject: text("subject").notNull(),
     body: text("body").notNull(),
-    /** An email's, whole: "Make a ticket" handles it as if it had never been held. None for a web form request or a reply from the portal. */
+    /** An email's, whole: "Make a ticket" handles it as if it had never been held. None for a web form request or anything from the portal. */
     email: jsonb("email").$type<HeldEmail>(),
     /** An email's Message-ID, as message has it, so the same email delivered twice is held once. */
     mailMessageId: text("mail_message_id").unique(),
@@ -619,6 +619,8 @@ export const heldMessage = pgTable(
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
     /** For a reply from the customer portal (#521), the ticket it answers. That ticket outlasts it: a deleted one is kept for longer than a held message. */
     answersTicketId: uuid("answers_ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
+    /** Whether it is a new request from the customer portal (#522). A reply from there says so by answersTicketId. */
+    portalRequest: boolean("portal_request").notNull().default(false),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),

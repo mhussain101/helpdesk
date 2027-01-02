@@ -1,6 +1,6 @@
 // The inbox (#89), its search (#91) and the sample ticket a new owner starts with (#90). The cases: docs/test-scripts/area-10-inbox-and-search.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, expectNoMessage, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, title, verify } from "./helpers";
+import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, expectNoLightBox, expectNoMessage, expectNoSidewaysScroll, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, title, verify } from "./helpers";
 import { chooseStatus, inbox, listMenu, newTicketButton, nothingOpen, rows, sampleRow, sampleRowStart, searchBox, sortButton, statusButton } from "./inbox-list";
 import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
 import { customerPanel, line, ticketOn, time } from "./open-ticket";
@@ -101,27 +101,11 @@ async function searchFor(page: Page, query: string, heard: string) {
 }
 
 /** The keyboard is on this, and its violet outline shows it. */
-async function expectOutlined(stop: Locator, violet = colours.violet) {
+async function expectFocusRing(stop: Locator, violet = colours.violet) {
   await expect(stop).toBeFocused();
   await expect(stop).toHaveCSS("outline-style", "solid");
   await expect(stop).toHaveCSS("outline-color", violet);
 }
-
-/** In dark mode nothing bigger than a badge's dot has a light background. */
-const expectNoLightBox = (page: Page) =>
-  expect
-    .poll(() =>
-      page.evaluate(() =>
-        [document.body, ...document.body.querySelectorAll("*")]
-          .filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 12)
-          .map((e) => getComputedStyle(e).backgroundColor)
-          .filter((fill) => !/, 0\)$/.test(fill) && fill.match(/\d+/g)!.slice(0, 3).every((part) => Number(part) > 120)),
-      ),
-    )
-    .toEqual([]);
-
-/** The page is as wide as the window, so it doesn't move sideways. */
-const expectNoSideways = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
 test("a new owner's inbox opens once with a sample ticket to reply to, and their own first ticket is #2", {
   tag: ["@TC-1001", "@TC-1002", "@TC-1003", "@TC-1004", "@TC-1005", "@TC-1006", "@TC-1007", "@TC-1008", "@TC-1009"],
@@ -279,7 +263,7 @@ test("the sample ticket's sheet follows dark mode, and works with the keyboard a
   // Tab goes through the buttons, and never to the inbox behind the sheet.
   for (const stop of [add, openIt, close.last()]) {
     await page.keyboard.press("Tab");
-    await expectOutlined(stop, darkColours.violetText);
+    await expectFocusRing(stop, darkColours.violetText);
   }
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement === document.body || document.activeElement!.closest("dialog") !== null)).toBe(true);
@@ -287,7 +271,7 @@ test("the sample ticket's sheet follows dark mode, and works with the keyboard a
     await page.keyboard.press("Shift+Tab");
     await expect(close.first()).toBeFocused({ timeout: 500 });
   }).toPass({ timeout: 10_000 });
-  await expectOutlined(close.first(), darkColours.violetText);
+  await expectFocusRing(close.first(), darkColours.violetText);
 
   // Escape shuts it, and the ticket is as it was.
   await page.keyboard.press("Escape");
@@ -839,38 +823,38 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await openInbox(page, "/inbox");
   await shows(page, missingParcel, lamp, signInProblem, sampleSubject);
   await tabTo(statusButton(page));
-  await expectOutlined(statusButton(page));
+  await expectFocusRing(statusButton(page));
   await page.keyboard.press("Enter");
   const choice = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
-  await expectOutlined(choice("All statuses"));
+  await expectFocusRing(choice("All statuses"));
   for (const status of ["New", "Open", "Pending"]) {
     await page.keyboard.press("ArrowDown");
-    await expectOutlined(choice(status));
+    await expectFocusRing(choice(status));
   }
   await page.keyboard.press("Enter");
   await expect(statusButton(page)).toHaveText("Status: Pending");
   await expect(listMenu(page, "Status")).toHaveCount(0);
   await shows(page, missingParcel);
   // A choice leaves the keyboard on the button, so the next Tab is the menu beside it.
-  await expectOutlined(statusButton(page));
+  await expectFocusRing(statusButton(page));
   await page.keyboard.press("Tab");
-  await expectOutlined(sortButton(page));
+  await expectFocusRing(sortButton(page));
   await page.keyboard.press("ArrowDown");
-  await expectOutlined(choice("Updated, newest first"));
+  await expectFocusRing(choice("Updated, newest first"));
   await page.keyboard.press("End");
-  await expectOutlined(choice("Number, newest first"));
+  await expectFocusRing(choice("Number, newest first"));
   await page.keyboard.press("Enter");
   await expect(sortButton(page)).toHaveText("Sort: Number");
   await expect(listMenu(page, "Sort")).toHaveCount(0);
-  await expectOutlined(sortButton(page));
+  await expectFocusRing(sortButton(page));
   await page.keyboard.press("Shift+Tab");
-  await expectOutlined(statusButton(page));
+  await expectFocusRing(statusButton(page));
   for (const shut of ["Escape", "Tab"]) {
     await page.keyboard.press("Enter");
     await expect(listMenu(page, "Status")).toBeVisible();
     await page.keyboard.press(shut);
     await expect(listMenu(page, "Status")).toHaveCount(0);
-    await expectOutlined(statusButton(page));
+    await expectFocusRing(statusButton(page));
     await expect(statusButton(page)).toHaveText("Status: Pending");
     await shows(page, missingParcel);
   }
@@ -880,9 +864,9 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await page.keyboard.type("refund");
   await expect(foundTickets(page).getByRole("listitem")).toHaveCount(2);
   await page.keyboard.press("Tab");
-  await expectOutlined(page.getByRole("search").getByRole("button", { name: "Clear search" }));
+  await expectFocusRing(page.getByRole("search").getByRole("button", { name: "Clear search" }));
   await page.keyboard.press("Tab");
-  await expectOutlined(foundTickets(page).getByRole("link", { name: /^Broken lamp/ }));
+  await expectFocusRing(foundTickets(page).getByRole("link", { name: /^Broken lamp/ }));
   await page.keyboard.press("Enter");
   await expect(title(page)).toHaveText(lamp);
   await expect(foundTickets(page).getByRole("listitem")).toHaveCount(2);
@@ -894,19 +878,19 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
     await expect(inbox(page)).toBeHidden();
     for (const name of ["Inbox", "Customers"]) await expect(rail(page).getByRole("link", { name })).toBeInViewport({ ratio: 1 });
     await expect(rail(page).getByRole("button", { name: "More" })).toBeInViewport({ ratio: 1 });
-    await expectNoSideways(page);
+    await expectNoSidewaysScroll(page);
     await page.getByRole("link", { name: "Back to inbox" }).click();
     await expect(foundTickets(page).getByRole("listitem")).toHaveCount(2);
     expect((await inbox(page).boundingBox())!.width).toBe(width);
     expect((await page.getByRole("search").boundingBox())!.height).toBe(44);
-    await expectNoSideways(page);
+    await expectNoSidewaysScroll(page);
     await page.getByRole("search").getByRole("button", { name: "Clear search" }).click();
     await expect(page.getByRole("search").getByText(/^(⌘K|Ctrl K)$/)).toBeHidden();
     for (const [button, name] of [[statusButton(page), "Status"], [sortButton(page), "Sort"]] as const) {
       expect((await button.boundingBox())!.height).toBe(44);
       await button.click();
       await expect(listMenu(page, name)).toBeInViewport({ ratio: 1 });
-      await expectNoSideways(page);
+      await expectNoSidewaysScroll(page);
       await page.keyboard.press("Escape");
     }
     expect((await statusButton(page).boundingBox())!.y).toBe((await sortButton(page).boundingBox())!.y);

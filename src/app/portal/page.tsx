@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Icon, plusIcon } from "@/components/icon";
 import { PublicPage } from "@/components/public-page";
 import { RequestFilters } from "@/components/request-filters";
 import { RequestStatusBadge } from "@/components/ticket-marks";
@@ -10,6 +11,7 @@ import { myRequests, type RequestRow } from "@/features/portal/requests";
 import { AT_A_TIME, nothingIn, requestsFoundLine, requestsHref, requestsView } from "@/features/portal/requests-view";
 import { ticketTime } from "@/features/tickets/tickets";
 import { publicWorkspace } from "@/features/workspaces/public-workspace";
+import { RequestSent } from "./request-sent";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -21,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // A signed-in customer's own requests (#518), with a search and a status menu (#520, docs/DESIGN.md "The portal"). The search, the status and how
-// many show are in the address, so that Back keeps them.
+// many show are in the address, so that Back keeps them. sent=1: they come from New request, and theirs has no page to open (#522).
 export default function MyRequestsPage({ searchParams }: { searchParams: Search }) {
   return (
     <Suspense fallback={null}>
@@ -39,6 +41,11 @@ async function MyRequests({ searchParams }: { searchParams: Search }) {
   const { requests, showMore } = await myRequests(reader, view);
   return (
     <PublicPage title={TITLE} business={workspace.name}>
+      {one("sent") === "1" && <RequestSent />}
+      <ButtonLink href="/portal/new" look="primary" className="mt-6 w-full max-w-115 gap-2 md:mt-7">
+        <Icon path={plusIcon} className="size-4.5" />
+        New request
+      </ButtonLink>
       <RequestFilters view={view} />
       {/* Always on the page, empty with no search, so that each new count is read out. */}
       <p role="status" className="sr-only">
