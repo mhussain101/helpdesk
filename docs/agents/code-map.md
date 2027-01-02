@@ -70,6 +70,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/upload-links/upload-links.ts`: an upload link (#505), which an agent sends with a reply. It owns the link's table and every rule about when
   one works: `makeUploadLink()` as the reply's email is written, `openUploadLink()` for its page (`/send-files`), `canBeSentUploadLink()`. The reply box, the email
   and the page call only that, and take its words from `upload-link-words.ts`. That a reply asked for one is on its message, as the link's row goes.
+  Sending files by it (#506) is `send-files.ts` beside it, a file of its own because a ticket's replies ask `upload-links.ts` too: `startSending()` and `sendFiles()`. Files reach the ticket
+  through `place()`, as `by: "upload_link"`, which never proves the customer's address. The two steps of an upload by someone who isn't signed in, here and on the web
+  form, are `src/features/files/public-uploads.ts`. Tests: `storedKeys()` (`src/test/files.ts`) says what the store holds.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
   Tests of receiving: `emailArrives()` hands Tom Baker's email to `receiveEmail()`, and the test says what is different about it and whether its receipt is sent.

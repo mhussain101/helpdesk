@@ -130,6 +130,45 @@ describe("a message's files", () => {
   });
 });
 
+describe("files sent by an upload link (#506)", () => {
+  /** Files that are in the ticket's folder already. */
+  const kept = (...names: string[]) => names.map((name) => ({ id: randomUUID(), name, type: "image/png", size: 9 }));
+  const sent = async (on: { ticketId: string; number: number }, ...names: string[]): Promise<Message> => ({ by: "upload_link", customerId: (await tom()).id, ticket: { id: on.ticketId, number: on.number }, files: kept(...names) });
+
+  it("join their ticket as its customer's message, which reopens it, with a history line first, news and no receipt", async () => {
+    const first = await placed(request);
+    await acme.update(ticket).set({ status: "pending" });
+    const made = await placed(await sent(first, "lid.png", "box.png"), { provesAddress: false });
+    expect(made).toEqual({
+      ticketId: first.ticketId,
+      number: 1,
+      messageId: expect.any(String),
+      joined: true,
+      receipt: null,
+      news: { kind: "customer_reply", ticketId: first.ticketId, messageId: made.messageId, by: null },
+    });
+    expect((await messages(first.ticketId))[1]).toMatchObject({ body: "Sent 2 files", byEmail: false, files: [{ name: "lid.png" }, { name: "box.png" }] });
+    expect((await open(first.ticketId)).status).toBe("open");
+    expect((await kinds(first.ticketId)).slice(-3)).toEqual(["message", "upload_link_used", "changed"]);
+    expect((await tom()).knownEmail).toBe("tom@example.com");
+  });
+
+  it("leave an address that nobody has proved as it was", async () => {
+    const first = await placed(request, { provesAddress: false });
+    await placed(await sent(first, "lid.png"), { provesAddress: false });
+    expect((await messages(first.ticketId))[1]).toMatchObject({ body: "Sent 1 file" });
+    expect((await tom()).knownEmail).toBeNull();
+  });
+
+  it("never make a ticket: on a deleted one nothing is saved", async () => {
+    const first = await placed(request);
+    const message = await sent(first, "lid.png");
+    await deleteTicket(acme, priya, first.ticketId);
+    await expect(placed(message)).rejects.toThrow("takes no files");
+    expect(await acme.select().from(ticket)).toHaveLength(1);
+  });
+});
+
 describe("a message that staff let through", () => {
   it("has them in the news, and in the last line of a new ticket's history", async () => {
     await placed(request);

@@ -139,7 +139,7 @@ describe("a field given an error", () => {
       // @ts-expect-error -- no answer
       () => createElement(TimezoneField, { timezones: ["Europe/London"], value: "", onChange: nothing, error }),
       // @ts-expect-error -- no answer
-      () => createElement(FilesField, { files: [], sending: false, onChange: nothing, errors: ["Some error"] }),
+      () => createElement(FilesField, { label: "Files", hint: "", errorsOf: () => [], files: [], sending: false, onChange: nothing, errors: ["Some error"] }),
     ];
     expect(forgotten).toHaveLength(11);
   });

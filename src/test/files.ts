@@ -1,5 +1,5 @@
 // For tests: a file store in a folder of its own, and files as people attach them (#195).
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startUpload, type Chosen, type FileDeps } from "@/features/files/files";
@@ -12,6 +12,13 @@ export type TestFiles = FileDeps & { store: LocalFileStore };
 
 /** A workspace's files, in a store of their own unless one is given. */
 export const testFiles = (id: string, { store = testFileStore(), region = REGIONS[0].code } = {}): TestFiles => ({ store, workspace: { id, region } });
+
+/** Every file in the workspace's data region of the store, by its key. */
+export function storedKeys({ store, workspace }: TestFiles): string[] {
+  const root = path.join(store.folder, workspace.region);
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { recursive: true, withFileTypes: true }).flatMap((entry) => (entry.isFile() ? [path.relative(root, path.join(entry.parentPath, entry.name))] : []));
+}
 
 /** A ZIP ends with the list of its parts, each name after 46 bytes about it. */
 export const zipOf = (...names: string[]) => `PK\x03\x04 parts ${names.map((name) => `PK\x01\x02${"\0".repeat(42)}${name}`).join("")}PK\x05\x06`;

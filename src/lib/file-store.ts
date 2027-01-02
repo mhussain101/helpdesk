@@ -12,8 +12,8 @@ export type StoredFile = { size: number; start: Buffer; end: Buffer };
 
 /** region: a data region's code. key: a file's place in that region's store. */
 export type FileStore = {
-  /** Lets a browser put one file at this key, of this content type and at most this big, for UPLOAD_MINUTES. */
-  uploadTarget(region: string, key: string, limits: { type: string; maxBytes: number }): Promise<UploadTarget>;
+  /** Lets a browser put one file at this key, of this content type and at most this big, for this long: UPLOAD_MINUTES unless it says otherwise. */
+  uploadTarget(region: string, key: string, limits: { type: string; maxBytes: number; minutes?: number }): Promise<UploadTarget>;
   /** Stores a file the app itself has, such as one on an email (#198). */
   put(region: string, key: string, file: { type: string; content: Buffer }): Promise<void>;
   /** Null when there is no such file. */

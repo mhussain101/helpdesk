@@ -47,6 +47,11 @@ describe("an upload", () => {
     );
     expect(JSON.stringify(fields)).not.toContain(amazonEnv.AMAZON_SECRET_ACCESS_KEY);
   });
+
+  it("may have longer, as by an upload link (#506)", async () => {
+    const { fields } = await storeWith().store.uploadTarget("uk", "uploads/w-acme/u-1", { type: "image/png", maxBytes: 500, minutes: 120 });
+    expect(JSON.parse(Buffer.from(fields.Policy, "base64").toString()).expiration).toBe("2026-12-28T11:00:00Z");
+  });
 });
 
 describe("a stored file", () => {

@@ -330,6 +330,13 @@
       "when": 1798913754865,
       "tag": "0046_clean_morlocks",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798917103011,
+      "tag": "0047_foamy_kat_farrell",
+      "breakpoints": true
     }
   ]
 }

@@ -43,14 +43,14 @@ export function amazonFileStore({ env, requestHandler }: { env: Record<string, s
   }
 
   return {
-    async uploadTarget(region, key, { type, maxBytes }) {
+    async uploadTarget(region, key, { type, maxBytes, minutes = UPLOAD_MINUTES }) {
       const { client, Bucket } = storeIn(region);
       return createPresignedPost(client, {
         Bucket,
         Key: key,
         Fields: { "Content-Type": type },
         Conditions: [["content-length-range", 1, maxBytes]],
-        Expires: UPLOAD_MINUTES * 60,
+        Expires: minutes * 60,
       });
     },
     async put(region, key, { type, content }) {

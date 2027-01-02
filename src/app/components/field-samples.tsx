@@ -11,6 +11,7 @@ import { SubdomainField } from "@/components/subdomain-field";
 import { Switch } from "@/components/switch";
 import { TimezoneField } from "@/components/timezone-field";
 import type { FieldErrorProps } from "@/components/use-field-error";
+import { FORM_FILES_HELP, formFileErrors } from "@/features/files/file-rules";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
 
 type FieldState = { hint?: string; disabled?: boolean } & FieldErrorProps;
@@ -84,7 +85,7 @@ export function FieldSamples({ countries, timezones }: { countries: PhoneCountry
 
 function FilesSample({ id, names, sending = false }: { id: string; names: string[]; sending?: boolean }) {
   const [files, setFiles] = useState(() => names.map((name) => new File(["sample"], name)));
-  return <FilesField id={id} files={files} errors={undefined} answer={undefined} sending={sending} onChange={setFiles} />;
+  return <FilesField id={id} label="Files (optional)" hint={FORM_FILES_HELP} errorsOf={formFileErrors} files={files} errors={undefined} answer={undefined} sending={sending} onChange={setFiles} />;
 }
 
 function SwitchSample(sample: FieldSample) {
