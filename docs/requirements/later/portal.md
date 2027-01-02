@@ -19,7 +19,10 @@ from and what it replaced: `docs/requirements/archive/`.
   link, and the first one confirmed ends the others. Signing in with its email and password leads to "Check your email",
   in any browser, as for staff (`sign-in.md`, "Signing in"): wrong passwords there count for the IP address only, and it
   has no lockout, no lock email and no password reset ("Forgot password" answers as always and sends nothing). [owner, 1
-  Jan 2027, #458]
+  Jan 2027, #458] A login for the address is tried first. A sign-up's password counts nothing for the IP address, but when
+  the address also has a login it counts as a wrong password for that login's lock, or signing up with guesses would get
+  round the lock. A sign-in looks at the address's newest 3 sign-ups, always with the work of 3, so that a refusal takes
+  as long for every address. The link of an older one still works. [owner, 2 Jan 2027, #490]
 - **What the daily clean-up removes**, in every workspace's own database: an unfinished sign-up 7 days after it was first
   sent, with its link and the browsers that wait on it ("Send the email again" doesn't keep it longer); reset links past
   their 60 minutes (a used one goes as it is used); and sessions with no visit for 30 days. Nobody is emailed, and a

@@ -83,7 +83,7 @@ export async function sendSignUpEmailAgainAction(): Promise<SendAgainState> {
 /** problem: a refusal that isn't about one field, for the top of the card. goTo: signed in, and where the page then loads whole. */
 export type SignInState = { email: string; fieldErrors: { email?: string; password?: string }; problem?: string; goTo?: string };
 
-/** "Sign in" on a business's customer pages (#480), which ends on the business's page. */
+/** "Sign in" on a business's customer pages (#480), which ends on the business's page; or, before the sign-up's link is opened, on "Check your email" (#490). */
 export async function signInCustomerAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
@@ -91,6 +91,10 @@ export async function signInCustomerAction(_prev: SignInState, formData: FormDat
   const { workspace, db } = await requirePublicWorkspace();
   const result = await signIn({ db, auth: getCustomerAuth(db), headers: await headers() }, { email, password });
   if (result.ok) return { email, fieldErrors: {}, goTo: "/" };
+  if (result.error === "unconfirmed") {
+    await keepWaiting(result.waiting);
+    redirect("/portal/check-email");
+  }
   if (result.error === "too-many") return { email, fieldErrors: {}, problem: "That's too many tries for now. Try again in 15 minutes." };
   if (result.error === "locked") {
     const { newLock } = result;
