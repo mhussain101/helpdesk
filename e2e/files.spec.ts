@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { linkFor, openHere, signUp, verify } from "./helpers";
+import { newTicketButton, rowOf, rows, undo } from "./inbox-list";
 import { fillInNewTicket, newTicketSheet } from "./new-ticket-sheet";
 
 // Attaching files (#195): on an internal note and on a new ticket, uploaded straight to the file store, and opened from the ticket.
@@ -23,7 +24,7 @@ test("files go on a new ticket and an internal note, and open for signed-in staf
 
   // On a new ticket: two files, under the customer's first message.
   const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await newTicketButton(page).first().click();
   await sheet.getByLabel("Customer email").fill("tom@example.com");
   await sheet.getByLabel("Customer name").fill("Tom Baker");
   await sheet.getByLabel("Subject").fill("Where is my lid");
@@ -117,7 +118,7 @@ test("a ticket's files are in one sheet, where each is shown or downloaded", { t
   const chooser = 'input[type="file"]';
 
   const newTicket = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await newTicketButton(page).first().click();
   await newTicket.getByLabel("Customer email").fill("tom@example.com");
   await newTicket.getByLabel("Customer name").fill("Tom Baker");
   await newTicket.getByLabel("Subject").fill("Where is my lid");
@@ -192,7 +193,7 @@ test("a reply's files reach the customer attached, or as links when they are ove
   await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
 
   const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await newTicketButton(page).first().click();
   await sheet.getByLabel("Customer email").fill(tom);
   await sheet.getByLabel("Customer name").fill("Tom Baker");
   await sheet.getByLabel("Subject").fill("How do I fit the lid");
@@ -249,13 +250,12 @@ test("a reply's files reach the customer attached, or as links when they are ove
 
   // Not while the ticket is deleted; again once it is restored.
   await ticket.getByRole("button", { name: "Delete" }).click();
-  const undo = page.getByRole("region", { name: "No ticket open" }).getByRole("button", { name: "Undo" });
-  await expect(undo).toBeVisible();
+  await expect(undo(page)).toBeVisible();
   await customer.goto(link);
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("This link no longer works");
   await expect(customer).toHaveTitle("This link no longer works · Smoke Test Co");
   await expect(customer.getByText("Ask Smoke Test Co Support to send the file again.")).toBeVisible();
-  await undo.click();
+  await undo(page).click();
   await expect(ticket.getByRole("button", { name: "Delete" })).toBeVisible();
   expect(await download()).toBe("manual.pdf");
 
@@ -276,7 +276,7 @@ test("a HEIC picture is attached as a JPEG with a thumbnail, and a broken one st
   const broken = { name: "broken.heic", mimeType: "image/heic", buffer: photo.buffer.subarray(0, 5000) };
 
   const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await newTicketButton(page).first().click();
   await sheet.getByLabel("Customer email").fill("tom@example.com");
   await sheet.getByLabel("Customer name").fill("Tom Baker");
   await sheet.getByLabel("Subject").fill("Broken lid");
@@ -310,7 +310,7 @@ test("Settings shows how much of its 1 GB of files a workspace uses, and it goes
 
   await openHere(page, "/inbox");
   const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await newTicketButton(page).first().click();
   await sheet.getByLabel("Customer email").fill("tom@example.com");
   await sheet.getByLabel("Customer name").fill("Tom Baker");
   await sheet.getByLabel("Subject").fill("Where is my lid");
@@ -329,15 +329,13 @@ async function startUploading(page: Page) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signUp(page, email);
   await verify(page, await linkFor(email));
-  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
   const { sheet, create } = newTicketSheet(page);
   const title = page.getByRole("heading", { level: 1 });
-  const rows = inbox.getByRole("listitem");
   const fillNewTicket = (subject: string) => fillInNewTicket(page, { email: "tom@example.com", nameIfNew: "Tom Baker", subject, message: "Please help." });
   return {
     sheet,
     title,
-    rows,
+    rows: rows(page),
     fillNewTicket,
     async create(subject: string) {
       await fillNewTicket(subject);
@@ -345,7 +343,7 @@ async function startUploading(page: Page) {
       await expect(title).toHaveText(subject);
     },
     async open(subject: string) {
-      await rows.filter({ hasText: subject }).getByRole("link").click();
+      await rowOf(page, subject).getByRole("link").click();
       await expect(title).toHaveText(subject);
     },
     /** Chooses a text file in this form, whose upload has started and waits until finish is called: it then goes through, or fails. */
@@ -399,11 +397,11 @@ test("a file still uploading carries on while another ticket is open, and goes w
   // One that finishes meanwhile is there, also after Delete and Undo.
   const finishOrder = await upload(composer, "order.txt");
   await ticket.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(undo(page)).toBeVisible();
   await open("Where is my parcel");
   await finishOrder();
   await page.goBack();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await undo(page).click();
   await expect(title).toHaveText("Broken lamp");
   await expect(files).toHaveText([/^receipt\.txt.*1 KB$/, /^order\.txt.*1 KB$/]);
 

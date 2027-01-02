@@ -7,6 +7,7 @@ import { EMAIL_DIR } from "../src/lib/mailer";
 import {
   addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
+import { inbox } from "./inbox-list";
 import { askForLogin, menuOf } from "./customer-login";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
@@ -689,7 +690,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
 
   // In the ticket's panel: the button with its help. While email is down it says so, and stays.
   await page.reload();
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   const panel = page.getByRole("region", { name: "Customer", exact: true });
   const button = panel.getByRole("button", { name: "Ask for details" });
   await expect(panel.getByText(`Emails ${tom} a link to add their name and phone number.`)).toBeVisible();
@@ -763,7 +764,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
 
   // Staff see both, and nothing more to ask for.
   await openHere(page, "/inbox");
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   await expect(panel.getByRole("heading", { name: "Tom Baker" })).toBeVisible();
   await expect(panel.getByText("+44 20 7946 0000")).toBeVisible();
   await expect(panel.getByText(asked)).toHaveCount(0);

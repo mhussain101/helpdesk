@@ -6,6 +6,7 @@ import {
   colours, darkColours, emailsTo, expectAboveEmail, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, whileMailIsDown,
 } from "./helpers";
+import { inbox } from "./inbox-list";
 
 const newPassword = "brand-new-horse-2";
 const signInPage = "ChatNow Sign in Email Password Sign in Forgot password? New here? Create a helpdesk";
@@ -125,7 +126,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
   await expectInboxOf(other, "Smoke Test Co");
-  const list = other.getByRole("region", { name: "Inbox", exact: true });
+  const list = inbox(other);
   await expect(list.getByRole("listitem")).toHaveText([new RegExp(`^${sampleSubject}[\\s\\S]*New$`)]);
   await expect(other.getByText("No ticket open.")).toBeVisible();
   await expect(other.getByText("Choose one from the list.")).toBeVisible();
@@ -1099,10 +1100,10 @@ test("staff stay signed in after closing the browser", { tag: "@TC-425" }, async
   expect(hoursLeft).toBeLessThanOrEqual(12);
 
   // "Restart" the browser: a new one with only what the old one kept.
-  const inbox = page.url();
+  const inboxUrl = page.url();
   await page.context().close();
   const restarted = await (await browser.newContext({ storageState: state })).newPage();
-  await restarted.goto(inbox);
+  await restarted.goto(inboxUrl);
   await expect(restarted).toHaveURL(/\/inbox$/);
   await expectInboxOf(restarted, "Smoke Test Co");
 });

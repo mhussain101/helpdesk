@@ -7,13 +7,14 @@ import {
   anotherOwner, changeEmailOf, colours, darkColours, emailsTo, expectFits, expectNoLightBox, expectOneFocusOutline, holdBack, linkFor, mailServiceOf, openHere, openTicketOn, otherBrowser, password, sampleSubject, signIn,
   signOutFromInbox, signUp, site, tabTo, toastsOn, verify, whileMailIsDown,
 } from "./helpers";
+import { inbox, sampleRow } from "./inbox-list";
 import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
 // Area 14 of the test pack: docs/test-scripts/area-14-emails-out.md. Its Email page and emails to staff are in settings.spec.ts, and what bounces is in receiving-email.spec.ts.
 
 /** A ticket about a late parcel, for this customer. */
 const aboutParcel = (email: string, nameIfNew = "Tom Baker"): NewTicket => ({ subject: "Where is my parcel", message: "It was due on Monday.", email, nameIfNew });
-const openSample = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+const openSample = (page: Page) => sampleRow(page).click();
 
 test("a public reply is emailed to the customer as it was typed, and its mark and a toast say so", {
   tag: ["@TC-1401", "@TC-1402", "@TC-1403", "@TC-1404", "@TC-1405", "@TC-1406", "@TC-1407", "@TC-1408"],
@@ -291,7 +292,7 @@ test("a UK and an EU workspace's emails are each sent from their own data region
     await expect.poll(async () => (await sentTo(tom)).length).toBe(2);
 
     await openHere(page, "/inbox");
-    await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+    await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
     const ticket = page.getByRole("region", { name: "Where is my parcel" });
     await ticket.getByLabel("Your reply").fill("It's on its way.");
     await ticket.getByRole("button", { name: "Send reply" }).click();

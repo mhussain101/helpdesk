@@ -4,6 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
 import { expectBadge, expectFits, openHere, otherBrowser, site } from "./helpers";
+import { inbox } from "./inbox-list";
 import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
@@ -39,7 +40,7 @@ test("a customer finds their request in My requests and reads it", { tag: "@TC-5
   // Two that staff typed in: #2 and #3, as the sample is #1. A reply on the older one puts it first; a note doesn't show.
   const parcel = await typeInTicket(page, requestOf(email, "Where is my parcel"));
   await typeInTicket(page, requestOf(email, "Wrong size"));
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /Where is my parcel/ }).click();
   await parcel.send("It is on its way.\nWhat is your postcode?");
   await parcel.composer.getByRole("radio", { name: "Internal note" }).check();
   await parcel.composer.getByLabel("Your internal note").fill("Tom rang twice.");
