@@ -17,8 +17,16 @@ export const byHand = (address: string) => [
   sql`LOWER( ${sender.email} ) = ${address}`,
   // Refused: trimmed first
   sql`lower(trim(${customer.email})) = ${address}`,
+  // Refused: trimmed the long way
+  sql`lower(trim(both from ${customer.email})) = ${address}`,
+  // Refused: a space before the bracket
+  sql`lower (${customer.email}) = ${address}`,
+  // Refused: in brackets of its own
+  sql`lower((${customer.email})) = ${address}`,
   // Refused: as plain text
   sql`lower("customer"."email") = ${address}`,
+  // Refused: the same, with the schema
+  sql`lower(public.customer.email) = ${address}`,
   // Refused: the same, without the table
   sql`lower(email) = ${address}`,
 ];

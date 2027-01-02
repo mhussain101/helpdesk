@@ -16,8 +16,9 @@ const CUSTOMERS = "src/features/customers/customers.ts";
 const SCHEMA = "src/db/workspace-schema.ts";
 const SAMPLE = "src/features/customers/email-comparison.wrong.ts";
 
-// An email as the first thing lowered, so not the sort by name, which has the name first. Either a column put into the SQL, or one written in it.
-const LOWERED = /\blower\((?:\s|\w+\()*(?:\$\{\s*(?:\w+\.)*(\w+)\.email\s*\}|(?:"?(\w+)"?\.)?"?email\b)/gi;
+// An email as the first thing lowered, so not the sort by name, which has the name first. Either a column put into the SQL, or one written in it,
+// in any brackets or trim(). A column that was put in a variable first isn't seen.
+const LOWERED = /\blower\s*\((?:[\s(]|\w+\s*\(|(?:both|leading|trailing|from)\s)*(?:\$\{\s*(?:\w+\.)*(\w+)\.email\s*\}|(?:(?:"?\w+"?\.)*"?(\w+)"?\.)?"?email\b)/gi;
 
 /** The lines on which a query lowers a customer's email. */
 const loweredOn = (source: string): number[] =>
@@ -44,7 +45,7 @@ describe("a customer's email is compared ignoring case", () => {
   it("and the check refuses each line of the sample that is wrong, and no other", () => {
     const sample = read(SAMPLE);
     const wrong = sample.split("\n").flatMap((line, i) => (line.trim().startsWith("// Refused:") ? [i + 2] : []));
-    expect(wrong).toHaveLength(7);
+    expect(wrong).toHaveLength(11);
     expect(loweredOn(sample)).toEqual(wrong);
   });
 });

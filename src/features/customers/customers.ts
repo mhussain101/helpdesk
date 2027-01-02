@@ -1,6 +1,6 @@
-// Customers (#82, baseline §1d, §1j): adding one, the Customers list and a customer's page. Every function takes the
-// signed-in staff member's own workspace database (requireWorkspace), so another workspace's customers can't be
-// reached: an ID from there simply isn't found. A customer is also found by their email here, and nowhere else (#496, §1d): the same email in
+// Customers (#82, baseline §1d, §1j): adding one, the Customers list and a customer's page. Every function takes one
+// workspace's own database: the signed-in staff member's (requireWorkspace), or the one that a customer's page or email is for. So another
+// workspace's customers can't be reached: an ID from there simply isn't found. A customer is also found by their email here, and nowhere else (#496, §1d): the same email in
 // another case is the same customer.
 import { and, asc, count, eq, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -72,7 +72,7 @@ export async function missingName(db: WorkspaceDb, email: string, name: string):
   return !name && !(await customerWithEmail(db, email));
 }
 
-/** The ID of the customer with this email: a new one, unless one has it; if another request adds them first, theirs. */
+/** The ID of the customer with this email (in lower case, as a new one is saved with it): a new one, unless one has it; if another request adds them first, theirs. */
 export async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: string, name: string): Promise<string> {
   const [added] = await tx
     .insert(customer)
