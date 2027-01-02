@@ -236,7 +236,8 @@ async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undef
 
     const customerId = await customerFor(tx, email, name);
     await fillName(tx, email, name);
-    await rememberAddress(tx, email);
+    // Staff changed the customer's address at this moment (#487): this link was proven for the old one.
+    if (!(await rememberAddress(tx, email))) return null;
     const [{ loginId }] = await tx
       .insert(customerLogin)
       .values({ customerId, name, email, emailVerified: true, signUpLinkHash, signUpLinkExpiresAt })

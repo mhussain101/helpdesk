@@ -11,7 +11,7 @@ and requests with another workspace's customer or ticket.
 - REQ-801 (TC-801): As a support agent, I want a list of our customers so that I can see who we help.
 - REQ-802 (TC-802, TC-803, TC-804, TC-805, TC-806, TC-807, TC-808, TC-809, TC-810, TC-811, TC-812, TC-813, TC-814, TC-815): As a support agent, I want to add a customer so that I have their details before they write.
 - REQ-803 (TC-816, TC-817): As a support agent, I want the list in order of name, and to keep my place in it, so that I find someone quickly.
-- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825, TC-865, TC-866): As a support agent, I want to see and correct a customer's details so that they stay right.
+- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825, TC-865, TC-866, TC-867): As a support agent, I want to see and correct a customer's details so that they stay right.
 - REQ-805 (TC-826, TC-827, TC-828, TC-829): As a support agent, I want to use a customer's email address elsewhere so that I don't have to type it over.
 - REQ-806 (TC-830, TC-831, TC-832, TC-833, TC-834): As a support agent, I want to see all of a customer's tickets in one place so that I know their history.
 - REQ-807 (TC-835, TC-836, TC-837, TC-838, TC-863): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
@@ -1033,3 +1033,33 @@ Expected:
 - Step 2: "Login", in grey, and "No login" beside it, under the email address and the phone number, in plain text.
 - Step 4: still "No login" in both places.
 - Step 6: "Has a login since" and today's date in both places, such as "Has a login since 26 Dec 2026".
+
+## TC-867 — Changing the email address of a customer who has a login
+Type: Playwright
+Playwright: changing the email address of a customer who has a login ends it, and staff are told before saving
+
+Preconditions: A verified account with workspace name and subdomain qa-r{N}-tc867, signed in. A customer "Tom Baker" there, added with an
+address you can read (qa+r{N}-tc867@…) and the phone number 020 7946 0000. The new address below is another that you can read (qa+r{N}-tc867-new@…).
+
+Steps:
+1. On Tom Baker's page, type the new address in "Email", and don't save
+2. In a private window, open the workspace's address with /portal/sign-up at the end. On a preview, which has one address for every
+   workspace, first sign in there as the owner and sign out again, so that it remembers the workspace. Sign up as Tom Baker with the
+   customer's first address and the password `customers-horse-1`, and open the link from the email in that window
+3. In a second private window, open /portal/forgot-password in the same way, ask for a link for the first address, and don't open it yet
+4. Reload Tom Baker's page, and type the new address in "Email"
+5. Type the first address back
+6. Type the new address again, and click "Save changes"
+7. In the first private window, reload the page. Then go to /portal/sign-in, and sign in with the first address and `customers-horse-1`
+8. Open the link from the email "Choose a new password"
+9. In the first private window, sign up as Tom Baker with the new address, and open the link from the email. Then reload Tom Baker's page
+
+Expected:
+- Step 1: no message under "Email". "Login" says "No login".
+- Step 4: under "Email", in a box with a grey edge: "Tom Baker has a login for this address. If you change it, that login ends and they sign up
+  again with the new address."
+- Step 5: the box is gone.
+- Step 6: "Changes saved", the box is gone, and "Login" says "No login". The name and the phone number are as they were. No email comes to either address.
+- Step 7: the customer isn't signed in any more, and the sign-in is refused: "Email or password is wrong".
+- Step 8: "This link no longer works".
+- Step 9: "Has a login since" and today's date, on the same customer's page. There is only one Tom Baker in the list.

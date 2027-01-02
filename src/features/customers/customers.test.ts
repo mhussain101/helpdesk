@@ -1,10 +1,15 @@
 // Customers (#82, baseline §1d, §1j) against real Postgres: PGlite in memory for the main database and for each
 // workspace's own database, as the app makes them (ADR-0002). No mocks.
-import { describe, expect, it } from "vitest";
-import { customer } from "@/db/workspace-schema";
+import { sql } from "drizzle-orm";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { customer, ticket, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
+import { acme, bolt, cleanAcmeEachTest, PRIYA } from "@/test/acme";
+import { testBrowser } from "@/test/browser";
+import { testCustomerLogins } from "@/test/customer-logins";
 import { testFiles } from "@/test/files";
+import { loginSince } from "@/features/customer-logins/customer-logins";
+import { createTicket } from "@/features/tickets/tickets";
 import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspensionLifted } from "./suspension-lifted";
@@ -245,6 +250,77 @@ describe("editing a customer", () => {
   it("shows Created and Updated times in the workspace's time zone", () => {
     expect(customerTime(new Date("2026-12-22T09:05:00Z"), "Europe/London")).toBe("22 Dec 2026, 09:05");
     expect(customerTime(new Date("2026-12-22T23:30:00Z"), "Asia/Tokyo")).toBe("23 Dec 2026, 08:30");
+  });
+});
+
+describe("changing the email address of a customer who has a login (#487)", () => {
+  const [old, changed] = ["tom@example.com", "tom@new.example"];
+  const details = { email: old, name: "Tom Baker", country: "GB", number: "020 7946 0000" };
+
+  /** Tom, with a phone number, a login, and a browser signed in to it. */
+  async function tomWithLogin() {
+    const id = await add(acme, details);
+    const logins = testCustomerLogins(acme);
+    await logins.withLogin(old);
+    return { id, logins, browser: await logins.signedIn(old) };
+  }
+
+  it("ends the login, and keeps the customer and their tickets, with nobody emailed", async () => {
+    const { id, logins, browser } = await tomWithLogin();
+    await acme.insert(user).values({ ...PRIYA, role: "owner", emailVerified: true });
+    const by = { staffId: PRIYA.id, staff: [{ id: PRIYA.id, name: PRIYA.name }] };
+    expect(await createTicket(acme, by, { email: old, name: "", subject: "Where is my parcel?", message: "Please help.", priority: "normal", assignee: "" })).toMatchObject({ ok: true });
+    const tickets = await acme.select().from(ticket);
+    const resetLink = await logins.resetLink(old);
+    const sent = logins.mails.length;
+
+    expect(await saveCustomer(acme, id, { ...details, email: changed })).toEqual({ ok: true });
+
+    expect(await loginSince(acme, id)).toBeNull();
+    for (const email of [old, changed]) expect(await logins.signIn(testBrowser(), email)).toEqual({ ok: false, error: "wrong" });
+    expect(await logins.whoIsIn(browser)).toBeNull();
+    expect(await logins.resetLinkWorks(resetLink)).toBe(false);
+    expect(await getCustomer(acme, id)).toMatchObject({ email: changed, name: "Tom Baker", phone: "+442079460000" });
+    expect(await acme.select().from(ticket)).toEqual(tickets);
+    expect(logins.mails).toHaveLength(sent);
+  });
+
+  it("ties a new login, by a sign-up with the new address, to the same customer", async () => {
+    const { id, logins } = await tomWithLogin();
+    await saveCustomer(acme, id, { ...details, email: changed });
+    await logins.withLogin(changed);
+    expect(await logins.whoIsIn(await logins.signedIn(changed))).toMatchObject({ id, email: changed });
+    expect(await count(acme)).toBe(1);
+  });
+
+  it("leaves the login alone when only the name, the phone or the address's case is different", async () => {
+    const { id, logins, browser } = await tomWithLogin();
+    expect(await saveCustomer(acme, id, { email: " Tom@Example.com ", name: "Thomas Baker", country: "GB", number: "" })).toEqual({ ok: true });
+    expect(await logins.whoIsIn(browser)).toMatchObject({ id, name: "Thomas Baker" });
+  });
+
+  it("leaves the login alone when the change is refused", async () => {
+    const { id, logins, browser } = await tomWithLogin();
+    await add(acme, { email: "sam@example.com" });
+    for (const email of ["sam@example.com", "tom@", ""]) expect(await saveCustomer(acme, id, { ...details, email }), email).toMatchObject({ ok: false });
+    expect(await saveCustomer(acme, id, { ...details, email: changed, name: "" })).toMatchObject({ ok: false });
+    expect(await logins.whoIsIn(browser)).toMatchObject({ id, email: old });
+    expect(await logins.signIn(testBrowser(), old)).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["the address", "before update on customer"],
+    ["the end of the login", "before delete on customer_login"],
+  ])("changes nothing when saving %s fails", async (_, when) => {
+    const { id, logins, browser } = await tomWithLogin();
+    await acme.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    onTestFinished(async () => void (await acme.execute(sql`drop function refuse cascade`)));
+    await acme.execute(sql.raw(`create trigger refuse ${when} for each row execute function refuse()`));
+
+    await expect(saveCustomer(acme, id, { ...details, email: changed })).rejects.toThrow();
+
+    expect(await getCustomer(acme, id)).toMatchObject({ email: old });
+    expect(await logins.whoIsIn(browser)).toMatchObject({ id, email: old });
   });
 });
 

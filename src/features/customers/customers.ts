@@ -6,6 +6,7 @@ import { z } from "zod";
 import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isUniqueViolation } from "@/lib/unique-violation";
+import { endLogin } from "@/features/customer-logins/end-login";
 import { may } from "@/features/workspaces/permissions";
 import { parsePhone, shownPhone } from "@/lib/phone";
 import { isSampleCustomer } from "./sample-customer";
@@ -94,19 +95,24 @@ export type SaveResult =
 
 /**
  * Saves a customer's details (#83) with New customer's rules, and moves Updated. An empty number removes it.
- * Another customer's email is refused, ignoring case; their own, in any case, is kept.
+ * Another customer's email is refused, ignoring case; their own, in any case, is kept. A new address ends the login of a customer who has one
+ * (#487): it was proven for the old mailbox.
  */
 export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInput): Promise<SaveResult> {
   if (!isId(id)) return { ok: false, status: 400 };
   const parsed = parseCustomer(raw);
   if (!parsed.ok) return parsed;
   try {
-    const saved = await db
-      .update(customer)
-      .set({ ...parsed.values, updatedAt: new Date() })
-      .where(eq(customer.id, id))
-      .returning({ id: customer.id });
-    return saved.length ? { ok: true } : { ok: false, status: 400 };
+    return await db.transaction(async (tx): Promise<SaveResult> => {
+      const [before] = await tx.select({ email: customer.email }).from(customer).where(eq(customer.id, id)).for("no key update");
+      if (!before) return { ok: false, status: 400 };
+      await tx
+        .update(customer)
+        .set({ ...parsed.values, updatedAt: new Date() })
+        .where(eq(customer.id, id));
+      if (before.email.toLowerCase() !== parsed.values.email) await endLogin(tx, id);
+      return { ok: true };
+    });
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     return sameEmailRefusal(db, parsed.values.email);
@@ -149,9 +155,13 @@ export async function suspendedSender(tx: Pick<WorkspaceDb, "select">, address: 
   return found?.suspendedAt ? found.id : null;
 }
 
-/** Remembers that this address (in lower case) is really its customer's (#202): an email came from it, or they opened a link sent to it. */
-export async function rememberAddress(tx: Pick<WorkspaceDb, "update">, address: string): Promise<void> {
-  await tx.update(customer).set({ knownEmail: address }).where(eq(sql`lower(${customer.email})`, address));
+/**
+ * Remembers that this address (in lower case) is really its customer's (#202): an email came from it, or they opened a link sent to it.
+ * Whether a customer has it.
+ */
+export async function rememberAddress(tx: Pick<WorkspaceDb, "update">, address: string): Promise<boolean> {
+  const known = await tx.update(customer).set({ knownEmail: address }).where(eq(sql`lower(${customer.email})`, address)).returning({ id: customer.id });
+  return known.length > 0;
 }
 
 // The list's order: by name, ignoring case, the email standing in for a missing name; then by email and ID, so the

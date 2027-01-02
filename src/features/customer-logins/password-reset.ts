@@ -86,11 +86,14 @@ async function claimResetEmail(by: Sender, address: string) {
   });
 }
 
-/** The login that a reset link is for, while it works: not used, too old or replaced. */
+/** The login that a reset link is for, while it works: not used, too old or replaced, nor of a login that has ended (./end-login). */
 async function loginIdForLink(auth: CustomerAuth, token: string): Promise<string | null> {
   if (!token) return null;
-  const found = await (await auth.$context).internalAdapter.findVerificationValue(resetId(token));
-  return found && found.expiresAt >= new Date() ? found.value : null;
+  const { internalAdapter } = await auth.$context;
+  const found = await internalAdapter.findVerificationValue(resetId(token));
+  if (!found || found.expiresAt < new Date()) return null;
+  // One that was asked for as the login ended can be kept after it.
+  return (await internalAdapter.findUserById(found.value)) ? found.value : null;
 }
 
 export async function resetLinkWorks({ auth }: { auth: CustomerAuth }, token: string): Promise<boolean> {

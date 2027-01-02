@@ -40,7 +40,7 @@ Read this before changing the database, sign-in, workspaces or files.
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
   (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up
   page's emails may go: whatever sends one counts it there first; `lockout.ts` is the lock after 5 wrong
-  passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
+  passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `end-login.ts` ends a customer's login: nothing else deletes one; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
 - `src/features/portal/requests.ts`: every read of a customer's own requests, and what they do to one: `replyToRequest()`, which holds a suspended customer's, and `markAsSolved()`, which doesn't. Each function starts from a `PortalCustomer` (a workspace's database and the
