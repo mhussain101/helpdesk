@@ -5,11 +5,12 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, title, verify,
+  addCustomer, colours, customersList, darkColours, emailsTo, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, saveChanges, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
 import { inbox } from "./inbox-list";
 import { customerPanel, ticketOn, time } from "./open-ticket";
 import { askForLogin, menuOf } from "./customer-login";
+import { phoneField } from "./phone-field";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
 const sameEmail = "Another customer has that email. Open customer";
@@ -65,7 +66,7 @@ test("Customers starts with the sample customer, and leaving New customer saves 
   expect(await sheet.evaluate((e) => getComputedStyle(e, "::backdrop").backgroundColor)).toBe("rgba(28, 21, 48, 0.32)");
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   const close = sheet.getByRole("button", { name: "Close" });
-  await expectInOrder(sheet.getByRole("heading", { name: "New customer" }), email, name, sheet.getByLabel("Number"), add);
+  await expectInOrder(sheet.getByRole("heading", { name: "New customer" }), email, name, phoneField(sheet).number, add);
   await expect(sheet.getByRole("group", { name: /^Phone/ }).getByText("Optional")).toBeVisible();
   await expect(sheet.getByText("Optional")).toHaveCount(1);
   await expectCountryShown(sheet, "GB", "+44");
@@ -155,7 +156,7 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   // Choosing another country changes the phone too.
   await add.click();
   await expectOnly([email, "Enter a valid email address"], [number, "Enter a valid phone number"]);
-  await sheet.getByLabel("Country").selectOption("FR");
+  await phoneField(sheet).country.selectOption("FR");
   await expectNoMessage(number, "Enter a valid phone number");
   await expectFieldMessage(email, "Enter a valid email address");
 
@@ -166,12 +167,12 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   // The country chosen stays after a refusal, so the right number is then saved with it.
   await openNewCustomer(page);
   await expectCountryShown(sheet, "GB", "+44");
-  await sheet.getByLabel("Country").selectOption("DE");
+  await phoneField(sheet).country.selectOption("DE");
   await number.fill("030 1234567");
   await add.click();
   await expectOnly([email, "Enter a valid email address"], [name, "Enter a name"]);
   await expectCountryShown(sheet, "DE", "+49");
-  await expect(sheet.getByLabel("Country")).toHaveValue("DE");
+  await expect(phoneField(sheet).country).toHaveValue("DE");
   await expect(number).toHaveValue("030 1234567");
   await email.fill("priya@example.com");
   await name.fill("Priya Shah");
@@ -179,7 +180,7 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   await expect(title(page)).toHaveText("Priya Shah");
   const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
   await expectCountryShown(priya, "DE", "+49");
-  await expect(priya.getByLabel("Number")).toHaveValue("030 1234567");
+  await expect(phoneField(priya).number).toHaveValue("030 1234567");
 });
 
 test("a customer is added once, another with the same email is refused, and the list is in order of name", { tag: ["@TC-811", "@TC-812", "@TC-813", "@TC-814", "@TC-815", "@TC-816", "@TC-817"] }, async ({ page }) => {
@@ -199,7 +200,7 @@ test("a customer is added once, another with the same email is refused, and the 
   await expect(title(page)).toHaveText("Priya Shah");
   await expect(title(page)).toHaveCount(1);
   await expect(priya.getByRole("button", { name: "priya@example.com", exact: true })).toBeVisible();
-  await expect(priya.getByLabel("Number")).toHaveValue("020 7946 0000");
+  await expect(phoneField(priya).number).toHaveValue("020 7946 0000");
   await expectCountryShown(priya, "GB", "+44");
   await expect(rows).toHaveText([/^Priya Shah/, /^Sample customer/]);
   await page.mouse.move(0, 0);
@@ -267,7 +268,7 @@ test("staff see whether a customer has a login, on their page and beside their t
   const hasLogin = /^Has a login since \d{1,2} [A-Z][a-z]{2,3} \d{4}$/;
 
   // Under Phone, and nothing to type in or to press.
-  await expectInOrder(details.getByLabel("Number"), login, details.getByRole("button", { name: "Save changes" }));
+  await expectInOrder(phoneField(details).number, login, saveChanges(details));
   await expect(login.getByText("No login", { exact: true })).toBeVisible();
   await expect(login.locator("input, select, textarea, button, a")).toHaveCount(0);
   const customerPage = page.url();
@@ -306,8 +307,9 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   const list = customersList(page);
   const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
   const details = page.getByRole("region", { name: "Details" });
-  const [name, email, country, number] = ["Name", "Email", "Country", "Number"].map((label) => details.getByLabel(label));
-  const save = details.getByRole("button", { name: "Save changes" });
+  const [name, email] = ["Name", "Email"].map((label) => details.getByLabel(label));
+  const { country, number } = phoneField(details);
+  const save = saveChanges(details);
   const saved = details.getByRole("status").filter({ hasText: "Changes saved" });
   const [created, updated] = [details.locator("dd time").first(), details.locator("dd time").last()];
 
@@ -602,11 +604,11 @@ test("a customer can be added and changed with the keyboard alone", { tag: "@TC-
   await page.keyboard.type("Nora Quinn");
   // The list of countries is invisible, over the flag and code: the outline is round those.
   await page.keyboard.press("Tab");
-  await expect(sheet.getByLabel("Country")).toBeFocused();
-  await expect(sheet.getByLabel("Country").locator("+ div")).toHaveCSS("outline-style", "solid");
-  await expect(sheet.getByLabel("Country").locator("+ div")).toHaveCSS("outline-color", colours.violet);
+  await expect(phoneField(sheet).country).toBeFocused();
+  await expect(phoneField(sheet).country.locator("+ div")).toHaveCSS("outline-style", "solid");
+  await expect(phoneField(sheet).country.locator("+ div")).toHaveCSS("outline-color", colours.violet);
   await page.keyboard.press("Tab");
-  await expect(sheet.getByLabel("Number")).toBeFocused();
+  await expect(phoneField(sheet).number).toBeFocused();
   await expectOneFocusOutline(page);
   await page.keyboard.type("020 7946 0000");
   await page.keyboard.press("Enter");
@@ -614,7 +616,7 @@ test("a customer can be added and changed with the keyboard alone", { tag: "@TC-
   await expect(title(page)).toHaveText("Nora Quinn");
 
   const details = page.getByRole("region", { name: "Details" });
-  await expect(details.getByLabel("Number")).toHaveValue("020 7946 0000");
+  await expect(phoneField(details).number).toHaveValue("020 7946 0000");
   // Tab selects what is in the field, so typing replaces it.
   await tabTo(details.getByLabel("Name"));
   await expectOneFocusOutline(page);
@@ -695,7 +697,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   const panel = customerPanel(page);
   const button = panel.getByRole("button", { name: "Ask for details" });
   await expect(panel.getByText(`Emails ${tom} a link to add their name and phone number.`)).toBeVisible();
-  await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === tom).length).toBe(1); // the receipt
+  await expect.poll(async () => (await emailsTo(tom)).length).toBe(1); // the receipt
   chmodSync(EMAIL_DIR, 0o555);
   try {
     await button.click();
@@ -728,7 +730,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await expect(customer.getByText("Smoke Test Co Support asked for these, so they can reach you about your requests.")).toBeVisible();
   expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const name = customer.getByLabel("Your name");
-  const number = customer.getByLabel("Number", { exact: true });
+  const number = phoneField(customer).number;
   await customer.getByRole("button", { name: "Save details" }).focus();
   await customer.keyboard.press("Enter");
   await expect(customer.getByText("Enter your name")).toBeVisible();
@@ -738,7 +740,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await customer.keyboard.type("Tom Baker");
   await expectNoMessage(name, "Enter your name");
   await expect(customer.getByText("Enter a phone number")).toBeVisible();
-  await customer.getByLabel("Country").selectOption("DE");
+  await phoneField(customer).country.selectOption("DE");
   await expectNoMessage(number, "Enter a phone number");
   await number.focus();
   await customer.keyboard.type("123");
@@ -748,10 +750,10 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await expect(number).toHaveValue("123");
   await expect(number).toBeFocused();
   await expectCountryShown(customer, "DE", "+49");
-  await expect(customer.getByLabel("Country")).toHaveValue("DE");
+  await expect(phoneField(customer).country).toHaveValue("DE");
   await number.fill("020 7946 0000");
   await expectNoMessage(number, "Enter a valid phone number");
-  await customer.getByLabel("Country").selectOption("GB");
+  await phoneField(customer).country.selectOption("GB");
   await number.press("Enter");
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Details saved");
   await expect(customer.getByText("Thanks. Smoke Test Co Support has your details.")).toBeVisible();
