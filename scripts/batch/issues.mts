@@ -65,16 +65,16 @@ export function faultsOf(issue: Issue): string[] {
 }
 
 /** Of all the open issues, the tickets whose text names a blocker that is still to be built: open, and not merged into the batch. */
-export function waitingIn(open: Issue[], isMerged: (issue: Issue) => boolean): number[] {
+export function blockedIn(open: Issue[], isMerged: (issue: Issue) => boolean): number[] {
   const unbuilt = new Set(open.filter((issue) => !isMerged(issue)).map(({ number }) => number));
   return open.filter((issue) => unbuilt.has(issue.number) && !isPlan(issue) && blockersOf(issue).some((number) => unbuilt.has(number))).map(({ number }) => number);
 }
 
 /** Of all the open issues, the tickets with no open PR and no blocker left to build. A blocker that isn't among them is closed. */
 export function canStart(open: Issue[], withPull: number[]): number[] {
-  const waiting = waitingIn(open, ({ labels }) => labels.includes(MERGED));
+  const blocked = blockedIn(open, ({ labels }) => labels.includes(MERGED));
   return open
     .filter((issue) => issue.labels.includes(READY) && !issue.labels.includes(MERGED) && !isPlan(issue) && !withPull.includes(issue.number))
-    .filter((issue) => blockersOf(issue).length === issue.blockers && !waiting.includes(issue.number))
+    .filter((issue) => blockersOf(issue).length === issue.blockers && !blocked.includes(issue.number))
     .map(({ number }) => number);
 }

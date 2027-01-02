@@ -611,6 +611,16 @@ describe("the label `blocked`", () => {
     expect(w.issues.get(111)).toEqual(["ready-for-agent", "blocked"]);
   });
 
+  it("goes when the ticket is closed while it still waits", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.issues.set(110, ["ready-for-agent"]);
+    w.closedIssues.set(111, ["ready-for-agent", "blocked"]).set(112, ["merged-into-batch", "blocked"]);
+    w.about.set(111, waitsFor(110)).set(112, waitsFor(110));
+    await w.tick();
+    expect(Object.fromEntries(w.closedIssues)).toEqual({ 111: ["ready-for-agent"], 112: [] });
+  });
+
   it("goes when the ticket is merged itself, and is never on a spec, which nobody builds", async () => {
     const w = setUp();
     w.openBatch();
