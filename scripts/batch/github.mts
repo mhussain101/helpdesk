@@ -27,6 +27,8 @@ export type EndedRun = { id: number; failed: boolean; url: string; at: Date };
 /** `parent` and `blockers` are GitHub's own links. `blockers` counts the closed ones too. */
 export type Issue = {
   number: number; title: string; body: string; url: string; labels: string[]; parent: number | null; blockers: number;
+  /** GitHub's own: Feature, Bug or Task. */
+  type: string | null;
   /** How many of `blockers` are still open. */
   openBlockers: number;
   /** How many sub-issues it has, the closed ones too. */
@@ -65,7 +67,7 @@ export interface GitHub {
   /** The descriptions of the issues this automation filed with this label, closed ones too. */
   filedWith(label: string): Promise<string[]>;
   /** Files an issue, and gives its number. */
-  createIssue(issue: { title: string; body: string; labels: string[] }): Promise<number>;
+  createIssue(issue: { title: string; body: string; type: "Feature" | "Bug" | "Task"; labels: string[] }): Promise<number>;
   assign(number: number, login: string): Promise<void>;
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
@@ -220,7 +222,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
   const toResult = (run: Json | undefined): Result => (run ? resultOf(run.status, run.conclusion) : "none");
 
   const toIssue = (raw: Json): Issue => ({
-    number: raw.number, title: raw.title, body: raw.body ?? "", url: raw.html_url, labels: raw.labels.map((label: Json) => label.name),
+    number: raw.number, title: raw.title, body: raw.body ?? "", url: raw.html_url, type: raw.type?.name ?? null, labels: raw.labels.map((label: Json) => label.name),
     parent: Number(raw.parent_issue_url?.split("/").at(-1)) || null,
     blockers: raw.issue_dependencies_summary?.total_blocked_by ?? 0, openBlockers: raw.issue_dependencies_summary?.blocked_by ?? 0,
     children: raw.sub_issues_summary?.total ?? 0,

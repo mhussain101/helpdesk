@@ -172,20 +172,20 @@ it("lists open issues without the PRs that GitHub counts among them", async () =
   const { github } = answering({
     "GET issues": [
       {
-        number: 5, title: "A page", body: "Part of #39", labels: [{ name: "bug" }], parent_issue_url: "https://api.github.com/repos/o/r/issues/39",
+        number: 5, title: "A page", body: "Part of #39", type: { id: 1, name: "Bug" }, labels: [{ name: "bug" }], parent_issue_url: "https://api.github.com/repos/o/r/issues/39",
         issue_dependencies_summary: { blocked_by: 1, total_blocked_by: 2 }, sub_issues_summary: { total: 3 }, assignees: [{ login: "o" }],
         html_url: "https://github.com/o/r/issues/5", author_association: "OWNER", user: { login: "o" },
       },
-      { number: 6, title: "Another", body: null, labels: [], html_url: "", author_association: "NONE", user: { login: "someone" } },
+      { number: 6, title: "Another", body: null, type: null, labels: [], html_url: "", author_association: "NONE", user: { login: "someone" } },
       { number: 7, labels: [], pull_request: {} },
     ],
   });
   expect(await github.openIssues()).toEqual([
     {
-      number: 5, title: "A page", body: "Part of #39", url: "https://github.com/o/r/issues/5", labels: ["bug"], parent: 39, blockers: 2, openBlockers: 1,
+      number: 5, title: "A page", body: "Part of #39", url: "https://github.com/o/r/issues/5", type: "Bug", labels: ["bug"], parent: 39, blockers: 2, openBlockers: 1,
       children: 3, assigned: true, ours: true,
     },
-    { number: 6, title: "Another", body: "", url: "", labels: [], parent: null, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: false },
+    { number: 6, title: "Another", body: "", url: "", type: null, labels: [], parent: null, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: false },
   ]);
 });
 
@@ -223,10 +223,10 @@ it("reads what this automation filed, closed issues too, and nobody else's", asy
   expect(asked[0].query).toMatchObject({ state: "all", labels: "admin" });
 });
 
-it("files an issue with its labels", async () => {
+it("files an issue with its type and labels", async () => {
   const { github, asked } = answering({ "POST issues": { number: 12 } });
-  expect(await github.createIssue({ title: "A", body: "B", labels: ["admin"] })).toBe(12);
-  expect(asked[0].body).toEqual({ title: "A", body: "B", labels: ["admin"] });
+  expect(await github.createIssue({ title: "A", body: "B", type: "Task", labels: ["admin"] })).toBe(12);
+  expect(asked[0].body).toEqual({ title: "A", body: "B", type: "Task", labels: ["admin"] });
 });
 
 it("counts a risk label as raised only when a person put it there", async () => {

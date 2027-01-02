@@ -19,7 +19,7 @@ const pull = (number: number, title: string, body = ""): Pull => ({
 });
 const batch = pull(541, "Batch 2027-01-01 #3");
 const issue = (number: number, title: string, body = ""): Issue => ({
-  number, title, body, url: `https://github.test/issues/${number}`, labels: [], parent: null, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: true,
+  number, title, body, url: `https://github.test/issues/${number}`, type: "Feature", labels: [], parent: null, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: true,
 });
 const merged = (number: number, body: string, risk: Merged["risk"] = "low"): Merged => ({ number, title: `PR ${number}`, body, url: `https://github.test/pull/${number}`, risk, files: [] });
 const next = (number: number): Next => ({ kind: "ticket", ticket: { number, title: "", body: "", blockers: [], started: false } satisfies Ticket });
