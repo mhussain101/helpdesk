@@ -78,6 +78,10 @@ describe("a history line says", () => {
     expect(words({ kind: "copied_in", customer: "Tom Baker", ccs })).toBe(`**Tom Baker** copied in ${said}`);
   });
 
+  it("who sent an upload link", () => {
+    expect(words({ kind: "upload_link_sent", actorId: "u-aisha" })).toBe("**Aisha Khan** sent an upload link");
+  });
+
   it("who wasn't added as a CC", () => {
     expect(words({ kind: "cc_left_out", name: "Lee Wong" })).toBe("**Lee Wong** wasn't added as a CC: a ticket can have at most 10");
   });

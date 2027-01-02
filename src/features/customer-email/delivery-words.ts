@@ -39,8 +39,8 @@ export function notSentWords(delivery: Delivery | null): string | null {
   }
 }
 
-/** What follows the address when the files went as links (#197). */
-const withLinks = ({ asLinks }: Delivery) => (asLinks ? ", with its files as links" : "");
+/** What follows the address when the files went as links (#197), then when the email carried an upload link (#505). */
+const withLinks = ({ asLinks, withUploadLink }: Delivery) => `${asLinks ? ", with its files as links" : ""}${withUploadLink ? ", with an upload link" : ""}`;
 
 /** The mark's details, one line per person once it went. delivery: null for a reply that is never emailed. */
 export function deliveryDetails(delivery: Delivery | null): Line[] {

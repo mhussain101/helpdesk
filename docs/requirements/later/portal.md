@@ -130,7 +130,7 @@ from and what it replaced: `docs/requirements/archive/`.
     page uses nothing up. The link is written when the reply's email is sent, as file links are. [#498]
   - **Its page** has no bot check and no limit per IP address: the link is the pass. [owner, 1 Jan 2027, #498] It is at
     the subdomain, outside the portal's pages. The CCs' copy of the reply is the same email, so it carries the button
-    too. [#498]
+    too. [#498] Its address is `/send-files`. [#505, decision 505.4]
   - **Limits**: 10 files, 50 MB each, of the types allowed everywhere (`files.md`). [owner, 1 Jan 2027, #168] The
     upload has 2 hours to finish after "Send files" is pressed; after that, "We couldn't upload your files. Try again.",
     and the link still works. [owner, 1 Jan 2027, #498]
@@ -305,6 +305,10 @@ of the wording before it, and that thing is the owner's only if the row says so.
   up to 10 files of 50 MB each. It works for 4 days, until they send files or you reply again." It isn't offered on a
   reply to a suspended customer or the sample customer. The reply's line: "Emailed to tom@example.com, with an upload
   link". The files arrive as a message reading "Sent 2 files" ("Sent 1 file").
+  - When a reply's files went as links too, its line ends ", with its files as links, with an upload link"; the toast and
+    each CC's line say it as well. In the email the button comes before those links. [#505, decisions 505.2, 505.3]
+  - The customer was suspended while the reply was being typed: it isn't saved and keeps its text, with "This customer
+    can't be sent an upload link now. Send your reply again without it.", and the tick box goes. [#505, decision 505.1]
 - **The page** (tab title "Send files · Acme"): the title "Send files to Acme Support"; "Acme Support asked you for
   files about your request **Cracked kettle lid** (#104)."; "Files", "Choose files" and the help "Up to 10 files, 50 MB
   each. Photos, videos, PDFs and documents."; the button "Send files", "Sending files" while busy. Errors: "Choose at

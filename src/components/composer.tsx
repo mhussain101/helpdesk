@@ -3,16 +3,18 @@
 // and the one button that sends. The two can't be confused (WS-03): each has its own icon, words and button, and a
 // note turns the box the note colour. A reply also sets a status; a note has no status menu. Switching keeps the text.
 // Files (#195, #197) stay when it switches too, as the text does (owner, 28 Dec 2026). A reply's go to the customer: over 20 MB as links, which a line says.
+// A reply can carry an upload link (#505), but not to someone who is emailed nothing. Its tick stays when it switches too.
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { goAsLinks, linksNotice } from "@/features/files/file-rules";
+import { uploadLinkHelp } from "@/features/upload-links/upload-link-words";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
 import { tooFewLeft } from "@/features/customer-email/delivery-words";
 import { AttachButton, AttachedFiles, useFileDrop } from "./attachments";
 import type { ShownCc } from "./cc-chip";
 import { CcRow } from "./cc-row";
 import { alertIcon, Icon, infoIcon, lockIcon } from "./icon";
-import { SelectField, TextAreaField } from "./fields";
+import { CheckboxField, SelectField, TextAreaField } from "./fields";
 import { Form } from "./form";
 import { Button } from "./ui";
 import { useUnsentMessage } from "./unsent-message";
@@ -48,7 +50,7 @@ export function Composer({
   threadId: string;
   latest: string;
 }) {
-  const { kind, setKind, text, setText, chosen, setChosen, attachments } = useUnsentMessage();
+  const { kind, setKind, text, setText, chosen, setChosen, withUploadLink, setWithUploadLink, attachments } = useUnsentMessage();
   /** The last send's: what is wrong with the text, or with the status. */
   const [answer, setAnswer] = useState<{ error?: string; statusError?: string }>();
   const [saving, startSaving] = useTransition();
@@ -72,6 +74,8 @@ export function Composer({
   const warning = sample ? null : customer.suspended ? `${customer.name} is suspended, so this reply won't be emailed.` : tooFewLeft(1 + copied, emailsLeft, emailLimit);
   // Not for a customer who is emailed nothing.
   const asLinks = !note && !sample && !customer.suspended && goAsLinks(attachments.files);
+  const offersUploadLink = !note && !sample && !customer.suspended;
+  const uploadLink = offersUploadLink && withUploadLink;
   const choices = statusChoices(status);
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
@@ -85,7 +89,7 @@ export function Composer({
         // With no text it is refused whatever its files, so that needn't wait for them.
         const files = text.trim() ? await attachments.ready() : [];
         if (!files) return;
-        const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo }, files);
+        const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo, withUploadLink: uploadLink }, files);
         // Together with the end of saving: until then the status menu is off, and can't take the cursor.
         startSaving(() => setAnswer(result));
         if (result.fileErrors) attachments.refuse(result.fileErrors);
@@ -94,6 +98,7 @@ export function Composer({
         setText("");
         attachments.clear();
         setChosen("pending");
+        setWithUploadLink(false);
       } finally {
         sending.current = false;
       }
@@ -153,7 +158,26 @@ export function Composer({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
-        <AttachButton attachments={attachments} button={attachButton} saving={saving} className="-ml-2 mr-auto" />
+        <div className="mr-auto flex flex-wrap items-center gap-x-4">
+          <AttachButton attachments={attachments} button={attachButton} saving={saving} className="-ml-2" />
+          {offersUploadLink && (
+            <CheckboxField
+              label="Include an upload link"
+              id={`${fieldId}-upload-link`}
+              name="withUploadLink"
+              checked={withUploadLink}
+              disabled={saving}
+              onChange={(event) => setWithUploadLink(event.currentTarget.checked)}
+              aria-describedby={uploadLink ? `${fieldId}-upload-link-help` : undefined}
+            />
+          )}
+        </div>
+        {/* Under the whole row; on a phone, where the row breaks, straight under the box. */}
+        {uploadLink && (
+          <p id={`${fieldId}-upload-link-help`} className="basis-full text-[13px] text-muted [overflow-wrap:anywhere] md:order-last">
+            {uploadLinkHelp(customer.name)}
+          </p>
+        )}
         {!note && (
           <SelectField
             label="Then set status to"

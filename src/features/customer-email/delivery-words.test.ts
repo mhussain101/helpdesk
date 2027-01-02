@@ -5,7 +5,7 @@ import type { Delivery } from "./deliveries";
 const TOM = "tom@example.com";
 const SAM = "sam@example.com";
 const ANA = "ana@example.com";
-const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false, ...more });
+const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false, withUploadLink: false, ...more });
 const words = (delivery: Delivery | null) => deliveryDetails(delivery).map((line) => `${line.look}: ${line.words}`);
 
 describe("a reply's mark and its details", () => {
@@ -57,6 +57,16 @@ describe("a reply's mark and its details", () => {
     expect(words(about("failed", { asLinks: true }))).toEqual(["failed: Not sent"]);
   });
 
+  it("says so after all else on every line that went when it carried an upload link (#505)", () => {
+    expect(words(about("sent", { withUploadLink: true }))).toEqual(["emailed: Emailed to tom@example.com, with an upload link"]);
+    expect(words(about("bounced", { cc: [SAM, ANA], delivered: [SAM], failed: [ANA], asLinks: true, withUploadLink: true }))).toEqual([
+      "emailed: Emailed to tom@example.com, with its files as links, with an upload link",
+      "delivered: Delivered to sam@example.com, with its files as links, with an upload link",
+      "failed: Couldn't be delivered to ana@example.com",
+    ]);
+    expect(words(about("failed", { withUploadLink: true }))).toEqual(["failed: Not sent"]);
+  });
+
   it("matches addresses whatever their capitals", () => {
     expect(deliveryLook(about("sent", { to: "Tom@Example.com", delivered: [TOM] }))).toBe("delivered");
   });
@@ -88,6 +98,10 @@ describe("toasts", () => {
   it("say when the files went as links (#197)", () => {
     expect(toasts({}, { a: about("sent", { asLinks: true }) })).toEqual(["Emailed to tom@example.com, with its files as links"]);
     expect(toasts({}, { a: about("sent", { cc: [SAM, ANA], asLinks: true }) })).toEqual(["Emailed to tom@example.com and 2 CCs, with its files as links"]);
+  });
+
+  it("say when it carried an upload link (#505)", () => {
+    expect(toasts({}, { a: about("sent", { cc: [SAM, ANA], withUploadLink: true }) })).toEqual(["Emailed to tom@example.com and 2 CCs, with an upload link"]);
   });
 
   it("say it again when Send again came to the same", () => {

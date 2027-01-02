@@ -526,6 +526,8 @@ export const message = pgTable(
     writtenTo: text("written_to"),
     /** The customer's files that weren't kept (#198), if any. */
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
+    /** A public reply whose email carries an upload link (#505). Kept here, as the link's own row (upload_link) goes. */
+    withUploadLink: boolean("with_upload_link").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -536,6 +538,22 @@ export const message = pgTable(
     index("message_body_words_idx").using("gin", wordsOf(t.body)),
   ],
 );
+
+// A ticket's upload link (#505, "Upload link" in CONTEXT.md): at most one row a ticket, its newest link's, as making one ends any other.
+// The link itself is only in the email. Only features/upload-links reads and writes it.
+export const uploadLink = pgTable("upload_link", {
+  ticketId: uuid("ticket_id")
+    .primaryKey()
+    .references(() => ticket.id, { onDelete: "cascade" }),
+  /** The public reply whose email carried it. */
+  messageId: uuid("message_id")
+    .notNull()
+    .references(() => message.id, { onDelete: "cascade" }),
+  /** SHA-256 of the token in the link. */
+  tokenHash: text("token_hash").notNull().unique(),
+  madeAt: timestamp("made_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
 
 // The files attached to a ticket's messages (#195, TKT-04). The files themselves are in the private store of the workspace's
 // data region (src/lib/file-store.ts), in their ticket's own folder; features/files says where. A row is written only once
@@ -756,8 +774,9 @@ export const ticketEvent = pgTable(
      * copied_in: a customer's email made these people CCs (#193); toValue is their customer IDs, with commas between them.
      * cc_left_out: an email copied in this person, but the ticket had CCS_MAX; fromValue is their address, toValue what they were called.
      * solved_by_customer: the customer pressed "Mark as solved" in the portal (#525): a change of the status, with its field and values as a "changed" line has them.
+     * upload_link_sent: a staff member's reply asked for an upload link (#505).
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out", "solved_by_customer"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out", "solved_by_customer", "upload_link_sent"] }).notNull(),
     /** A "changed", "undelivered" or "solved_by_customer" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

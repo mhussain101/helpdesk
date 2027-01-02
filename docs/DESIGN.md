@@ -760,7 +760,8 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
 - **The delivery mark** (#250) covers everyone the reply was for: green once delivered to all, the alert icon if it failed for
   one, with a line per person in its details. The toast says "Emailed to tom@example.com and 2 CCs". A reply that needs more
   emails than are left keeps a line under it, as any that wasn't sent: "Not sent: it needs 3 emails and only 2 of today's
-  100 are left · **Send again**". One whose files went as links says "Emailed to tom@example.com, with its files as links".
+  100 are left · **Send again**". One whose files went as links says "Emailed to tom@example.com, with its files as links",
+  and one with an upload link ends in ", with an upload link" (#505).
 
 - **Change customer** (the side sheet): the tick box "Keep Tom Baker copied in as a CC" sits under the customer
   field and its Known / New line (and a new customer's name), above the buttons, ticked to start with. It is the Checkbox

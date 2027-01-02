@@ -1,11 +1,13 @@
-// A public reply's email (#142): only the new reply, then who it is from, then the files that go as links.
+// A public reply's email (#142): only the new reply, then who it is from, then its upload link, then the files that go as links.
 import { and, desc, eq, isNotNull, sql, type SQL } from "drizzle-orm";
 import { customer, message, outgoingEmail, settings, ticket, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { fileSize, goAsLinks, LINKS_WORK_FOR } from "@/features/files/file-rules";
 import { fileLinksEnd, filesToSend, readFiles, sharedFilePath } from "@/features/files/files";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { oneLine, type FileLinks } from "@/lib/email-body";
+import { makeUploadLink } from "@/features/upload-links/upload-links";
+import { uploadLinkLimits } from "@/features/upload-links/upload-link-words";
+import { oneLine, type FileLinks, type Part } from "@/lib/email-body";
 import type { Attachment } from "@/lib/mailer";
 import { ccsOf } from "./ccs";
 import { fromOf, mailFrom, workspaceIdOf, type Sender, type Written } from "./sender";
@@ -16,7 +18,7 @@ import { stillToSend, type ToSend } from "./states";
  * that one is a CC's (#193), which the customer may never have had: their next reply then names an email we know, even if the mail service gives ours another Message-ID (#149).
  * Null when there is nothing to send. A customer suspended since the reply was saved isn't sent it (#185), nor is anyone
  * else then; a CC suspended since is left off (#192). Its files go with it (#197): attached, or as links that work from now when they
- * are too big together.
+ * are too big together. An upload link (#505) is made as it is written, so each send of a reply that asked for one has its own, with its 4 days from now.
  */
 export async function writeReply(by: Sender, email: ToSend, now: Date): Written {
   const { db } = by;
@@ -28,6 +30,7 @@ export async function writeReply(by: Sender, email: ToSend, now: Date): Written 
       messageId: message.id,
       body: message.body,
       addedBy: message.addedBy,
+      withUploadLink: message.withUploadLink,
       number: ticket.number,
       subject: ticket.subject,
       ticketId: ticket.id,
@@ -52,6 +55,8 @@ export async function writeReply(by: Sender, email: ToSend, now: Date): Written 
     const [author] = await db.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
     const from = await fromOf(by);
     const { attachments, links } = await replyFiles(by, reply.messageId, now);
+    // Last, as it ends the ticket's earlier link: nothing before it can fail any more.
+    const upload = reply.withUploadLink ? await uploadParts(by, reply, now) : [];
     return mailFrom(from, {
       to: reply.to,
       cc,
@@ -59,7 +64,7 @@ export async function writeReply(by: Sender, email: ToSend, now: Date): Written 
       answers,
       attachments,
       subject: `Re: ${oneLine(reply.subject)} [#${reply.number}]`,
-      parts: [reply.body, [author?.firstName, from.name].filter(Boolean).join("\n"), ...(links ? [links] : [])],
+      parts: [reply.body, [author?.firstName, from.name].filter(Boolean).join("\n"), ...upload, ...(links ? [links] : [])],
     });
   };
 }
@@ -75,6 +80,18 @@ async function latestEmail(db: WorkspaceDb, ticketId: string, such?: SQL): Promi
   return latest?.mailMessageId ?? null;
 }
 
+/** A new upload link: its button, then its limits and last day. */
+async function uploadParts({ db, workspace }: Sender, on: { ticketId: string; messageId: string }, now: Date): Promise<Part[]> {
+  const { link, until } = await makeUploadLink({ db, workspace }, on, now);
+  return [{ button: "Send files", link }, { small: uploadLinkLimits(await dayOf(db, until)) }];
+}
+
+/** A link's last day, in the workspace's time zone: "4 Jan 2027". */
+async function dayOf(db: WorkspaceDb, until: Date): Promise<string> {
+  const [{ timezone }] = await db.select({ timezone: settings.timezone }).from(settings);
+  return new Intl.DateTimeFormat("en-GB", { timeZone: timezone ?? "UTC", day: "numeric", month: "short", year: "numeric" }).format(until);
+}
+
 /** How a reply's files go with its email: attached, or as links with the last day they work. Nothing for one without files. */
 async function replyFiles({ db, workspace: { slug, region }, store }: Sender, messageId: string, now: Date): Promise<{ attachments?: Attachment[]; links?: FileLinks }> {
   const files = await filesToSend(db, messageId);
@@ -82,8 +99,7 @@ async function replyFiles({ db, workspace: { slug, region }, store }: Sender, me
   const workspace = { id: await workspaceIdOf(db), region };
   if (!goAsLinks(files)) return { attachments: await readFiles({ store, workspace }, files) };
   const until = fileLinksEnd(now);
-  const [{ timezone }] = await db.select({ timezone: settings.timezone }).from(settings);
-  const date = new Intl.DateTimeFormat("en-GB", { timeZone: timezone ?? "UTC", day: "numeric", month: "short", year: "numeric" }).format(until);
+  const date = await dayOf(db, until);
   const origin = workspaceOrigin(slug, deployment());
   return {
     links: { files: files.map(({ id, name, size }) => ({ name, size: fileSize(size), link: `${origin}${sharedFilePath(workspace, id, until)}` })), until: `${LINKS_WORK_FOR}, until ${date}.` },

@@ -154,7 +154,8 @@ export async function removeCcAction(id: string, customerId: string): Promise<vo
  * Adds a public reply (with the status to set) or an internal note to a ticket in the signed-in staff member's own
  * workspace, as them (#87), then redraws the screen. A reply is emailed once that is done (#142), so nobody waits for
  * the mail service; its mark shows what became of it. A text refused in place comes back as its error. So does New once
- * the ticket has left it, in another tab (#367): as statusError, and the screen redraws, so the menu offers what is allowed. Any other status the
+ * the ticket has left it, in another tab (#367): as statusError, and the screen redraws, so the menu offers what is allowed. So does an upload link for a customer who can't be
+ * sent one any more (#505), with the screen redrawn, which takes its tick box away. Any other status the
  * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved. chosen: the
  * files uploaded for it (#195, #197); when one can't be attached, nothing is saved either.
  */
@@ -162,13 +163,17 @@ export async function addMessageAction(id: string, input: NewMessage, chosen: Ch
   const inWorkspace = await requireWorkspace();
   const { db, staff } = inWorkspace;
   const body = String(input.body);
-  const message: NewMessage = input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body };
+  const message: NewMessage = input.kind === "reply" ? { kind: "reply", body, status: input.status, withUploadLink: input.withUploadLink === true } : { kind: input.kind, body };
   const result = await addMessage(db, { staffId: staff.id }, id, message, { files: filesFor(inWorkspace.workspace, chosen) });
   if (!result.ok) {
     if ("fileErrors" in result) return { fileErrors: result.fileErrors };
     if ("statusError" in result) {
       refresh();
       return { statusError: result.statusError };
+    }
+    if ("uploadLinkError" in result) {
+      refresh();
+      return { error: result.uploadLinkError };
     }
     if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
     return { error: result.error };
