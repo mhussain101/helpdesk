@@ -301,7 +301,8 @@ export const customerSignUpBrowser = pgTable(
 );
 
 // Limit per IP address on customers' sign-in (#484, ADR 0007): failed sign-ins here from one IP address in its current 15-minute window,
-// which starts at its first. Kept by features/customer-logins/ip-limit; a row is deleted once its window has passed.
+// which starts at its first. Kept by features/customer-logins/ip-limit; the next failed sign-in here after a
+// row's window has passed deletes it.
 export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip", {
   ip: text("ip").primaryKey(),
   failures: integer("failures").notNull(),
