@@ -91,7 +91,7 @@ it("a reply that was delivered", async () => {
 it("a sign-up email that bounced", async () => {
   const uk = await regionDbs("uk");
   const values = { email: "olu@olus.example", password: "correct-horse-1", workspaceName: "Olu's", workspaceAddress: "olus", timezone: "Europe/London", dataRegion: "uk" };
-  expect(await signUpOwner({ regionDbs, main, chatNow: testChatNowMail(regionDbs, { through: { send: async () => ({ id: ID }) } }).chatNow }, values)).toMatchObject({ ok: true });
+  expect(await signUpOwner({ regionDbs, main, chatNow: testChatNowMail(regionDbs, { serviceId: () => ID }).chatNow }, values)).toMatchObject({ ok: true });
   const outcomes = [];
   for (const says of [async () => (await bouncedSignUps(regionDbs, " Olu@Olus.example "))[0], () => amazonSays(bounced({ from: "ChatNow <accounts@chatnow.help>", failed: ["olu@olus.example"] }))]) {
     await uk.update(unfinishedSignUp).set({ emailBouncedAt: null });

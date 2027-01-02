@@ -7,7 +7,8 @@
 // is saved: after the response, with sendAfterResponse (send-afterwards.ts), or while the caller waits.
 //
 // It refuses by itself to email a suspended customer (#185) or the sample customer. ChatNow's own emails, those to staff
-// included, don't go through here: ChatNow email (src/features/chatnow-email) is theirs, though some still use the mailer directly (#457).
+// included, don't go through here but through ChatNow email (src/features/chatnow-email). Nothing else hands an email to the mail service: the
+// lint refuses it (#465).
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNotNull, isNull, notExists, sql } from "drizzle-orm";
 import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";

@@ -76,5 +76,8 @@ Read this before changing the database, sign-in, workspaces or files.
   test. It does the tries, the "automatic" mark, the count and the record for a bounce. The app's is `liveChatNowMail()` (`live.ts`); tests use
   `testChatNowMail()` (`src/test/chatnow-emails.ts`). Every email of ChatNow's own goes through it. "Confirm your email" and the subdomain
   reminder belong to no workspace: they go from a data region, and it neither counts nor remembers them. A sign-up keeps its newest email's ID itself, for its bounce.
+  **Nothing but customer email and ChatNow email hands an email to the mail service**: the lint refuses an import of `mailer.ts`, `hand-over.ts` or
+  `mail-service.ts` (`src/lib`) anywhere else, but for tests and the mail code itself, those three and `domain-service.ts` (`eslint.config.mjs`; `src/lib/mailer.wrong.ts` goes round them on purpose, and fails
+  `npm run check` if the rule stops working). Types are free, and so are `mailDomains()` and `readWebhook()`, which send nothing.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

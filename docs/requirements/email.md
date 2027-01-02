@@ -86,6 +86,10 @@ from and what it replaced: `docs/requirements/archive/`.
   shows that it wasn't sent, with a "Send again" button. Retries on a schedule (1, 5, 15, 30 minutes) come back at
   go-live, with Vercel Pro. "Send again" goes to the address the ticket's customer has now, so a corrected address works
   and a ticket moved off the wrong person never emails them. [§1k]
+- **ChatNow's own emails** (to staff about a ticket, about an account, and a support address's forwarding test) get the same
+  three tries within a few seconds when the mail service doesn't take them. Each carries the standard "automatic" mark, so that
+  other mail systems don't answer it and a helpdesk it is forwarded to holds it. The forwarding test alone has no mark, as it
+  has to be forwarded. [#457]
 - **A bounce** (the address doesn't exist, or the mailbox refuses it): the reply shows that it couldn't be delivered,
   the ticket goes back to Open, and the assignee is emailed as for a customer reply. *(After an address has bounced,
   Resend refuses to send to it and says "suppressed": to us that is a bounce too. On a deleted ticket only the reply's

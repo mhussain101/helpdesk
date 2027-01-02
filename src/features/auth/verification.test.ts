@@ -1,8 +1,5 @@
-// Email verification against a real Postgres (PGlite, in memory) and the file-capturing mailer.
+// Email verification against a real Postgres (PGlite, in memory) and the test mail service.
 import { eq, sql } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
@@ -10,10 +7,8 @@ import { account as staffAccount, session as staffSession, user as staffLogin } 
 import * as list from "@/db/workspace-list";
 import { databaseNameFor, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth } from "@/lib/auth";
-import { readCapturedEmails } from "@/lib/captured-emails";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
-import { fileMailer, type Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { changeEmail } from "./change-email";
@@ -28,8 +23,8 @@ let db: RegionDb;
 let main: MainDb;
 let eu: MemoryServer;
 let workspaces: WorkspaceDirectory;
-let emailDir: string;
-let mailer: Mailer;
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
 
 beforeEach(async () => {
@@ -37,9 +32,8 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = dbs);
   eu = dbs.servers.eu;
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow } = chat);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -48,8 +42,7 @@ const input = { email: "priya@example.com", password: "correct-horse-1", workspa
 async function signUp(overrides: Partial<typeof input> = {}) {
   const result = await signUpOwner({ regionDbs, main, chatNow }, { ...input, ...overrides });
   if (!result.ok) throw new Error("sign-up failed");
-  const emails = await readCapturedEmails(emailDir);
-  const mail = emails.filter((m) => m.to === result.email).at(-1)!;
+  const mail = chat.mails.filter((m) => m.to === result.email).at(-1)!;
   const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
   // The owner's login gets the sign-up's ID.
   return { ...result, userId: result.workspaceId, mail, token };
@@ -63,7 +56,7 @@ async function opened(workspaceId: string) {
 describe("sign-up", () => {
   it("emails one link that works for 24 hours", async () => {
     const { mail } = await signUp();
-    expect(await readCapturedEmails(emailDir)).toHaveLength(1);
+    expect(chat.mails).toHaveLength(1);
     expect(mail).toMatchObject({ to: "priya@example.com", subject: "Confirm your email address" });
     expect(mail.text).toContain("The link works for 24 hours.");
   });
@@ -90,11 +83,11 @@ describe("a workspace's /api/auth addresses", () => {
       headers: { "content-type": "application/json", origin: "http://acme.localhost:3000", cookie },
       body: JSON.stringify(body),
     });
-  const acme = () => verifiedOwner({ regionDbs, main, workspaces, mailer }, input);
+  const acme = () => verifiedOwner({ regionDbs, main, workspaces, chat }, input);
 
   it("neither sign up, verify nor send a verification email", async () => {
     const { auth: staffAuth, db: own } = await acme();
-    const before = (await readCapturedEmails(emailDir)).length;
+    const before = chat.mails.length;
     for (const [path, body] of [
       ["/send-verification-email", { email: input.email }],
       ["/sign-up/email", { email: "eve@example.com", password: "eves-password-1", name: "Eve", role: "owner" }],
@@ -102,7 +95,7 @@ describe("a workspace's /api/auth addresses", () => {
       expect((await staffAuth.handler(post(path, body))).status, path).toBe(404);
     }
     expect(await own.$count(staffLogin)).toBe(1);
-    expect(await readCapturedEmails(emailDir)).toHaveLength(before);
+    expect(chat.mails).toHaveLength(before);
   });
 
   it("have none for openSession, so no request opens a session with it", async () => {
@@ -231,8 +224,8 @@ describe("a finished sign-up (#215)", () => {
   });
 
   it("twice with one email makes two logins, each with its own password", async () => {
-    const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, input);
-    const beta = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { ...input, workspaceAddress: "beta", password: "battery-staple-2" });
+    const acme = await verifiedOwner({ regionDbs, main, workspaces, chat }, input);
+    const beta = await verifiedOwner({ regionDbs, main, workspaces, chat }, { ...input, workspaceAddress: "beta", password: "battery-staple-2" });
     expect(beta.userId).not.toBe(acme.userId);
     for (const [at, right, wrong] of [[acme, input.password, "battery-staple-2"], [beta, "battery-staple-2", input.password]] as const) {
       expect((await at.auth.api.signInEmail({ body: { email: input.email, password: right } })).user.id).toBe(at.userId);
@@ -319,7 +312,7 @@ describe("when the workspace's database can't be made (#215)", () => {
     const { workspaceId, token } = await signUp();
     await failAtTheEnd(() => verifyLink({ regionDbs, main, workspaces }, { region: "eu", token }));
     expect(await changeEmail({ db, region: "eu", chatNow }, workspaceId, { email: "new@example.com" })).toMatchObject({ ok: true });
-    const mail = (await readCapturedEmails(emailDir)).find((m) => m.to === "new@example.com")!;
+    const mail = chat.mails.find((m) => m.to === "new@example.com")!;
     const newToken = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: newToken })).toMatchObject({ status: "verified", email: "new@example.com" });
     const own = await workspaces.open(workspaceId);

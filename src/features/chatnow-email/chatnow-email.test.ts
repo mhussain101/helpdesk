@@ -1,5 +1,6 @@
 // ChatNow email (#460, spec #457) against real Postgres: PGlite in memory, with a mail service that is a list and can be told
 // to refuse.
+import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegionDbs } from "@/db/client";
 import { sentStaffEmail } from "@/db/schema";
@@ -128,6 +129,28 @@ it("sends each of a list on its own: one that can't go doesn't stop the rest, an
   const answers = await by.chatNow.send(["a", "b", "c"].map((key) => email({ key, to: `${key}@example.com` })));
   expect(answers.map((answer) => answer.taken)).toEqual([false, true, true]);
   expect(await counts()).toEqual([["staff", 2]]);
+});
+
+it("still sends, remembers and answers when counting fails, and logs that with no address", async () => {
+  const logged = quiet();
+  await acme.execute(sql`alter table email_count rename to email_count_gone`);
+  try {
+    expect(await send()).toEqual({ taken: true, serviceId: "service-1" });
+  } finally {
+    await acme.execute(sql`alter table email_count_gone rename to email_count`);
+  }
+  expect(await remembered("uk")).toHaveLength(1);
+  expect(logged).toHaveBeenCalledOnce();
+  expect(logged.mock.calls.flat().join(" ")).not.toContain("@");
+});
+
+it("still sends, counts and answers when the region database is down, and logs that with no address", async () => {
+  const logged = quiet();
+  by = testChatNowMail(async () => Promise.reject(new Error("down")));
+  expect(await send()).toEqual({ taken: true, serviceId: "service-1" });
+  expect(await counts()).toEqual([["staff", 1]]);
+  expect(logged).toHaveBeenCalledOnce();
+  expect(logged.mock.calls.flat().join(" ")).not.toContain("@");
 });
 
 it("never holds the next email up for a count", async () => {

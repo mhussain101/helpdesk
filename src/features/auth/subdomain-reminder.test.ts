@@ -3,19 +3,14 @@
 // learns who has an account. Per address: a one-minute wait and 3 reminders in 24 hours. Per IP: 5 presses an hour
 // with a well-formed email, known or not.
 // Both counts are the reminder's own, apart from the holding page's. Real Postgres (PGlite, in memory), the
-// file-capturing mailer and a fake clock.
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+// test mail service and a fake clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { subdomainReminderSent } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -29,9 +24,9 @@ let regionDbs: RegionDbs;
 let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
-let mailer: Mailer;
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
-let emailDir: string;
 
 const start = new Date("2026-12-22T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -45,9 +40,8 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", "");
   ({ main, regionDbs, workspaces } = await testDatabases());
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow } = chat);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -57,9 +51,9 @@ afterEach(() => {
 const HOME = "203.0.113.7";
 const OTHER = "198.51.100.20";
 
-const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filter((m) => m.to === to);
-const reminderTo = async (to: string) => (await emailsTo(to)).find((m) => m.subject === "Your helpdesk's address")!;
-const emailCount = async () => (await readCapturedEmails(emailDir)).length;
+const emailsTo = (to: string) => chat.mails.filter((m) => m.to === to);
+const reminderTo = (to: string) => emailsTo(to).find((m) => m.subject === "Your helpdesk's address")!;
+const emailCount = () => chat.mails.length;
 
 async function signUp(email: string, subdomain: string) {
   const result = await signUpOwner(
@@ -71,7 +65,7 @@ async function signUp(email: string, subdomain: string) {
 }
 
 const owner = (email = "priya@example.com", subdomain = "acme") =>
-  verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, workspaceAddress: subdomain });
+  verifiedOwner({ regionDbs, main, workspaces, chat }, { email, workspaceAddress: subdomain });
 
 const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ regionDbs, main, chatNow, ip }, { email });
 const SENT = { ok: true };
@@ -82,7 +76,7 @@ describe("a verified staff login", () => {
     await owner();
     at(MINUTE);
     expect(await remind("priya@example.com")).toEqual(SENT);
-    const reminder = await reminderTo("priya@example.com");
+    const reminder = reminderTo("priya@example.com");
     expect(reminder.text).toBe(
       "You asked for a reminder of your helpdesk's address.\n\n" +
         "Your subdomain is acme, so your helpdesk is at acme.chatnow.help.\n\n" +
@@ -95,7 +89,7 @@ describe("a verified staff login", () => {
   it("is found whatever the email's case and spaces", async () => {
     await owner();
     expect(await remind("  Priya@Example.COM ")).toEqual(SENT);
-    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+    expect(emailsTo("priya@example.com")).toHaveLength(2);
   });
 
   it("on a preview, links to the preview's own sign-in page, which asks for the subdomain", async () => {
@@ -103,7 +97,7 @@ describe("a verified staff login", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     await owner();
     await remind("priya@example.com");
-    const reminder = await reminderTo("priya@example.com");
+    const reminder = reminderTo("priya@example.com");
     expect(reminder.text).toContain("Your subdomain is acme.");
     expect(reminder.text).not.toContain("acme.helpdesk-git-x");
     expect(reminder.text).toContain("https://helpdesk-git-x.vercel.app/sign-in?email=priya%40example.com");
@@ -111,7 +105,7 @@ describe("a verified staff login", () => {
 });
 
 describe("an email with logins at several helpdesks (#217)", () => {
-  const several = (to: string) => emailsTo(to).then((all) => all.filter((m) => m.subject === "Your helpdesks' addresses"));
+  const several = (to: string) => emailsTo(to).filter((m) => m.subject === "Your helpdesks' addresses");
 
   it("gets one email naming each, A to Z, with its address and its own sign-in link", async () => {
     await owner("priya@example.com", "bolt");
@@ -120,10 +114,10 @@ describe("an email with logins at several helpdesks (#217)", () => {
     at(4 * MINUTE);
     await owner("sam@example.com", "someone-elses");
     await signUp("priya@example.com", "aardvark"); // unfinished: not a login, so not named or counted
-    const before = await emailCount();
+    const before = emailCount();
     expect(await remind("priya@example.com")).toEqual(SENT);
-    expect(await emailCount()).toBe(before + 1);
-    const [reminder] = await several("priya@example.com");
+    expect(emailCount()).toBe(before + 1);
+    const [reminder] = several("priya@example.com");
     expect(reminder.text).toBe(
       "You asked for a reminder of your helpdesk's address. This email address signs in at 2 helpdesks.\n\n" +
         "acme.chatnow.help\nSign in:\nhttps://acme.chatnow.help/sign-in?email=priya%40example.com\n\n" +
@@ -144,7 +138,7 @@ describe("an email with logins at several helpdesks (#217)", () => {
       await owner("priya@example.com", subdomain);
     }
     await remind("priya@example.com");
-    const [reminder] = await several("priya@example.com");
+    const [reminder] = several("priya@example.com");
     expect(reminder.text).toContain("signs in at 3 helpdesks.");
     expect(reminder.text.match(/^\w+\.chatnow\.help$/gm)).toEqual(["acme.chatnow.help", "bolt.chatnow.help", "cobalt.chatnow.help"]);
   });
@@ -158,7 +152,7 @@ describe("an email with logins at several helpdesks (#217)", () => {
       await remind("priya@example.com");
       at((10 + i) * MINUTE + 30 * SECOND);
       await remind("priya@example.com"); // within the minute: nothing
-      expect(await several("priya@example.com")).toHaveLength(sent);
+      expect(several("priya@example.com")).toHaveLength(sent);
     }
   });
 
@@ -169,7 +163,7 @@ describe("an email with logins at several helpdesks (#217)", () => {
     at(2 * MINUTE);
     await owner("priya@example.com", "acme");
     await remind("priya@example.com");
-    const [reminder] = await several("priya@example.com");
+    const [reminder] = several("priya@example.com");
     const link = "https://helpdesk-git-x.vercel.app/sign-in?email=priya%40example.com";
     expect(reminder.text).toContain(`\n\nacme\nSign in:\n${link}\n\nbolt\nSign in:\n${link}\n\n`);
   });
@@ -178,14 +172,14 @@ describe("an email with logins at several helpdesks (#217)", () => {
 describe("the same answer, and no email,", () => {
   it("for an email with no account", async () => {
     expect(await remind("nobody@example.com")).toEqual(SENT);
-    expect(await emailCount()).toBe(0);
+    expect(emailCount()).toBe(0);
   });
 
   it("for an unfinished sign-up's email", async () => {
     await signUp("priya@example.com", "acme");
     at(MINUTE);
     expect(await remind("priya@example.com")).toEqual(SENT);
-    expect(await emailsTo("priya@example.com")).toHaveLength(1); // only the sign-up's own email
+    expect(emailsTo("priya@example.com")).toHaveLength(1); // only the sign-up's own email
   });
 
   it("for a 2nd reminder within a minute, but a reminder goes once the minute is up", async () => {
@@ -193,10 +187,10 @@ describe("the same answer, and no email,", () => {
     await remind("priya@example.com");
     at(59 * SECOND);
     expect(await remind("priya@example.com")).toEqual(SENT);
-    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+    expect(emailsTo("priya@example.com")).toHaveLength(2);
     at(MINUTE);
     await remind("priya@example.com");
-    expect(await emailsTo("priya@example.com")).toHaveLength(3);
+    expect(emailsTo("priya@example.com")).toHaveLength(3);
   });
 
   it("for a 4th reminder in 24 hours, until the first is a day old", async () => {
@@ -207,10 +201,10 @@ describe("the same answer, and no email,", () => {
     }
     at(3 * HOUR);
     expect(await remind("priya@example.com")).toEqual(SENT);
-    expect(await emailsTo("priya@example.com")).toHaveLength(4); // the sign-up's email and 3 reminders
+    expect(emailsTo("priya@example.com")).toHaveLength(4); // the sign-up's email and 3 reminders
     at(24 * HOUR);
     await remind("priya@example.com");
-    expect(await emailsTo("priya@example.com")).toHaveLength(5);
+    expect(emailsTo("priya@example.com")).toHaveLength(5);
   });
 });
 
@@ -225,7 +219,7 @@ describe("its counts are its own:", () => {
     // The sign-up's email counts against the holding page's wait, not the reminder's.
     expect((await getResendStatus(db, "priya@example.com")).state).toBe("wait");
     expect(await remind("priya@example.com")).toEqual(SENT);
-    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+    expect(emailsTo("priya@example.com")).toHaveLength(2);
   });
 
   it("a reminder doesn't hold back the holding page", async () => {
@@ -243,7 +237,7 @@ describe("from one IP address", () => {
     at(MINUTE);
     expect(await remind("priya@example.com")).toEqual(TOO_MANY);
     expect(await remind("nobody-6@example.com")).toEqual(TOO_MANY);
-    expect(await emailsTo("priya@example.com")).toHaveLength(1);
+    expect(emailsTo("priya@example.com")).toHaveLength(1);
   });
 
   it("counts presses that sent nothing because of the address's wait", async () => {
@@ -256,7 +250,7 @@ describe("from one IP address", () => {
     await owner();
     for (let i = 1; i <= 5; i++) await remind(`nobody-${i}@example.com`);
     expect(await remind("priya@example.com", OTHER)).toEqual(SENT);
-    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+    expect(emailsTo("priya@example.com")).toHaveLength(2);
   });
 
   it("a new hour starts once the first press's hour has passed, and no row outlives its hour", async () => {
@@ -266,7 +260,7 @@ describe("from one IP address", () => {
     expect(await remind("priya@example.com")).toEqual(TOO_MANY);
     at(HOUR);
     expect(await remind("priya@example.com")).toEqual(SENT);
-    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+    expect(emailsTo("priya@example.com")).toHaveLength(2);
     await remind("nobody@example.com", OTHER);
     at(2 * HOUR + MINUTE);
     await remind("nobody@example.com", "192.0.2.1");

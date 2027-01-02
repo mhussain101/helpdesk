@@ -11,7 +11,7 @@ import { databaseNameFor, type WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { changeSubdomain } from "@/features/settings/change-subdomain";
 import { createAuth } from "@/lib/auth";
-import type { Mail, Mailer } from "@/lib/mailer";
+import type { Mail } from "@/lib/mailer";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { signIn } from "./sign-in";
@@ -26,18 +26,11 @@ let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let mails: Mail[];
 let chatNow: ChatNowMail;
-const mailer: Mailer = {
-  async send(mail) {
-    mails.push(mail);
-    return { id: `service-${mails.length}` };
-  },
-};
 
 beforeEach(async () => {
-  mails = [];
   ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
   db = await regionDbs("uk");
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  ({ chatNow, mails } = testChatNowMail(regionDbs));
 });
 
 const email = "priya@example.com";
