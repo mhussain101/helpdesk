@@ -131,14 +131,14 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
 }
 
 /** The message as it was before it was held. */
-async function messageOf(tx: Pick<WorkspaceDb, "select">, { email, answersTicketId, portalRequest, suspendedCustomerId, senderEmail, senderName, subject, body }: typeof heldMessage.$inferSelect): Promise<Message> {
+async function messageOf(tx: Pick<WorkspaceDb, "select">, { email, answersTicketId, portalRequest, copied, suspendedCustomerId, senderEmail, senderName, subject, body }: typeof heldMessage.$inferSelect): Promise<Message> {
   if (email) return emailMessage(email);
   // The portal only holds what a suspended customer sends, whom the row then names (held_message_suspended).
   const fromPortal = { by: "portal" as const, customerId: suspendedCustomerId!, subject, body };
-  if (portalRequest) return { ...fromPortal, answers: null };
+  if (portalRequest) return { ...fromPortal, answers: null, copied: copied ?? [] };
   if (!answersTicketId) return { by: "web_form", email: senderEmail, name: senderName, subject, body };
   const [{ number }] = await tx.select({ number: ticket.number }).from(ticket).where(eq(ticket.id, answersTicketId));
-  return { ...fromPortal, answers: number };
+  return { ...fromPortal, answers: number, copied: [] };
 }
 
 /**

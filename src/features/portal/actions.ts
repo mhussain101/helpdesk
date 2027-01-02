@@ -3,12 +3,13 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getMainDb } from "@/db/client";
 import { sendPlaced } from "@/features/tickets/send-placed";
 import { createBotCheck } from "@/features/web-form/bot-check";
 import { requestIp } from "@/lib/auth-parts";
 import { createFileStore } from "@/lib/file-store";
 import { requireCustomer } from "./require-customer";
-import { markAsSolved, replyToRequest, sendNewRequest, type NewRequestErrors, type NewRequestInput } from "./requests";
+import { copySomeoneIn, markAsSolved, replyToRequest, sendNewRequest, type NewRequestErrors, type NewRequestInput } from "./requests";
 
 /** text: what was typed, after a refusal. */
 export type ReplyState = { text: string; error?: string };
@@ -25,6 +26,22 @@ export async function sendReplyAction(reference: string, _prev: ReplyState, form
   if (result.ok) sendPlaced({ db, workspace }, result.placed);
   refresh();
   return { text: "" };
+}
+
+/** email: what was typed, after a refusal. */
+export type AddSomeoneState = { email: string; error?: string };
+
+/**
+ * "Add" under "Add someone" on a request's page (#524): the page then shows them in "Copied in", or "We can't find that request" when it is no longer
+ * theirs.
+ */
+export async function addSomeoneAction(reference: string, _prev: AddSomeoneState, formData: FormData): Promise<AddSomeoneState> {
+  const { workspace, db, customer } = await requireCustomer();
+  const email = String(formData.get("email") ?? "");
+  const result = await copySomeoneIn({ db, customer }, { main: await getMainDb(), workspace }, String(reference), email);
+  if (!result.ok && result.error) return { email, error: result.error };
+  refresh();
+  return { email: "" };
 }
 
 /** "Mark as solved" on a request's page (#525): the page then shows it solved, or "We can't find that request" when it is no longer theirs. */
@@ -44,9 +61,9 @@ export type NewRequestState = { values: NewRequestInput; fieldErrors: NewRequest
 export async function sendNewRequestAction(prev: NewRequestState, formData: FormData): Promise<NewRequestState> {
   const { workspace, db, customer } = await requireCustomer();
   const field = (name: string) => String(formData.get(name) ?? "");
-  const values = { subject: field("subject"), message: field("message") };
+  const values = { cc: field("cc"), subject: field("subject"), message: field("message") };
   const botCheck = field("botCheck");
-  const deps = { files: { store: createFileStore(), workspace }, botCheck: createBotCheck(), ip: requestIp(await headers()) };
+  const deps = { main: await getMainDb(), workspace, files: { store: createFileStore(), workspace }, botCheck: createBotCheck(), ip: requestIp(await headers()) };
   const result = await sendNewRequest({ db, customer }, deps, { ...values, botCheck });
   if (!result.ok) {
     if ("problem" in result) return { values, fieldErrors: {}, problem: result.problem, checks: prev.checks + 1 };

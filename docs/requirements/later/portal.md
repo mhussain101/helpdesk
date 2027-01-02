@@ -55,7 +55,9 @@ from and what it replaced: `docs/requirements/archive/`.
   later replies by email, and still never see the request in the portal. [owner, 1 Jan 2027, #168] Someone a staff
   member took off that ticket can't be added again from the portal, as by email (`ccs.md`): "That address can't be
   copied in". On New request the CC field is checked before anything is saved: if an address is refused, the form names
-  it and nothing is sent. [#500, decisions 174, 177]
+  it and nothing is sent. [#500, decisions 174, 177] With several refused it names the first. An address typed twice
+  there counts once, and each person has a history line of their own. The sample ticket never has CCs, whoever it was
+  moved to, so every address is refused on it. [#524, decisions 524.1, 524.2, 524.4, 524.5]
 - **New request**: a button opens the form with their name and email filled in. No confirmation email, since they are
   signed in. The form has the web form's bot check (`web-form-and-held.md`), so that a script holding a login can't fill
   the inbox; replies have none, and nothing else limits what a signed-in customer sends. They get the usual receipt, as
@@ -117,7 +119,9 @@ from and what it replaced: `docs/requirements/archive/`.
   A held message that staff delete, or that expires after its 14 days, is gone from the customer's pages too. Their
   held requests are in their search results. [#500, decisions 170, 176]
 - **"Add someone" and "Mark as solved" on a held new request** are kept with it: those CCs are added when it is let
-  through, and "solved" shows to them only, so that let through it is a New ticket. [owner, 1 Jan 2027, #500]
+  through, and "solved" shows to them only, so that let through it is a New ticket. [owner, 1 Jan 2027, #500] So are
+  those typed in "CC" on the form; someone who can't be a CC any more by then is left out, as from a held email. [#524,
+  decision 524.5]
 - **An upload link**. An agent ticks "Include an upload link" in the reply box; that reply's email carries a button to a
   page for that one ticket, where the customer only chooses files and presses submit, without seeing the ticket's
   messages. Anything too big for email goes this way. [§1l; owner, 1 Jan 2027, #168]
@@ -279,7 +283,8 @@ of the wording before it, and that thing is the owner's only if the row says so.
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
   can't be copied in" for a staff member's address, the business's own, a suspended customer's, the sample
-  customer's and one a staff member took off that request (#500), without saying which. [#168, decision 142]
+  customer's and one a staff member took off that request (#500), without saying which. [#168, decision 142] With
+  nobody copied in, "Add someone" stands alone; while it is saved the button says "Adding". [#524, decision 524.3]
 - **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
   email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
   to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the bot check, with "Tick the box to show you're not a
@@ -287,7 +292,9 @@ of the wording before it, and that thing is the owner's only if the row says so.
   page opens with "Request sent. Your reference is **#105**."; a suspended customer's, which is held and has no
   reference, with "Request sent." While it is sent the button says "Sending request", and when the bot check can't be
   reached the card says what the web form's does (`web-form-and-held.md`, "Wording: the web form"). [#522] "Request sent"
-  is there again after a reload, and gone once they come to the page another way. [#522, decision 522.2]
+  is there again after a reload, and gone once they come to the page another way. [#522, decision 522.2] An address in
+  "CC" that is refused has the words of "Add someone", then the address: "That address can't be copied in:
+  sam@example.com"; with several, the first is named. [#524, decision 524.1]
 - **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
   message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
   attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg

@@ -258,7 +258,7 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
   `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
 - Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
   "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142),
-  "Sending test email", "Adding address", "Removing" (#203), "Adding domain", "Checking" (#205), "Saving" (#206), "Signing up" (#479), "Marking as solved" (#525).
+  "Sending test email", "Adding address", "Removing" (#203), "Adding domain", "Checking" (#205), "Saving" (#206), "Signing up" (#479), "Marking as solved" (#525), "Adding" (#524).
 - **Not available yet** (e.g. "Send the email again" during its one-minute wait): Unavailable, below, with the reason
   written under it.
 
@@ -928,7 +928,8 @@ customer page as in 3a, drawn at 390 px first.
   px, a paperclip), then **Send reply** (primary, full width, 50 px). Files upload when chosen, as in the staff
   reply box.
 - **Add someone** puts a field in the line's place: "Email address" with its help, then **Add** (primary, 44 px) and
-  **Cancel** (a text button). Escape cancels.
+  **Cancel** (a text button). Escape cancels. With nobody copied in the link stands alone, without "Copied in:". After
+  adding or cancelling, the cursor is on the link again (#524).
 - **The solved line** is a plain-information message box between the status and the messages. After **Mark as solved** the cursor goes to it, so that it is
   in view (#525).
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over

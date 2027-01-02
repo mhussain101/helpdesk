@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { customer, heldMessage, message, outgoingEmail, ticket, ticketFile, user } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, supportAddress, ticket, ticketCc, ticketFile, user } from "@/db/workspace-schema";
 import { send } from "@/features/customer-email/customer-email";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
@@ -18,6 +18,7 @@ import { deleteTicket, restoreTicket } from "@/features/tickets/deleted-tickets"
 import { reopenUndelivered } from "@/features/tickets/email-answers";
 import { createTicket } from "@/features/tickets/new-ticket";
 import { getTicket } from "@/features/tickets/open-ticket";
+import { makeSampleTicket } from "@/features/tickets/sample-ticket";
 import { addMessage, changeCustomer, changeTicket, type NewMessage, type TicketChange } from "@/features/tickets/staff-changes";
 import { NOT_CHECKED, NOT_TICKED, STAND_IN_PASS, type BotCheckResult } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
@@ -28,7 +29,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { bytes, CONTENT, testFiles, upload } from "@/test/files";
 import * as portal from "./requests";
-import { markAsSolved, openFile, openRequest, replyToRequest, sendNewRequest, type NewRequestInput, type PortalCustomer } from "./requests";
+import { copySomeoneIn, markAsSolved, openFile, openRequest, replyToRequest, sendNewRequest, type NewRequestInput, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -744,7 +745,7 @@ describe("a suspended customer's reply on a request's page", () => {
 
 /** Tom fills in New request and presses "Send request". box: what the bot check says of his box. */
 const ask = (more: Partial<NewRequestInput & { botCheck: string }> = {}, box: BotCheckResult = "passed") =>
-  sendNewRequest(tom, { files, ip: null, botCheck: async () => box }, { subject: "Cracked kettle lid", message: "It broke on Monday.", botCheck: STAND_IN_PASS, ...more });
+  sendNewRequest(tom, { main, workspace: by.workspace, files, ip: null, botCheck: async () => box }, { cc: "", subject: "Cracked kettle lid", message: "It broke on Monday.", botCheck: STAND_IN_PASS, ...more });
 /** The same, for one that became a ticket. */
 async function asked(more?: Partial<NewRequestInput>) {
   const result = await ask(more);
@@ -752,7 +753,7 @@ async function asked(more?: Partial<NewRequestInput>) {
   return { ...result.placed, id: result.placed.ticketId };
 }
 /** What there is at all: nothing may be added by a request that is refused. */
-const all = () => Promise.all([ticket, message, heldMessage, outgoingEmail].map((table) => acme.$count(table)));
+const all = () => Promise.all([ticket, message, heldMessage, outgoingEmail, customer].map((table) => acme.$count(table)));
 
 describe("a new request", () => {
   it("is first in My requests, as Open, with its message on its page", async () => {
@@ -828,11 +829,63 @@ describe("a new request", () => {
 
   it("asks the bot check only once the fields are right", async () => {
     const botCheck = vi.fn(async () => "passed" as const);
-    const send = (subject: string) => sendNewRequest(tom, { files, ip: "203.0.113.7", botCheck }, { subject, message: "Hi", botCheck: "token" });
+    const send = (subject: string) => sendNewRequest(tom, { main, workspace: by.workspace, files, ip: "203.0.113.7", botCheck }, { cc: "", subject, message: "Hi", botCheck: "token" });
     await send("");
     expect(botCheck).not.toHaveBeenCalled();
     await send("Lid");
     expect(botCheck.mock.calls).toEqual([["token", "203.0.113.7"]]);
+  });
+});
+
+describe("the CC field on a new request", () => {
+  const ccsOn = async ({ id }: Made) => {
+    const { ccs, thread } = (await getTicket(acme, id))!;
+    return { ccs: ccs.map(({ email }) => email), copied: thread.flatMap((entry) => (entry.kind === "copied_in" ? [[entry.customer, ...entry.ccs]] : [])) };
+  };
+
+  it("copies in everyone named there, in order, with a history line for each, and emails them nothing", async () => {
+    await typedIn("Hers", { email: "sam@example.com", name: "Sam Lee" });
+    const mails = by.mails.length;
+    const made = await asked({ cc: " Sam@Example.com ,ana@example.com,, sam@example.com, " });
+    expect(await ccsOn(made)).toEqual({ ccs: ["sam@example.com", "ana@example.com"], copied: [["Tom Baker", "Sam Lee"], ["Tom Baker", "ana@example.com"]] });
+    expect((await page(made)).copiedIn).toEqual(["sam@example.com", "ana@example.com"]);
+    await send(by, made.receipt as Exclude<typeof made.receipt, null>);
+    expect(by.mails.slice(mails).map(({ to, cc }) => [to, cc])).toEqual([["tom@example.com", undefined]]);
+  });
+
+  it("may be empty", async () => {
+    expect(await ccsOn(await asked({ cc: " , " }))).toEqual({ ccs: [], copied: [] });
+  });
+
+  it.each<[string, string, string, (() => Promise<unknown>)?]>([
+    ["one that isn't an address", "sam@example.com, ana@", "Enter a valid email address: ana@"],
+    ["two without a comma between them", "sam@example.com ana@example.com", "Enter a valid email address: sam@example.com ana@example.com"],
+    ["their own", "Tom@example.com", "That's your own address: tom@example.com"],
+    ["a staff member's", "sam@example.com, priya@example.com", "That address can't be copied in: priya@example.com"],
+    ["one of the business's own", "acme@mail.chatnow.help", "That address can't be copied in: acme@mail.chatnow.help"],
+    ["the sample customer's", "sample.customer@example.com", "That address can't be copied in: sample.customer@example.com"],
+    ["a suspended customer's", "ana@example.com", "That address can't be copied in: ana@example.com", async () => {
+      await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" });
+      await suspendCustomer(acme, priya, await idOf("ana@example.com"));
+    }],
+    ["an eleventh", Array.from({ length: 11 }, (_, n) => `cc${n}@example.com`).join(","), "A request can have at most 10 people copied in"],
+  ])("refuses %s by name, and nothing is saved or sent", async (_, cc, error, first) => {
+    await first?.();
+    const before = await all();
+    const botCheck = vi.fn(async () => "passed" as const);
+    const sent = sendNewRequest(tom, { main, workspace: by.workspace, files, ip: null, botCheck }, { cc, subject: "Lid", message: "Hi", botCheck: "token" });
+    expect(await sent).toEqual({ ok: false, fieldErrors: { cc: error } });
+    expect(botCheck).not.toHaveBeenCalled();
+    expect(await all()).toEqual(before);
+  });
+
+  it("takes 10 people, one of them named twice", async () => {
+    const ten = Array.from({ length: 10 }, (_, n) => `cc${n}@example.com`);
+    expect((await ccsOn(await asked({ cc: [...ten, ten[0]].join(", ") }))).ccs).toEqual(ten);
+  });
+
+  it("is refused together with the other fields", async () => {
+    expect(await ask({ cc: "ana@", subject: "", botCheck: "" })).toEqual({ ok: false, fieldErrors: { cc: "Enter a valid email address: ana@", subject: "Enter a subject", botCheck: NOT_TICKED } });
   });
 });
 
@@ -846,8 +899,8 @@ describe("a suspended customer's new request", () => {
   it("is held for 14 days, with no ticket, receipt or email to staff", async () => {
     const before = await all();
     expect(await ask()).toEqual({ ok: true, placed: null });
-    const [tickets, messages, heldBefore, emails] = before;
-    expect(await all()).toEqual([tickets, messages, heldBefore + 1, emails]);
+    const [tickets, messages, heldBefore, ...rest] = before;
+    expect(await all()).toEqual([tickets, messages, heldBefore + 1, ...rest]);
     const [row] = await held();
     expect(row).toMatchObject({ subject: "Cracked kettle lid", senderName: "Tom Baker", senderEmail: "tom@example.com", reason: "suspended_customer", daysLeft: 14 });
     expect(await openHeldMessage(acme, priya, row.id)).toMatchObject({ state: "held", message: { body: "It broke on Monday.", byEmail: false, fromPortal: true } });
@@ -875,6 +928,37 @@ describe("a suspended customer's new request", () => {
       { kind: "created", customer: "Tom Baker", at: sentAt },
       { kind: "let_through", actorId: "u-priya" },
     ]);
+    expect(await held()).toEqual([]);
+  });
+
+  it("keeps who it copies in, who are on its ticket once it is let through, and nobody before", async () => {
+    await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" });
+    const people = await acme.$count(customer);
+    await ask({ cc: "sam@example.com, ana@example.com" });
+    expect(await acme.$count(customer)).toBe(people);
+    const letThroughAt = later();
+    const made = await ticketFromHeldMessage(acme, files, priya, (await held())[0].id);
+    if (!made.ok || !made.ticketId) throw new Error("Not made");
+    const { ccs, thread } = (await getTicket(acme, made.ticketId))!;
+    expect(ccs.map(({ email }) => email)).toEqual(["sam@example.com", "ana@example.com"]);
+    expect(thread.filter((entry) => entry.kind === "copied_in")).toMatchObject([
+      { customer: "Tom Baker", ccs: ["sam@example.com"], at: letThroughAt },
+      { customer: "Tom Baker", ccs: ["Ana Diaz"], at: letThroughAt },
+    ]);
+  });
+
+  it("keeps who it copies in when the suspension is lifted, but for one who can't be a CC by then", async () => {
+    await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" });
+    await ask({ cc: "sam@example.com, ana@example.com" });
+    await suspendCustomer(acme, priya, await idOf("ana@example.com"));
+    later();
+    const lifted = await liftSuspension(acme, files, priya, tom.customer.id);
+    if (!lifted.ok) throw new Error(`Refused: ${lifted.status}`);
+    expect((await getTicket(acme, lifted.placed[0].ticketId))!.ccs.map(({ email }) => email)).toEqual(["sam@example.com"]);
+  });
+
+  it("is refused for an address in CC that can't be copied in, and isn't held", async () => {
+    expect(await ask({ cc: "priya@example.com" })).toEqual({ ok: false, fieldErrors: { cc: "That address can't be copied in: priya@example.com" } });
     expect(await held()).toEqual([]);
   });
 
@@ -1002,6 +1086,125 @@ describe("Mark as solved", () => {
   });
 });
 
+describe("Add someone", () => {
+  const copySam = (on: Made, email = "sam@example.com", reader = tom) => copySomeoneIn(reader, { main, workspace: by.workspace }, String(on.number), email);
+  /** Who staff see among the ticket's CCs, and the lines of its history after the one that made it. */
+  const forStaffOn = async ({ id }: Made) => {
+    const { ccs, thread } = (await getTicket(acme, id))!;
+    return { ccs: ccs.map(({ name, email }) => name ?? email), lines: thread.filter((entry) => entry.kind !== "message" && entry.kind !== "created") };
+  };
+
+  it("copies in a known customer at once, whatever the capitals, with the line an email that copies them in writes", async () => {
+    await typedIn("Hers", { email: "sam@example.com", name: "Sam Lee" });
+    const lid = await typedIn("Lid");
+    const at = later();
+    expect(await copySam(lid, " Sam@Example.com ")).toEqual({ ok: true });
+    expect((await page(lid)).copiedIn).toEqual(["sam@example.com"]);
+    expect(await forStaffOn(lid)).toEqual({ ccs: ["Sam Lee"], lines: [{ kind: "copied_in", id: expect.any(String), customer: "Tom Baker", ccs: ["Sam Lee"], at }] });
+  });
+
+  it("makes a new address a customer with no name, after those who are copied in already", async () => {
+    const lid = await typedIn("Lid");
+    for (const email of ["zoe@example.com", "ana@example.com"]) expect(await copySam(lid, email)).toEqual({ ok: true });
+    expect((await page(lid)).copiedIn).toEqual(["zoe@example.com", "ana@example.com"]);
+    expect((await forStaffOn(lid)).ccs).toEqual(["zoe@example.com", "ana@example.com"]);
+    expect((await acme.select().from(customer).where(eq(customer.email, "ana@example.com")))[0]).toMatchObject({ name: null });
+  });
+
+  it.each<[string, string, string, ((lid: Made) => Promise<unknown>)?]>([
+    ["no address", " ", "Enter an email address"],
+    ["one that isn't an address", "sam@", "Enter a valid email address"],
+    ["their own", "TOM@example.com", "That's your own address"],
+    ["one who is copied in already", "Sam@example.com", "sam@example.com is already copied in", (lid) => copySam(lid)],
+    ["one who is copied in already and was suspended since", "sam@example.com", "sam@example.com is already copied in", async (lid) => {
+      await copySam(lid);
+      await suspendCustomer(acme, priya, await idOf("sam@example.com"));
+    }],
+    ["a staff member's", "Priya@example.com", "That address can't be copied in"],
+    ["the business's built-in address", "acme@mail.chatnow.help", "That address can't be copied in"],
+    ["one of its support addresses", "help@acme.example", "That address can't be copied in", () => acme.insert(supportAddress).values({ address: "help@acme.example" })],
+    ["a suspended customer's", "ana@example.com", "That address can't be copied in", async () => {
+      await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" });
+      await suspendCustomer(acme, priya, await idOf("ana@example.com"));
+    }],
+    ["the sample customer's", "sample.customer@example.com", "That address can't be copied in"],
+    ["one that staff took off the request", "sam@example.com", "That address can't be copied in", async (lid) => {
+      await copySam(lid);
+      await removeCc(acme, priya, lid.id, await idOf("sam@example.com"));
+    }],
+  ])("refuses %s in its own words, and saves nothing", async (_, email, error, first) => {
+    const lid = await typedIn("Lid");
+    await first?.(lid);
+    const everything = async () => [await getTicket(acme, lid.id), await page(lid), await acme.$count(customer)];
+    const before = await everything();
+    later();
+    expect(await copySam(lid, email)).toEqual({ ok: false, error });
+    expect(await everything()).toEqual(before);
+  });
+
+  it("stops at 10 people, also when two are added at once, and the eleventh becomes no customer", async () => {
+    const lid = await typedIn("Lid");
+    for (let n = 1; n <= 9; n++) await copySam(lid, `cc${n}@example.com`);
+    const full = { ok: false, error: "A request can have at most 10 people copied in" };
+    const together = await Promise.all([copySam(lid, "cc10@example.com"), copySam(lid, "cc11@example.com")]);
+    expect(together).toContainEqual({ ok: true });
+    expect(together).toContainEqual(full);
+    expect((await page(lid)).copiedIn).toHaveLength(10);
+    expect(await acme.$count(customer)).toBe(11);
+    expect(await copySam(lid, "cc1@example.com")).toEqual({ ok: false, error: "cc1@example.com is already copied in" });
+  });
+
+  it("copies nobody in on the sample ticket, which staff moved to them", async () => {
+    const { id } = (await makeSampleTicket(acme, { ownerId: "u-priya" }))!;
+    await typedIn("Lid");
+    await changeCustomer(acme, priya, id, { customerId: tom.customer.id });
+    const { number } = (await getTicket(acme, id))!;
+    expect(await copySam({ id, number })).toEqual({ ok: false, error: "That address can't be copied in" });
+    expect((await page({ id, number })).copiedIn).toEqual([]);
+  });
+
+  it("leaves the status and the request's place in the list as they are, on a solved one too", async () => {
+    const lid = await typedIn("Lid");
+    await change(lid, "status", "solved");
+    later();
+    await typedIn("Cups");
+    const before = await myRequests(tom);
+    later();
+    expect(await copySam(lid)).toEqual({ ok: true });
+    expect(await myRequests(tom)).toEqual(before);
+  });
+
+  it("emails nobody then, and the agent's next reply goes to the customer with them copied", async () => {
+    await acme.update(user).set({ ticketEmails: true });
+    const lid = await typedIn("Lid");
+    const before = [by.mails.length, await acme.$count(outgoingEmail)];
+    await copySam(lid);
+    expect([by.mails.length, await acme.$count(outgoingEmail)]).toEqual(before);
+
+    const { email } = await reply(lid, "A new lid is on its way.");
+    if (!email || email.refused) throw new Error("Refused before it was tried");
+    await send(by, email);
+    expect(by.mails.slice(before[0])).toMatchObject([{ to: "tom@example.com", cc: ["sam@example.com"] }]);
+  });
+
+  it("is real for a suspended customer, with its line, and holds and emails nothing", async () => {
+    const lid = await typedIn("Lid");
+    await suspendCustomer(acme, priya, tom.customer.id);
+    const before = [by.mails.length, await acme.$count(outgoingEmail)];
+    expect(await copySam(lid)).toEqual({ ok: true });
+    expect(await forStaffOn(lid)).toMatchObject({ ccs: ["sam@example.com"], lines: [{ kind: "copied_in", customer: "Tom Baker", ccs: ["sam@example.com"] }] });
+    expect([by.mails.length, await acme.$count(outgoingEmail), await acme.$count(heldMessage)]).toEqual([...before, 0]);
+  });
+
+  it("doesn't show the request to the person copied in", async () => {
+    const sam = await signedInAs("Sam", "Lee");
+    const lid = await typedIn("Lid");
+    await copySam(lid);
+    expect(await openRequest(sam, String(lid.number))).toBeNull();
+    expect(await subjects(sam)).toEqual([]);
+  });
+});
+
 it("shows nothing of an internal note, a file on it or a history line, in the list or on the page", async () => {
   const lid = await typedIn("Lid");
   await add(lid, { kind: "note", body: "Secret: he always complains" }, { files: await attached("secret.pdf") });
@@ -1038,6 +1241,11 @@ describe("the wall", () => {
     },
     openRequest: { ask: (reference) => openRequest(tom, reference), his: expect.objectContaining({ subject: "His" }), refused: null },
     openFile: { ask: async (reference) => openFile(tom, files, await fileOn(reference)), his: expect.stringContaining("/api/file-store?"), refused: null },
+    copySomeoneIn: {
+      ask: (reference) => copySomeoneIn(tom, { main, workspace: by.workspace }, reference, "sam@example.com"),
+      his: { ok: true },
+      refused: { ok: false, error: null },
+    },
     markAsSolved: { ask: (reference) => markAsSolved(tom, reference), his: true, refused: false },
     replyToRequest: {
       ask: (reference) => replyToRequest(tom, files, reference, "Any news?"),
@@ -1094,15 +1302,18 @@ describe("the wall", () => {
     });
   });
 
-  it.each(cases)("lets no reply or Mark as solved on %s change anything, from a suspended customer either", async (_, made) => {
+  it.each(cases)("lets no reply, Add someone or Mark as solved on %s change anything, from a suspended customer either", async (_, made) => {
     const reference = await made();
-    const everything = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.$count(heldMessage)]);
+    const everything = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.select().from(ticketCc), acme.$count(customer), acme.$count(heldMessage)]);
+    const copySam = () => copySomeoneIn(tom, { main, workspace: by.workspace }, reference, "sam@example.com");
     const before = await everything();
     await replyToRequest(tom, files, reference, "Any news?");
     await markAsSolved(tom, reference);
+    await copySam();
     await suspendCustomer(acme, priya, tom.customer.id);
     expect(await replyToRequest(tom, files, reference, "Any news?")).toEqual({ ok: false, error: null });
     expect(await markAsSolved(tom, reference)).toBe(false);
+    expect(await copySam()).toEqual({ ok: false, error: null });
     expect(await everything()).toEqual(before);
   });
 

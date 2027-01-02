@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
+import { senderNameOf } from "@/features/customer-email/sender";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { botCheckBox } from "@/features/web-form/bot-check";
 import { publicWorkspace } from "@/features/workspaces/public-workspace";
@@ -26,7 +27,7 @@ async function NewRequest() {
   const { workspace, customer } = await requireCustomer();
   return (
     <PublicPage title={TITLE} business={workspace.name} back={{ href: "/portal", label: "My requests" }}>
-      <NewRequestForm from={{ name: customer.name, email: customer.email }} box={botCheckBox()} />
+      <NewRequestForm from={{ name: customer.name, email: customer.email }} senderName={senderNameOf(workspace)} box={botCheckBox()} />
     </PublicPage>
   );
 }

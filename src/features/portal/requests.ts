@@ -5,15 +5,16 @@
 // What a customer reads is chosen here, column by column, and never taken from the staff's read of a ticket (getTicket): something
 // that staff get later doesn't show to customers unless it is added here too.
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { customer, heldMessage, message, ticket, ticketCc, ticketFile, user, type LeftOut } from "@/db/workspace-schema";
+import { CCS_MAX, customer, heldMessage, message, ticket, ticketCc, ticketFile, user, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { senderNameOf } from "@/features/customer-email/sender";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
-import { customerName, emailOf, isId } from "@/features/customers/customers";
+import { customerName, emailInput, emailOf, isId } from "@/features/customers/customers";
 import { fileLink, filesOn, type FileDeps, type ShownFile } from "@/features/files/files";
 import { heldAsSuspended } from "@/features/held-messages/held-messages";
 import { hasWord, numberIn } from "@/features/search/search";
 import { searchWords } from "@/features/search/search-text";
+import { addCcAsCustomer, whyCustomerCannotAdd, type CustomersCcRefusal, type Helpdesk } from "@/features/tickets/ccs";
 import type { TicketStatus } from "@/features/tickets/labels";
 import { place, type Placed } from "@/features/tickets/place";
 import { openForChange, solvedByItsCustomer, statusMovedAt } from "@/features/tickets/ticket-change";
@@ -184,7 +185,7 @@ async function lockSender(tx: Pick<WorkspaceDb, "select">, reader: PortalCustome
 }
 
 /** Holds what a suspended customer sends (#186). */
-async function hold(tx: Pick<WorkspaceDb, "insert">, sender: typeof customer.$inferSelect, held: { subject: string; body: string } & ({ answersTicketId: string } | { portalRequest: true }), now: Date) {
+async function hold(tx: Pick<WorkspaceDb, "insert">, sender: typeof customer.$inferSelect, held: { subject: string; body: string } & ({ answersTicketId: string } | { portalRequest: true; copied: string[] }), now: Date) {
   await tx.insert(heldMessage).values({ senderName: sender.name ?? "", senderEmail: emailOf(sender.email), receivedAt: now, ...held, ...heldAsSuspended(sender.id, now) });
 }
 
@@ -208,15 +209,37 @@ export async function replyToRequest(reader: PortalCustomer, files: FileDeps, re
       await hold(tx, sender, { subject, body: reply.data, answersTicketId }, now);
       return { ok: true as const, placed: null };
     }
-    const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: number, subject, body: reply.data }, { now, provesAddress: false });
+    const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: number, subject, body: reply.data, copied: [] }, { now, provesAddress: false });
     return { ok: true as const, placed };
   });
 }
 
-export type NewRequestInput = { subject: string; message: string };
+/** cc: the addresses to copy in, as typed, with commas between them. */
+export type NewRequestInput = { cc: string; subject: string; message: string };
 export type NewRequestErrors = Partial<Record<keyof NewRequestInput | "botCheck", string>>;
 /** placed: as a reply's. problem: a refusal that isn't about one field. */
 export type NewRequestResult = { ok: true; placed: Placed | null } | { ok: false; fieldErrors: NewRequestErrors } | { ok: false; problem: string };
+
+/** What a customer is told of an address (in lower case) that they can't copy in. */
+const CC_REFUSALS: Record<CustomersCcRefusal, (address: string) => string> = {
+  own: () => "That's your own address",
+  already: (address) => `${address} is already copied in`,
+  full: () => `A request can have at most ${CCS_MAX} people copied in`,
+  cannot: () => "That address can't be copied in",
+};
+
+/** The CC field of a new request: who it copies in, each once; or the first address that can't be, by name, as there may be several (decision 524.1). */
+async function readCc(reader: PortalCustomer, helpdesk: Helpdesk, raw: string): Promise<{ ok: true; copied: string[] } | { ok: false; error: string }> {
+  const copied = [...new Set(raw.split(",").map(emailOf).filter(Boolean))];
+  if (copied.length > CCS_MAX) return { ok: false, error: CC_REFUSALS.full("") };
+  for (const address of copied) {
+    const email = emailInput.safeParse(address);
+    if (!email.success) return { ok: false, error: `${email.error.issues[0].message}: ${address}` };
+    const refusal = await whyCustomerCannotAdd(reader.db, helpdesk, { id: null, customerId: reader.customer.id }, address);
+    if (refusal) return { ok: false, error: `${CC_REFUSALS[refusal](address)}: ${address}` };
+  }
+  return { ok: true, copied };
+}
 
 const newMessageInput = messageInput("Enter a message");
 
@@ -227,14 +250,16 @@ const newMessageInput = messageInput("Enter a message");
  */
 export async function sendNewRequest(
   reader: PortalCustomer,
-  { files, botCheck, ip }: { files: FileDeps; botCheck: BotCheck; ip: string | null },
+  { files, botCheck, ip, ...helpdesk }: Helpdesk & { files: FileDeps; botCheck: BotCheck; ip: string | null },
   raw: NewRequestInput & { botCheck: string },
   now = new Date(),
 ): Promise<NewRequestResult> {
   const subject = subjectInput.safeParse(raw.subject.trim());
   const body = newMessageInput.safeParse(typed(raw.message));
-  if (!subject.success || !body.success || !raw.botCheck) {
+  const cc = await readCc(reader, helpdesk, raw.cc);
+  if (!cc.ok || !subject.success || !body.success || !raw.botCheck) {
     const fieldErrors: NewRequestErrors = {};
+    if (!cc.ok) fieldErrors.cc = cc.error;
     if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
     if (!body.success) fieldErrors.message = body.error.issues[0].message;
     if (!raw.botCheck) fieldErrors.botCheck = NOT_TICKED;
@@ -244,7 +269,7 @@ export async function sendNewRequest(
   if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
   if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };
 
-  const request = { subject: subject.data, body: body.data };
+  const request = { subject: subject.data, body: body.data, copied: cc.copied };
   return reader.db.transaction(async (tx) => {
     const sender = await lockSender(tx, reader);
     if (sender.suspendedAt) {
@@ -272,5 +297,28 @@ export async function markAsSolved(reader: PortalCustomer, reference: string): P
     const at = await open.change({ status: "solved" });
     await at.line({ kind: "solved_by_customer", from: status, by: { customerId: reader.customer.id } });
     return true;
+  });
+}
+
+/** error: what is wrong with the address, or null: "We can't find that request". */
+export type CopyInResult = { ok: true } | { ok: false; error: string | null };
+
+/**
+ * "Add someone" on one of their requests (#524): the address is a CC of the ticket at once, with the history line that an email which copies them in
+ * writes, and nobody is emailed. A suspended customer's is real too (decision 163).
+ */
+export async function copySomeoneIn(reader: PortalCustomer, helpdesk: Helpdesk, reference: string, rawEmail: string): Promise<CopyInResult> {
+  const address = emailOf(rawEmail);
+  if (!address) return { ok: false, error: "Enter an email address" };
+  const email = emailInput.safeParse(address);
+  if (!email.success) return { ok: false, error: email.error.issues[0].message };
+  const number = numberOf(reference);
+  if (number === null) return { ok: false, error: null };
+  return reader.db.transaction(async (tx) => {
+    const theirs = await lockTheirs(tx, reader, number);
+    const open = theirs ? await openForChange(tx, theirs.id) : "missing";
+    if (open === "missing" || open === "deleted") return { ok: false as const, error: null };
+    const refusal = await addCcAsCustomer(tx, helpdesk, open, address);
+    return refusal ? { ok: false as const, error: CC_REFUSALS[refusal](address) } : { ok: true as const };
   });
 }
