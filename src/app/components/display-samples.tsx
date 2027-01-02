@@ -26,6 +26,7 @@ import {
 import { ListMenu } from "@/components/list-menu";
 import { Logo } from "@/components/logo";
 import { ReadOnlyValue } from "@/components/read-only-value";
+import { SearchBox } from "@/components/search-box";
 import { CcTag, PriorityMark, RequestStatusBadge, StatusBadge } from "@/components/ticket-marks";
 import { Button, Card, Notice, PageBanner, Pill } from "@/components/ui";
 import { REQUEST_STATUS_LABELS } from "@/features/portal/request-status";
@@ -227,6 +228,17 @@ export function LayoutSamples() {
         </Sample>
         <Sample caption="Opens from the right">
           <ListMenu label="Sort" current="Updated" items={choices("sort", ["Updated", "Created"])} align="right" />
+        </Sample>
+        <Sample caption="On a customer's page">
+          <ListMenu label="Status" current="Solved" items={choices("request-status", ["Solved", "Open"])} size="page" />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="SearchBox">
+        <Sample caption="In the app">
+          <SearchBox value="" />
+        </Sample>
+        <Sample caption="On a customer's page">
+          <SearchBox value="" by="customer" />
         </Sample>
       </ComponentSamples>
       <ComponentSamples name="CustomerMenu">

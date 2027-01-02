@@ -21,12 +21,13 @@ Steps:
 1. As the owner, click "New ticket" and create one for Tom's address with subject `Cracked kettle lid`. Reply `A new lid is on its way.`
    with the status it sets changed to "Solved". Then create one for Tom's address with subject `Kettle too loud`.
 2. As Tom, open "My requests". Type `kett lid` in the search box and wait. Then type `on its way` in its place, then `#2`.
-3. Type `kettle` in its place. Click "Status: All" and choose "Solved".
+3. Type `kettle lid` in its place and, without waiting, choose "Solved" in the status menu. Choose "All" and, without waiting, type `kettle`
+   in the box. Wait, then choose "Solved".
 4. Reload the page. Open the request, then go back with the browser's back button.
 5. Type `kettel` in the box's place. Click "Clear search" under the message.
 6. Choose "Awaiting your reply" in the status menu, then "All".
 
-Expected: Step 2: both requests at first; then only "Cracked kettle lid", three times, each a moment after you stop typing. Step 3: both
-for "kettle", then only "Cracked kettle lid". Step 4: the search, "Status: Solved" and the one request are still there, both times.
+Expected: Step 2: both requests at first; then only "Cracked kettle lid", three times, each a moment after you stop typing. Step 3: the
+search and the status are both kept each time: "Cracked kettle lid", then both requests, then "Cracked kettle lid" again. Step 4: the search, "Status: Solved" and the one request are still there, both times.
 Step 5: "No requests match "kettel"."; then the box is empty and the one solved request shows. Step 6: "No requests awaiting your reply.",
 then both requests. Nothing sticks out at the side.

@@ -1,6 +1,7 @@
 // Search (#91, TKT-08, baseline §1d): one box finds tickets, by number or by the words in their subject and messages,
 // internal notes included, and customers by name or email. Postgres's own full-text search, no other service. It takes
 // the signed-in staff member's own workspace database (requireWorkspace), so nothing from another workspace is found.
+// A customer's search of their own requests (#520, src/features/portal/requests.ts) is another query, which shares hasWord and numberIn.
 import { and, count, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { customer, message, ticket, wordsOf } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";

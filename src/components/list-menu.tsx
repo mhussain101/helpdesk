@@ -15,7 +15,8 @@ export type ListMenuItem = { label: string; href: string; chosen: boolean; apart
 
 /**
  * label: "Status". current: the chosen one's short name, "All". align: the edge of the button the menu hangs from.
- * size: "page" outside the app, where the menu is as wide as its button.
+ * size: "page" outside the app, where the menu is as wide as its button. onChoose: goes to the item at this place in the link's stead, but for
+ * a new tab.
  */
 export function ListMenu({
   label,
@@ -23,12 +24,14 @@ export function ListMenu({
   items,
   align = "left",
   size = "menu",
+  onChoose,
 }: {
   label: string;
   current: string;
   items: ListMenuItem[];
   align?: "left" | "right";
   size?: Exclude<FieldSize, "app">;
+  onChoose?: (index: number) => void;
 }) {
   const page = size === "page";
   const { open, close, box, buttonProps, menuProps } = useMenu();
@@ -53,7 +56,7 @@ export function ListMenu({
             align === "left" ? "left-0" : "right-0"
           }`}
         >
-          {items.map((item) => (
+          {items.map((item, index) => (
             <Fragment key={item.href}>
               {item.apart && <li role="separator" className="mx-1 my-1 border-t border-line" />}
               <li role="none">
@@ -63,6 +66,11 @@ export function ListMenu({
                   aria-checked={item.chosen}
                   tabIndex={-1}
                   onClick={() => close(true)}
+                  onNavigate={(event) => {
+                    if (!onChoose) return;
+                    event.preventDefault();
+                    onChoose(index);
+                  }}
                   className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 font-semibold text-ink hover:bg-selected-row focus-visible:bg-selected-row ${
                     page ? "h-11 text-base" : "h-10 text-sm max-md:h-11"
                   } ${focusRing}`}

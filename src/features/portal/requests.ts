@@ -16,7 +16,7 @@ import type { TicketStatus } from "@/features/tickets/labels";
 import { statusMovedAt } from "@/features/tickets/ticket-change";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";
-import { AT_A_TIME, requestsView, type RequestsView } from "./requests-view";
+import { AT_A_TIME, type RequestsView } from "./requests-view";
 
 /** The signed-in customer, in the database of the workspace they are signed in at. */
 export type PortalCustomer = { db: WorkspaceDb; customer: Pick<SignedInCustomer, "id"> };
@@ -55,7 +55,7 @@ const withWord = (db: WorkspaceDb, word: string) =>
  * Their requests, the last updated first: all of them, or those with the status asked for, or that a search finds by the staff search's rules for
  * words (tickets.md, "Search"). The one whose reference is searched for comes before the rest.
  */
-export async function myRequests(reader: PortalCustomer, { q, status, show }: RequestsView = requestsView({})): Promise<MyRequests> {
+export async function myRequests(reader: PortalCustomer, { q, status, show }: RequestsView): Promise<MyRequests> {
   const { db } = reader;
   const words = searchWords(q);
   // Only symbols: nothing has them. Without this, "every word" would be true of every request.

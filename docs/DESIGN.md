@@ -902,7 +902,7 @@ customer page as in 3a, drawn at 390 px first.
   their name in semibold and email in 13 px `muted` above a 1 px `line` rule, then My requests, Profile and Sign out
   as 44 px rows; the current page has the `selected-row` fill.
 - **My requests**: the title; **New request** (primary, full width, 50 px, a plus); the search box (46 px, a
-  magnifier inside on the left) and under it the status menu, each full width; then one card holding the requests as
+  magnifier inside on the left) and under it the status menu (46 px, its choices as wide as it), each full width; then one card holding the requests as
   rows with a 1 px `line` rule between them. A row is a link: the subject in 16 px semibold, then the reference and
   the last update in 13 px `muted` on the left and the status pill on the right. **Show more** (outline, 44 px) sits
   under the card. Results show as they type, after a short pause. An empty list is one line in a card, with **Clear

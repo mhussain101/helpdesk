@@ -22,14 +22,16 @@ const useShortcut = () =>
   );
 
 const BOXES = {
-  staff: { label: "Search tickets and customers", look: `${heights.app} pl-3 text-sm max-md:text-base` },
-  customer: { label: "Search your requests", look: `${heights.page} pl-4 text-base` },
+  staff: { label: "Search tickets and customers", hasShortcut: true, look: `${heights.app} pl-3 text-sm max-md:text-base` },
+  customer: { label: "Search your requests", hasShortcut: false, look: `${heights.page} pl-4 text-base` },
 };
 
-/** value: the search in the URL, "" for none. by: whose page it is on; only staff have the shortcut. */
-export function SearchBox({ value, by = "staff" }: { value: string; by?: keyof typeof BOXES }) {
-  const { label, look } = BOXES[by];
-  const hasShortcut = by === "staff";
+/**
+ * value: the search in the URL, "" for none. by: whose page it is on; only staff have the shortcut.
+ * onSearch: puts a search in the URL, for a page that has something else to keep with it.
+ */
+export function SearchBox({ value, by = "staff", onSearch }: { value: string; by?: keyof typeof BOXES; onSearch?: (q: string, how: "push" | "replace") => void }) {
+  const { label, hasShortcut, look } = BOXES[by];
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -71,12 +73,11 @@ export function SearchBox({ value, by = "staff" }: { value: string; by?: keyof t
     if (q === (sent.at(-1) ?? value)) return;
     setSent([...sent, q]);
     const url = new URL(window.location.href);
-    const changing = url.searchParams.has("q") && q;
+    const how = url.searchParams.has("q") && q ? "replace" : "push";
+    if (onSearch) return onSearch(q, how);
     if (q) url.searchParams.set("q", q);
     else url.searchParams.delete("q");
-    // My requests: how many show starts again with each search.
-    url.searchParams.delete("show");
-    router[changing ? "replace" : "push"](`${url.pathname}${url.search}`, { scroll: false });
+    router[how](`${url.pathname}${url.search}`, { scroll: false });
   };
 
   const change = (typed: string) => {

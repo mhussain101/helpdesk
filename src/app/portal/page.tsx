@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ListMenu } from "@/components/list-menu";
 import { PublicPage } from "@/components/public-page";
-import { SearchBox } from "@/components/search-box";
+import { RequestFilters } from "@/components/request-filters";
 import { RequestStatusBadge } from "@/components/ticket-marks";
 import { ButtonLink, Card } from "@/components/ui";
-import { REQUEST_STATUS_LABELS } from "@/features/portal/request-status";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { myRequests, type RequestRow } from "@/features/portal/requests";
-import { AT_A_TIME, foundLine, nothingIn, REQUEST_STATUSES, requestsHref, requestsView, type RequestsView } from "@/features/portal/requests-view";
+import { AT_A_TIME, nothingIn, requestsFoundLine, requestsHref, requestsView } from "@/features/portal/requests-view";
 import { ticketTime } from "@/features/tickets/tickets";
 import { publicWorkspace } from "@/features/workspaces/public-workspace";
 
@@ -41,13 +39,10 @@ async function MyRequests({ searchParams }: { searchParams: Search }) {
   const { requests, showMore } = await myRequests(reader, view);
   return (
     <PublicPage title={TITLE} business={workspace.name}>
-      <div className="mt-6 flex w-full max-w-115 flex-col gap-3 md:mt-7">
-        <SearchBox by="customer" value={view.q} />
-        <ListMenu label="Status" size="page" {...statusMenu(view)} />
-      </div>
+      <RequestFilters view={view} />
       {/* Always on the page, empty with no search, so that each new count is read out. */}
       <p role="status" className="sr-only">
-        {view.q && foundLine(requests.length, showMore !== null)}
+        {view.q && requestsFoundLine(requests.length, showMore !== null)}
       </p>
       {requests.length === 0 ? (
         <Card className="mt-5 flex flex-col items-center gap-4">
@@ -75,19 +70,6 @@ async function MyRequests({ searchParams }: { searchParams: Search }) {
       )}
     </PublicPage>
   );
-}
-
-/** "Status: All" and its choices. Choosing one keeps the search, and starts at the first 20 again. */
-function statusMenu(view: RequestsView) {
-  const name = (status: RequestsView["status"]) => (status ? REQUEST_STATUS_LABELS[status] : "All");
-  return {
-    current: name(view.status),
-    items: [null, ...REQUEST_STATUSES].map((status) => ({
-      label: name(status),
-      href: requestsHref({ ...view, status, show: AT_A_TIME }),
-      chosen: status === view.status,
-    })),
-  };
 }
 
 function Row({ request: { number, subject, status, lastUpdate }, timezone }: { request: RequestRow; timezone: string }) {

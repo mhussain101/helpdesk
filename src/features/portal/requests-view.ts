@@ -49,7 +49,7 @@ export function nothingIn({ q, status }: RequestsView): string {
 }
 
 /** What a screen reader is told of a search, as staff's box tells them. more: there are more than these. */
-export function foundLine(shown: number, more: boolean): string {
+export function requestsFoundLine(shown: number, more: boolean): string {
   if (!shown) return "No requests found";
   return `${more ? "More than " : ""}${shown} ${shown === 1 ? "request" : "requests"} found`;
 }

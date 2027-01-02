@@ -142,6 +142,16 @@ test("a customer searches their requests, chooses a status and clears the search
   await box.fill("kettle");
   await expect(requestRows(customer)).toHaveCount(2);
 
+  // A status chosen before the search has run keeps it, and a search typed before the status has come keeps that.
+  await box.fill("kettle lid");
+  await choose("All", "Solved");
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal?q=kettle+lid&status=solved`);
+  await status("Solved").click();
+  await customer.getByRole("menuitemradio", { name: "All", exact: true }).click();
+  await box.fill("kettle");
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal?q=kettle`);
+  await expect(requestRows(customer)).toHaveCount(2);
+
   await choose("All", "Solved");
   await expect(requestRows(customer)).toHaveCount(1);
   await expect(requestRows(customer)).toContainText("Cracked kettle lid");

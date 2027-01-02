@@ -23,7 +23,7 @@ import { CONTENT, testFiles, upload } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import * as portal from "./requests";
 import { openRequest, type PortalCustomer } from "./requests";
-import { foundLine, nothingIn, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
+import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
 const MINUTE = 60_000;
@@ -309,7 +309,7 @@ it.each<[RequestsAsked, string]>([
 });
 
 it("tells a screen reader how many a search found", () => {
-  expect([foundLine(0, false), foundLine(1, false), foundLine(2, false), foundLine(20, true)]).toEqual([
+  expect([requestsFoundLine(0, false), requestsFoundLine(1, false), requestsFoundLine(2, false), requestsFoundLine(20, true)]).toEqual([
     "No requests found",
     "1 request found",
     "2 requests found",
