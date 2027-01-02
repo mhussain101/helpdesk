@@ -59,8 +59,7 @@ export async function tick(context: Context): Promise<void> {
   const look: Look = { ...context, news: startNews(), next: () => (next ??= findNext(context)) };
   let complete = false;
   try {
-    await lookAtAll(look);
-    complete = true;
+    complete = await lookAtAll(look);
   } finally {
     // Whatever goes wrong with Slack, the batches carry on.
     await tellSlack(look, complete).catch((error) => context.log(`Slack: the next run tries again: ${error}`));
@@ -88,13 +87,17 @@ async function findNext({ github, onBoard, log }: Context): Promise<Next | null>
   }
 }
 
-async function lookAtAll(context: Look): Promise<void> {
+/** False when no batch is open: then it hasn't looked at the PRs. */
+async function lookAtAll(context: Look): Promise<boolean> {
   const { github, log } = context;
   const batches = await github.batches();
   let batch = batches[0];
   if (!batch?.open) {
     // A batch closed without merging was the owner's choice: they say when to start again.
-    if (!batch?.mergedAt) return log("No batch is open, and the last one didn't merge: nothing to do.");
+    if (!batch?.mergedAt) {
+      log("No batch is open, and the last one didn't merge: nothing to do.");
+      return false;
+    }
     batch = await openNext(context, batch);
   }
   // Not worth holding the open batch up for: the next run tries again.
@@ -105,6 +108,7 @@ async function lookAtAll(context: Look): Promise<void> {
     await askWhatRepeated(context, last).catch((error) => log(`Couldn't ask what went wrong more than once: ${error}`));
   }
 
+  if (context.slack) await findNotBroughtBack(context, batch);
   // Without the list, each is set again, which changes nothing when it is right already.
   const previews = await github.previewBranches().catch((error) => (log(`Couldn't list the preview branches: ${error}`), new Map<string, string>()));
   const problems: unknown[] = [];
@@ -121,6 +125,7 @@ async function lookAtAll(context: Look): Promise<void> {
   batch = await github.pull(batch.number, merges > 0 ? { otherThan: batch.sha } : {});
   if (batch.open) await runBatch(context, batch);
   if (problems.length > 0) throw new AggregateError(problems, `${problems.length} PR(s) couldn't be looked at: ${problems.join("; ")}`);
+  return true;
 }
 
 /** Fills in the batch PR, closes it when it is time, and once closed sees its suite through. */
@@ -130,6 +135,7 @@ async function runBatch(context: Look, batch: Pull): Promise<void> {
   const path = "docs/decisions.md";
   const decisions = newDecisions(await github.fileAt(path, batch.head), await github.fileAt(path, "main"));
   await fillIn(context, batch, merged, decisions);
+  if (merged.takenOut.length > 0) findTakenOut(context, batch, merged.takenOut.map(({ pull }) => pull));
   merged.tickets.forEach(({ pull }, i) => context.news.tell(`merged ${pull.number}`, async () => pullMerged(pull, i + 1, await context.next())));
   // Not worth stopping the batch for: the next run tries again.
   await labelIssues(context, merged).catch((error) => log(`Couldn't read the issues to label: ${error}`));
@@ -150,6 +156,14 @@ async function runBatch(context: Look, batch: Pull): Promise<void> {
     await github.setLabels(batch.number, [CLOSED], []).catch((error) => log(`Couldn't label ${batch.title}: ${error}`));
   }
   await runSuite(context, batch, merged, decisions);
+}
+
+/** A ticket that couldn't be brought back is called out only as its batch opens, so for Slack it is read from that comment. */
+async function findNotBroughtBack({ github, news }: Look, batch: Pull): Promise<void> {
+  for (const { body } of await github.comments(batch.number)) {
+    const [, text, key] = body.match(/^@\S+ ([\s\S]*)\n\n<!-- batch: (again-\d+) -->$/) ?? [];
+    if (key) news.tell(`${key} ${batch.number}`, () => called(batch, text));
+  }
 }
 
 /** After a batch merged: opens the next one, and moves what missed it across. */
@@ -460,6 +474,8 @@ async function mend(context: Look, batch: Pull, { tickets, closed }: InBatch, su
 
   const revert = open.find((pull) => pull.head === REVERT + name);
   if (revert) {
+    const out = reverted(revert);
+    findTakenOut(context, batch, tickets.map((t) => t.pull).filter((pull) => out.includes(pull.number)));
     const [ci, review] = [await fixSuite(context, revert), await github.verdict(revert.sha)];
     if (ci !== "failed" && review === "failed") {
       return tellOwner(context, batch, `revert-${revert.sha}`, `The review found a problem in [PR ${revert.number}](${revert.url}), which takes a ticket out. Ask Claude to look at it.`);
@@ -499,6 +515,12 @@ async function mend(context: Look, batch: Pull, { tickets, closed }: InBatch, su
   );
   const merges = context.autoMerge ? "It merges by itself once the suite passes without it." : "Automatic merging is off, so merge it once its suite passes.";
   await tellOwner(context, batch, "taken-out", `Claude's fix didn't work, so [PR ${made.number}](${made.url}) takes out ${names}. ${merges}`, context.autoMerge ? () => ticketTakenOut(batch, out) : undefined);
+}
+
+/** Found on each run until the batch has merged, as the run that took the ticket out may not get to tell it. */
+function findTakenOut({ news, autoMerge }: Look, batch: Pull, out: Pull[]): void {
+  // Otherwise the owner has to merge the PR that does it, which the comment says.
+  if (autoMerge) news.tell(`taken-out ${batch.number}`, () => ticketTakenOut(batch, out));
 }
 
 /** The full suite on a PR that mends the batch. A failure counts only the second time. */

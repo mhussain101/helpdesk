@@ -36,7 +36,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   const slack: string[] = [];
   /** Issues the automation filed. */
   const filed: { title: string; body: string; labels: string[] }[] = [];
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, previews: true, badIssue: 0, decisions: "", slack: null as string | null };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, previews: true, badIssue: 0, decisions: "", slack: null as { problem: string; answered: boolean } | null };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -936,6 +936,7 @@ describe("what Slack is told", () => {
     return first;
   }
   const first = (messages: string[]) => messages.map((message) => message.replace(/<[^|>]+\|([^>]*)>/g, "$1").split("\n")[0]);
+  const DOWN = { problem: "it didn't answer (TimeoutError)", answered: false };
   const later = (w: World, minutes: number) => void (w.world.now = new Date(w.world.now.getTime() + minutes * 60_000));
 
   it("1 and 4: a low-risk PR opened, and merged, each with the next ticket", async () => {
@@ -1053,6 +1054,18 @@ describe("what Slack is told", () => {
     expect(first(await told(w))).toEqual(["🔴 Batch 2026-12-29 is stuck. Claude couldn't fix it."]);
   });
 
+  it("12: also when Slack was down as the ticket was taken out, until the batch merges", async () => {
+    const { w, batch } = await on();
+    const ticket = await failedTwice(w, batch);
+    w.running.clear();
+    w.world.slack = DOWN;
+    await w.tick();
+    w.suite(w.pulls.at(-1)!.sha, "passed");
+    await w.tick();
+    w.world.slack = null;
+    expect(first(await told(w))).toContain(`⚪ PR ${ticket.number} is being taken out of Batch 2026-12-29, because the tests fail with it.`);
+  });
+
   it("13: a batch is stuck when the ticket behind it can't be told", async () => {
     const { w, batch } = await on();
     await failedTwice(w, batch);
@@ -1126,7 +1139,12 @@ describe("what Slack is told", () => {
     await w.tick();
     w.mergeNow(batch);
     w.world.gitWorks = false;
-    expect(first(await told(w))).toContain(`🔴 PR ${ticket.number} (Ticket (#10)) was taken out of the last batch, and no longer applies by itself.`);
+    const message = `🔴 PR ${ticket.number} (Ticket (#10)) was taken out of the last batch, and no longer applies by itself.`;
+    // The run that finds it can't tell Slack.
+    w.world.slack = DOWN;
+    await w.tick();
+    w.world.slack = null;
+    expect(first(await told(w))).toContain(message);
   });
 
   it("never that something merges by itself when that is off, but that it can be merged", async () => {
@@ -1155,9 +1173,18 @@ describe("what Slack is told", () => {
     expect(batch.talk).toHaveLength(1);
   });
 
+  it("nothing of old PRs when it was switched on while no batch was open", async () => {
+    const w = setUp({ slack: true });
+    w.openBatch({ open: false });
+    w.ticket(10, { ...HIGH, base: "batch/2026-12-30" });
+    await w.tick();
+    w.openBatch({ head: "batch/2026-12-30" });
+    expect(await told(w)).toEqual([]);
+  });
+
   it("the next time what Slack didn't take, and the batch carries on meanwhile", async () => {
     const { w, batch } = await on();
-    w.world.slack = "it didn't answer (TimeoutError)";
+    w.world.slack = DOWN;
     const pull = w.ticket(10);
     await w.tick();
     expect(pull.mergedAt).not.toBeNull();

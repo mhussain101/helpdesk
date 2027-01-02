@@ -1,11 +1,11 @@
 // Tells the owner in Slack, once each, what messages.mts words. The automation keeps nothing between runs, so what Slack was told is
 // kept in a comment on the newest batch PR, and goes along to the next one. Slack being down, slow or not set up stops nothing: what it
-// didn't take is tried again on the next run, for a day.
+// didn't take is tried again on each run, in new words, for as long as it is still so.
 import type { Comment, GitHub, Pull } from "./github.mts";
 import { RED } from "./messages.mts";
 
-/** Null when Slack took it, else why not. It never says where it was sent: that address is the secret. */
-export type Send = (message: string) => Promise<string | null>;
+/** Null when Slack took it, else why not, and whether it answered at all. It never says where it was sent: that address is the secret. */
+export type Send = (message: string) => Promise<{ problem: string; answered: boolean } | null>;
 
 export function connectSlack({ webhook, owner, fetch: post = fetch, timeoutMs = 10_000 }: { webhook: string; owner?: string; fetch?: typeof fetch; timeoutMs?: number }): Send {
   const tag = /^[UW][A-Z0-9]+$/.test(owner ?? "") ? `${RED} <@${owner}>` : RED;
@@ -19,16 +19,16 @@ export function connectSlack({ webhook, owner, fetch: post = fetch, timeoutMs = 
         body: JSON.stringify({ text, blocks: [{ type: "section", text: { type: "mrkdwn", text, verbatim: true } }], unfurl_links: false, unfurl_media: false }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      return response.ok ? null : `it answered ${response.status}`;
+      return response.ok ? null : { problem: `it answered ${response.status}`, answered: true };
     } catch (error) {
       // Only its name: its message can have the address in it.
-      return `it didn't answer (${error instanceof Error ? error.name : "unknown"})`;
+      return { problem: `it didn't answer (${error instanceof Error ? error.name : "unknown"})`, answered: false };
     }
   };
 }
 
 type Words = () => string | Promise<string>;
-/** What one run found, in order. Written down first and sent at the end, so that Slack can't get in the way of the run. */
+/** What one run found to be so, in order. Each run finds it again for as long as it is, so a message that got lost is still sent. Written down first and sent at the end, so that Slack can't get in the way of the run. */
 export type News = {
   /** Says this once: `key` names what happened. With `afterMinutes`, only if it is still so that long after it was first seen. */
   tell(key: string, words: Words, options?: { afterMinutes?: number }): void;
@@ -47,13 +47,12 @@ export function startNews(): News {
   };
 }
 
-/** Said already, unless it `waits` for its time, or has a `text` that Slack didn't take yet. `at`: when it was first seen, or worded. */
-type Told = { at: string; waits?: true; text?: string };
+/** Said already, unless it `waits` for its time or is `unsent`. `at`: when it was first seen, or due. */
+type Told = { at: string; waits?: true; unsent?: true };
 type Ledger = Record<string, Told>;
 
 /** More than a fortnight's. Together they stay well below GitHub's limit for a comment. */
 const KEPT = 500;
-const DAY = 24 * 60 * 60_000;
 
 const LEDGER = /<!-- batch: slack-told (\{[\s\S]*\}) -->/;
 // As \u003c and so on, the comment can't be ended, tag anyone or link an issue.
@@ -108,7 +107,6 @@ export async function sendNews({ github, send, now, log }: Options, batches: Pul
     saved = hidden(ledger);
   };
   const at = now.toISOString();
-  const age = (told: Told) => now.getTime() - new Date(told.at).getTime();
 
   if (!before) {
     // Something it couldn't read would count as new next time.
@@ -119,40 +117,39 @@ export async function sendNews({ github, send, now, log }: Options, batches: Pul
   }
 
   for (const key of Object.keys(ledger)) {
-    const told = ledger[key];
-    // What is unsent is still to be said, even if it is over by now.
-    if (told.text ? age(told) > DAY : news.over.some((isOver) => isOver(key))) delete ledger[key];
+    // Unsent, and no longer so: a command for a PR that has merged meanwhile would only mislead.
+    const tooLate = complete && ledger[key].unsent && !news.found.has(key);
+    if (tooLate || news.over.some((isOver) => isOver(key))) delete ledger[key];
   }
-  for (const [key, { words, afterMinutes }] of news.found) {
+  for (const [key, { afterMinutes }] of news.found) {
     const told = ledger[key];
-    if (told && !told.waits) continue;
     if (!told && afterMinutes > 0) ledger[key] = { at, waits: true };
-    else if (!told || age(told) >= afterMinutes * 60_000) {
-      try {
-        ledger[key] = { at, text: await words() };
-      } catch (error) {
-        log(`Slack: couldn't word "${key}", so the next run tries again: ${error}`);
-      }
-    }
+    else if (!told || (told.waits && now.getTime() - new Date(told.at).getTime() >= afterMinutes * 60_000)) ledger[key] = { at, unsent: true };
   }
   if (complete) {
-    const old = Object.keys(ledger).filter((key) => !news.found.has(key) && !ledger[key].text);
+    const old = Object.keys(ledger).filter((key) => !news.found.has(key));
     old.sort((a, b) => ledger[a].at.localeCompare(ledger[b].at));
     for (const key of old.slice(0, Math.max(0, Object.keys(ledger).length - KEPT))) delete ledger[key];
   }
 
   // Before sending: if GitHub doesn't take it, nothing is sent that the next run wouldn't know of.
   await save();
-  for (const [key, told] of Object.entries(ledger)) {
-    if (!told.text) continue;
-    const problem = await send(told.text);
-    if (problem) {
-      log(`Slack: ${problem} to "${key}", so the next run tries again.`);
-      // When it doesn't answer at all, neither will it to the rest.
-      if (problem.startsWith("it didn't answer")) return;
+  for (const [key, { words }] of news.found) {
+    if (!ledger[key].unsent) continue;
+    let refused: Awaited<ReturnType<Send>>;
+    try {
+      refused = await send(await words());
+    } catch (error) {
+      log(`Slack: couldn't word "${key}", so the next run tries again: ${error}`);
       continue;
     }
-    ledger[key] = { at: told.at };
+    if (refused) {
+      log(`Slack: ${refused.problem} to "${key}", so the next run tries again.`);
+      // Then it won't answer to the rest either.
+      if (!refused.answered) return;
+      continue;
+    }
+    ledger[key] = { at: ledger[key].at };
     await save();
   }
 }

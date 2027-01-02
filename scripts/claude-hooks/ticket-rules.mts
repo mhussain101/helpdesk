@@ -111,12 +111,12 @@ function pick(seen: Seen, except: number[] = []): Ticket | undefined {
 
 /** The one answer to "what's next?", for a new session, for what `/implement` suggests instead, and for Slack (scripts/batch/messages.mts). */
 export function nextTicket(seen: Seen, except: number[] = []): Next {
+  const building = withoutPull(seen).filter(({ started, number }) => started && !except.includes(number));
+  if (building.length >= MOST_BUILDING) return { kind: "busy", building: building.map(({ number }) => number) };
   const left = leftToBuild(seen).filter(({ number }) => !except.includes(number));
   if (left.length === 0) return { kind: "nothing left" };
   const waiting = waitingFor(seen);
   if (waiting.length >= MOST_WAITING) return { kind: "full", waiting: waiting.map(({ number }) => number) };
-  const building = withoutPull(seen).filter(({ started, number }) => started && !except.includes(number));
-  if (building.length >= MOST_BUILDING) return { kind: "busy", building: building.map(({ number }) => number) };
   const ticket = pick(seen, except);
   if (ticket) return { kind: "ticket", ticket };
   const waits = left.map((one) => allWaits(one, seen));
@@ -156,7 +156,7 @@ export function gate(seen: Seen, ticket: Ticket, started: number[]): { refusal?:
   if (full) instead = full.first;
   else if (refusals.length === 0) instead = `One ticket a session. Start a new session, and paste \`/implement #${ticket.number}\` there.`;
   else if (other.kind === "ticket") instead = `${another === undefined ? "Take this one instead" : "Start a new session, and take this one instead there"}: ${command(other.ticket)}.`;
-  else if (other.kind === "busy") instead = `No other ticket can start now either: ${howMany(other.building.length).toLowerCase()} are being built, which is the most at once.`;
+  else if (other.kind === "busy") instead = `No other ticket can start now either. ${tooManyBuilt(other.building)}.`;
   else instead = `No other ticket can start now either. Wait for ${waitFor.map(waitText).join(" and ")}.`;
   return {
     refusal: [

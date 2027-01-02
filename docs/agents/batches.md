@@ -166,7 +166,8 @@ The Action also tells the owner in Slack what happened and the one thing to do n
   its own if the owner has wording for it.
 - **"Next"** comes from the same rules as a new session's and `/implement`'s (`scripts/claude-hooks/ticket-rules.mts`).
 - **Once each.** What Slack was told is kept in one comment on the newest batch PR, "For the automation", and goes along to the next batch. Don't edit or
-  delete it: without it, Slack starts afresh and isn't told of what there is by then. What Slack didn't take is sent by the next run, for a day.
+  delete it: without it, Slack starts afresh and isn't told of what there is by then. What Slack didn't take is tried again on
+  each run, for as long as it is still so: what is over by then isn't sent.
 - **Nothing waits for it.** With Slack down, or `SLACK_WEBHOOK_URL` missing, the batches carry on.
 - GitHub doesn't say when a PR gets a conflict, so that can come half an hour late, as can "still fails" and what is about planning.
 

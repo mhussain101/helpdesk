@@ -253,7 +253,12 @@ describe("a ticket that is being built", () => {
     expect(nextTicket(seen(ready))).toEqual({ kind: "busy", building: [10, 11, 12] });
     expect(start(ready)).toBe("Three tickets are being built, which is the most at once: #10, #11, #12. Wait for the PR of one of them.");
     const blocked = ticket(9, "no schema; c", { blockers: [{ number: 8, built: false }] });
-    expect(gate(seen([...ready, blocked]), blocked, []).refusal).toContain("No other ticket can start now either: three are being built, which is the most at once.");
+    expect(gate(seen([...ready, blocked]), blocked, []).refusal).toContain("No other ticket can start now either. Three tickets are being built, which is the most at once.");
+  });
+
+  it("is counted when no other ticket is left, and when a fourth was started all the same", () => {
+    expect(start([built(10), built(11), built(12)])).toContain("Three tickets are being built");
+    expect(start([built(10), built(11), built(12), built(13)])).toContain("4 tickets are being built, and the most at once is three: #10, #11, #12, #13.");
   });
 
   it("no longer counts as being built once its PR is open", () => {

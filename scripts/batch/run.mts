@@ -50,8 +50,8 @@ else if (command === "slack-test") {
   if (!context.slack) throw new Error("The secret SLACK_WEBHOOK_URL isn't set: docs/agents/batches.md, \"Slack\".");
   if (!slackOwner) throw new Error("The variable SLACK_OWNER_ID isn't set: docs/agents/batches.md, \"Slack\".");
   for (const message of ["⚪ A test. This one doesn't tag you.\nYou: nothing.", "🔴 A test. This one tags you.\nYou: nothing more, Slack is set up."]) {
-    const problem = await context.slack(message);
-    if (problem) throw new Error(`Slack didn't take the message: ${problem}.`);
+    const refused = await context.slack(message);
+    if (refused) throw new Error(`Slack didn't take the message: ${refused.problem}.`);
   }
   context.log("Slack took both messages.");
 } else {

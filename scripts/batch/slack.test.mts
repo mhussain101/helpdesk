@@ -10,7 +10,7 @@ function setUp() {
   const comments = new Map<number, Comment[]>();
   const sent: string[] = [];
   const logged: string[] = [];
-  const world = { now: new Date("2027-01-02T10:00:00Z"), answer: null as string | null, edits: true, batches: [batch(1)], on: true };
+  const world = { now: new Date("2027-01-02T10:00:00Z"), answer: null as { problem: string; answered: boolean } | null, edits: true, batches: [batch(1)], on: true };
   let id = 0;
   const github = {
     comments: async (number: number) => (comments.get(number) ?? []).map((one) => ({ ...one })),
@@ -35,6 +35,7 @@ function setUp() {
   const later = (minutes: number) => void (world.now = new Date(world.now.getTime() + minutes * 60_000));
   return { world, sent, logged, comments, run, later };
 }
+const refuses = (status: number) => ({ problem: `it answered ${status}`, answered: true });
 /** Slack is on, and knows of nothing. */
 async function switchedOn() {
   const w = setUp();
@@ -51,34 +52,43 @@ describe("a message", () => {
     expect(w.comments.get(1)).toHaveLength(1);
   });
 
-  it("is sent by the next run when Slack refuses it, once, even if it is over by then", async () => {
+  it("is sent by the next run when Slack refuses it, once, and in the words that are right by then", async () => {
     const w = await switchedOn();
-    w.world.answer = "it answered 500";
-    await w.run(say("a"));
+    let next = "#1";
+    const find = (news: News) => news.tell("a", () => `⚪ Next: ${next}`);
+    w.world.answer = refuses(500);
+    await w.run(find);
     w.world.answer = null;
-    await w.run((news) => news.forget((key) => key === "a"));
+    next = "#2";
+    await w.run(find);
+    await w.run(find);
+    expect(w.sent).toEqual(["⚪ Next: #2"]);
+  });
+
+  it("isn't sent late when it is no longer so, but is kept when a run couldn't read everything", async () => {
+    const w = await switchedOn();
+    w.world.answer = refuses(500);
+    await w.run(say("a", "b"));
+    w.world.answer = null;
+    await w.run(say("b"), false);
+    expect(w.sent).toEqual(["⚪ b"]);
+    await w.run(say("a"));
+    expect(w.sent).toEqual(["⚪ b", "⚪ a"]);
+    w.world.answer = refuses(500);
+    await w.run(say("c"));
+    w.world.answer = null;
     await w.run(() => {});
-    expect(w.sent).toEqual(["⚪ a"]);
+    expect(w.sent).toHaveLength(2);
   });
 
   it("doesn't hold the others up when it alone is refused, but one that isn't answered does, as Slack is down", async () => {
     const w = await switchedOn();
-    w.world.answer = "it answered 400";
+    w.world.answer = refuses(400);
     await w.run(say("a", "b"));
     expect(w.logged.filter((line) => line.includes("answered 400"))).toHaveLength(2);
-    w.world.answer = "it didn't answer (TimeoutError)";
-    await w.run(() => {});
+    w.world.answer = { problem: "it didn't answer (TimeoutError)", answered: false };
+    await w.run(say("a", "b"));
     expect(w.logged.filter((line) => line.includes("didn't answer"))).toHaveLength(1);
-  });
-
-  it("is given up after a day", async () => {
-    const w = await switchedOn();
-    w.world.answer = "it answered 404";
-    await w.run(say("a"));
-    w.later(25 * 60);
-    w.world.answer = null;
-    await w.run(() => {});
-    expect(w.sent).toEqual([]);
   });
 
   it("isn't sent when GitHub doesn't take the note of it, and is by the next run", async () => {
@@ -143,16 +153,14 @@ describe("what it remembers", () => {
     expect(w.comments.get(2)).toHaveLength(1);
   });
 
-  it("can't be read as part of the page, whatever a title has in it", async () => {
+  it("can't be read as part of the page, whatever is in it", async () => {
     const w = await switchedOn();
-    w.world.answer = "it answered 500";
-    await w.run((news) => news.tell("a", () => "⚪ --> @someone closes #5 <b>"));
+    await w.run(say("--> @someone closes #5 <b>"));
     const [{ body }] = w.comments.get(1)!;
     expect(body.match(/-->/g)).toHaveLength(1);
     expect(body).not.toMatch(/@someone|#5|<b>/);
-    w.world.answer = null;
-    await w.run(() => {});
-    expect(w.sent).toEqual(["⚪ --> @someone closes #5 <b>"]);
+    await w.run(say("--> @someone closes #5 <b>"));
+    expect(w.sent).toHaveLength(1);
   });
 
   it("stays small, and never drops what is still so", async () => {
@@ -240,8 +248,8 @@ describe("Slack itself", () => {
   it("says why it wasn't taken, never where it was sent", async () => {
     const refused = await slack(async () => new Response("no_service", { status: 404 })).send("⚪ a");
     const down = await slack(async () => { throw new TypeError(`Failed to parse URL from ${WEBHOOK}`); }).send("⚪ a");
-    expect([refused, down]).toEqual(["it answered 404", "it didn't answer (TypeError)"]);
+    expect([refused, down]).toEqual([refuses(404), { problem: "it didn't answer (TypeError)", answered: false }]);
     const slow = connectSlack({ webhook: WEBHOOK, timeoutMs: 5, fetch: ((_: string, { signal }: RequestInit) => new Promise((_, fail) => signal!.addEventListener("abort", () => fail(signal!.reason)))) as typeof fetch });
-    expect(await slow("⚪ a")).toBe("it didn't answer (TimeoutError)");
+    expect(await slow("⚪ a")).toMatchObject({ problem: "it didn't answer (TimeoutError)" });
   });
 });
