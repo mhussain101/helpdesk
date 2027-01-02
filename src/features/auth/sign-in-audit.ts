@@ -72,6 +72,20 @@ export async function endWorkspaceSessions(db: WorkspaceDb): Promise<void> {
   }
 }
 
+/**
+ * A password reset at the moment of a sign-in with the old password (#554): ends that sign-in's session, each with its line.
+ * whose: every session of a person, or one by its token.
+ */
+export async function endSessionsForReset(db: WorkspaceDb, whose: { userId: string } | { token: string }): Promise<void> {
+  const ended = await db
+    .delete(sessionTable)
+    .where("token" in whose ? eq(sessionTable.token, whose.token) : eq(sessionTable.userId, whose.userId))
+    .returning();
+  for (const session of ended) {
+    await recordSessionEnd(db, session, { path: null, because: "password-reset", request: { ipAddress: null, userAgent: null } });
+  }
+}
+
 /** Where a request came from: its IP address and user-agent, when known. */
 export type RequestOrigin = { ipAddress: string | null; userAgent: string | null };
 
@@ -106,7 +120,7 @@ export async function recordFailedSignIn(
 export async function recordSessionEnd(
   db: WorkspaceDb,
   session: AuditedSession,
-  ending: { path: string | null; because?: "subdomain-changed"; request: RequestOrigin },
+  ending: { path: string | null; because?: "subdomain-changed" | "password-reset"; request: RequestOrigin },
 ): Promise<void> {
   const now = new Date();
   const fromSession = { ipAddress: session.ipAddress || null, userAgent: session.userAgent || null };

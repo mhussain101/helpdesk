@@ -1,5 +1,6 @@
 // What the staff logins (./auth.ts) and the customers' logins (src/features/customer-logins/auth.ts) both need of Better Auth. They are two
 // setups that share nothing else, and neither imports the other (ADR 0015).
+import type { AuthContext } from "better-auth";
 import { createAuthEndpoint, getIP } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
@@ -36,6 +37,18 @@ export const openSessionPlugin = {
     }),
   },
 };
+
+/** What isPasswordStill needs of a setup's own context. */
+type PasswordParts = { internalAdapter: Pick<AuthContext["internalAdapter"], "findCredentialAccount">; password: Pick<AuthContext["password"], "verify"> };
+
+/**
+ * Whether this is still the login's password. A sign-in asks once its session is added: Better Auth checks the password before that, and a
+ * reset in between ends only the sessions there are (#554).
+ */
+export async function isPasswordStill({ internalAdapter, password }: PasswordParts, userId: string, typed: string): Promise<boolean> {
+  const hash = (await internalAdapter.findCredentialAccount(userId))?.password;
+  return hash ? password.verify({ hash, password: typed }) : false;
+}
 
 /**
  * The client's IP address, as Better Auth reads it (x-forwarded-for, which Vercel sets itself). Null if unknown:

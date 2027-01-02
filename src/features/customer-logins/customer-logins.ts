@@ -18,7 +18,7 @@ import { parseNames } from "@/features/onboarding/onboarding";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { customerFor, fillName } from "@/features/tickets/tickets";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
-import { requestIp } from "@/lib/auth-parts";
+import { isPasswordStill, requestIp } from "@/lib/auth-parts";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import type { CustomerAuth } from "./auth";
 import { customerResendPresses, failedCustomerSignIns } from "./ip-limit";
@@ -262,10 +262,16 @@ export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb },
   if (ip && (await failedCustomerSignIns.isUsedUp(db, ip, new Date()))) return { ok: false, error: "too-many" };
   if (await isLocked(db, email)) return { ok: false, error: "locked", newLock: null };
   try {
-    const { token } = await auth.api.signInEmail({ body: { email, password: input.password }, headers });
+    const { token, user } = await auth.api.signInEmail({ body: { email, password: input.password }, headers });
+    const context = await auth.$context;
+    // Reset at this moment, by ./password-reset: the old password mustn't stay signed in beside the new one (#554).
+    if (!(await isPasswordStill(context, user.id, input.password))) {
+      await context.internalAdapter.deleteSession(token);
+      return { ok: false, error: "wrong" };
+    }
     if (await clearWrongPasswords(db, email)) return { ok: true };
     // Locked by other tries at this moment: many guesses at once mustn't get past the lock.
-    await (await auth.$context).internalAdapter.deleteSession(token);
+    await context.internalAdapter.deleteSession(token);
     return { ok: false, error: "locked", newLock: null };
   } catch (error) {
     if (!isAPIError(error)) throw error;

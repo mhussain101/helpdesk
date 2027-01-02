@@ -11,6 +11,7 @@ import { testDatabases } from "@/test/databases";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
+import { recentSignIns } from "./sign-in-audit";
 
 let regionDbs: RegionDbs;
 let main: MainDb;
@@ -299,6 +300,49 @@ describe("a successful reset", () => {
     expect(await sessionsFor(beta)).toHaveLength(1);
     expect((await beta.auth.api.signInEmail({ body: { email, password } })).user.email).toBe(email);
     await expect(beta.auth.api.signInEmail({ body: { email, password: newPassword } })).rejects.toThrow();
+  });
+});
+
+// A sign-in adds its session only after it has checked the password, so a reset at that moment can't see that session.
+describe("a sign-in with the old password that overlaps a reset (#554)", () => {
+  async function ownerWithLink() {
+    const acme = await acmeOwner();
+    await requestPasswordReset(asking(), { email });
+    const token = await resetToken();
+    return { acme, reset: () => resetPassword({ auth, db: own }, { token, password: newPassword }), steps: (await auth.$context).internalAdapter };
+  }
+  const historyOf = async ({ userId }: VerifiedOwner) => (await recentSignIns(own, userId)).map((line) => line.event).sort();
+
+  it("is refused when the reset runs just before its session is added", async () => {
+    const { acme, reset, steps } = await ownerWithLink();
+    const addSession = steps.createSession;
+    vi.spyOn(steps, "createSession").mockImplementationOnce(async (...added) => {
+      expect(await reset()).toEqual({ ok: true });
+      return addSession(...added);
+    });
+
+    await expect(signIn(password)).rejects.toMatchObject({ body: { code: "INVALID_EMAIL_OR_PASSWORD" } });
+
+    // Only the browser that reset the password.
+    expect(await sessionsFor(acme)).toHaveLength(1);
+    expect(await historyOf(acme)).toEqual(["Signed in", "Signed in", "Signed out: password reset"]);
+  });
+
+  it("is signed out when it finishes after the reset's sign-outs and before its new password", async () => {
+    const { acme, reset, steps } = await ownerWithLink();
+    const changePassword = steps.updatePassword;
+    let late = "";
+    vi.spyOn(steps, "updatePassword").mockImplementationOnce(async (...change) => {
+      late = (await signIn(password)).token;
+      return changePassword(...change);
+    });
+
+    expect(await reset()).toEqual({ ok: true });
+
+    const tokens = (await sessionsFor(acme)).map((s) => s.token);
+    expect(tokens).toHaveLength(1);
+    expect(tokens).not.toContain(late);
+    expect(await historyOf(acme)).toEqual(["Signed in", "Signed in", "Signed out: password reset"]);
   });
 });
 

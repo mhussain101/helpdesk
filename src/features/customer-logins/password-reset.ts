@@ -106,6 +106,9 @@ export async function resetPassword(
     // All of it or none: if any part fails, the old password still works with its sessions, and the link too (#453). Better Auth's own
     // transaction can't take the end of a lock in (#485), so it works inside ours here, as a setup for this one call.
     await db.transaction(async (tx) => {
+      // A sign-in with the old password can't add its session until this is over, as a session refers to this row: then it finds the new
+      // password (signIn). One added before is there to be signed out (#554).
+      await tx.select({ id: customerLogin.id }).from(customerLogin).where(eq(customerLogin.id, loginId)).for("update");
       await createCustomerAuth(tx, { nextjs: false }).api.resetPassword({ body: { token: input.token, newPassword: password.data } });
       await endLock(tx, loginId);
     });
