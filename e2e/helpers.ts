@@ -502,23 +502,6 @@ export function openTicketOn(page: Page, subject = "Where is my parcel") {
   };
 }
 
-/** Types in a ticket from New ticket, in the inbox, and gives it, open. */
-export async function typeInTicket(page: Page, customer: string, { subject = "Where is my parcel", name = "Tom Baker" } = {}) {
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
-  await sheet.getByLabel("Customer email").fill(customer);
-  // A known customer's name isn't asked for.
-  await expect(sheet.getByText(/^(New|Known) customer: /)).toBeVisible();
-  if (await sheet.getByLabel("Customer name").count()) await sheet.getByLabel("Customer name").fill(name);
-  await sheet.getByLabel("Subject").fill(subject);
-  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
-  await sheet.getByRole("button", { name: "Create ticket" }).click();
-  await expect(sheet).toHaveCount(0);
-  const made = openTicketOn(page, subject);
-  await expect(made.ticket).toBeVisible();
-  return made;
-}
-
 /** Corrects the email address of this customer, on their page. */
 export async function changeEmailOf(page: Page, name: string, email: string) {
   await openHere(page, "/customers");

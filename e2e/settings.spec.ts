@@ -4,8 +4,9 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
   anotherOwner, colours, darkColours, emailsTo, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, expectOverPage, holdBack, linkFor, linkIn, mailServiceOf, openAccountMenu, openHere,
-  openTicketOn, otherBrowser, password, sampleSubject, shown, signIn, signUp, site, tabTo, typeInTicket, useOwnIp, verify,
+  openTicketOn, otherBrowser, password, sampleSubject, shown, signIn, signUp, site, tabTo, useOwnIp, verify,
 } from "./helpers";
+import { typeInTicket } from "./new-ticket-sheet";
 
 // Settings, Workspace: area 12 of the test pack, docs/test-scripts/area-12-….md. The business's page is in web-form.spec.ts.
 const workspacePane = (page: Page) => page.getByRole("region", { name: "Workspace" });
@@ -1095,7 +1096,7 @@ test("every email to a customer uses the saved sender name and switch, and only 
   await expect(saved).toBeVisible();
 
   await openHere(page, "/inbox");
-  const { ticket, composer, lines, mark, send } = await typeInTicket(page, tom);
+  const { ticket, composer, lines, mark, send } = await typeInTicket(page, { email: tom, nameIfNew: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday." });
   const ticketAddress = page.url();
   /** Sends a reply on the ticket, and gives its email. */
   const emailed = async (text: string) => {
@@ -1872,7 +1873,7 @@ test("a staff member is emailed what customers do on any ticket, and never about
 
   // Not the ticket, reply and note they write themselves: the next email is about the reply that bounced. The ticket was Open all along, so it doesn't say "again".
   await openHere(page, "/inbox");
-  const own = await typeInTicket(page, tom, { subject: "Typed in by me" });
+  const own = await typeInTicket(page, { email: tom, nameIfNew: "Tom Baker", subject: "Typed in by me", message: "It was due on Monday." });
   await own.send("Second try", "Open");
   await expect(own.mark(`Emailed to ${tom}`)).toBeVisible();
   await own.composer.getByRole("radio", { name: "Internal note" }).check();

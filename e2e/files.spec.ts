@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { linkFor, openHere, signUp, verify } from "./helpers";
+import { fillInNewTicket, newTicketSheet } from "./new-ticket-sheet";
 
 // Attaching files (#195): on an internal note and on a new ticket, uploaded straight to the file store, and opened from the ticket.
 test("files go on a new ticket and an internal note, and open for signed-in staff only", { tag: "@TC-195-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -329,17 +330,10 @@ async function startUploading(page: Page) {
   await signUp(page, email);
   await verify(page, await linkFor(email));
   const inbox = page.getByRole("region", { name: "Inbox", exact: true });
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const { sheet, create } = newTicketSheet(page);
   const title = page.getByRole("heading", { level: 1 });
   const rows = inbox.getByRole("listitem");
-  const fillNewTicket = async (subject: string) => {
-    await inbox.getByRole("button", { name: "New ticket" }).first().click();
-    await sheet.getByLabel("Customer email").fill("tom@example.com");
-    await expect(sheet.getByText(/^(New|Known) customer: /)).toBeVisible();
-    if (await sheet.getByLabel("Customer name").isVisible()) await sheet.getByLabel("Customer name").fill("Tom Baker");
-    await sheet.getByLabel("Subject").fill(subject);
-    await sheet.getByLabel("Customer's message").fill("Please help.");
-  };
+  const fillNewTicket = (subject: string) => fillInNewTicket(page, { email: "tom@example.com", nameIfNew: "Tom Baker", subject, message: "Please help." });
   return {
     sheet,
     title,
@@ -347,7 +341,7 @@ async function startUploading(page: Page) {
     fillNewTicket,
     async create(subject: string) {
       await fillNewTicket(subject);
-      await sheet.getByRole("button", { name: "Create ticket" }).click();
+      await create.click();
       await expect(title).toHaveText(subject);
     },
     async open(subject: string) {

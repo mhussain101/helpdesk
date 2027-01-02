@@ -2,7 +2,8 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { changeEmailOf, colours, emailsTo, linkFor, mailServiceOf, openHere, openTicketOn, password, sampleSubject, signUp, site, toastsOn, typeInTicket, verify } from "./helpers";
+import { changeEmailOf, colours, emailsTo, linkFor, mailServiceOf, openHere, openTicketOn, password, sampleSubject, signUp, site, toastsOn, verify } from "./helpers";
+import { typeInTicket } from "./new-ticket-sheet";
 
 test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-968" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
@@ -114,11 +115,11 @@ test("a bounce leaves an Open ticket Open and a deleted one as it was, and the n
   const bounced = `The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`;
 
   // Open already: only the mark changes, and the ticket moves up the inbox, above a newer one.
-  const { ticket, lines, status, mark, details, send } = await typeInTicket(page, tom);
+  const { ticket, lines, status, mark, details, send } = await typeInTicket(page, { email: tom, nameIfNew: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday." });
   await send("Which address is right?", "Open");
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
   const address = page.url();
-  await typeInTicket(page, `sam-${Date.now()}@example.com`, { subject: "Broken lamp", name: "Sam Lee" });
+  await typeInTicket(page, { email: `sam-${Date.now()}@example.com`, nameIfNew: "Sam Lee", subject: "Broken lamp", message: "It was due on Monday." });
   const list = page.getByRole("region", { name: "Inbox", exact: true });
   const first = list.getByRole("listitem").first();
   await expect(first).toContainText("Broken lamp");
