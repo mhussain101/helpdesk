@@ -4,14 +4,14 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { saveCustomer, suspendCustomer } from "@/features/customers/customers";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { changeTicket, getTicket } from "@/features/tickets/tickets";
 import { asksForPhone, confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
-import { acme, cleanAcmeEachTest, main, regionDb, regionDbs, workspaces } from "@/test/acme";
+import { acme, cleanAcmeEachTest, main, regionDb, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { deleteExpiredHeldMessages, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
 const files = testFiles("w-acme");
@@ -49,26 +49,10 @@ const form: Submission = {
   trap: "",
 };
 
-let sent = 0;
-/** Tom's email to Acme arrives, and its receipt, if any, goes. */
+/** Tom's email to Acme arrives, his address in capitals that his customer's hasn't, and its receipt, if any, goes. */
 async function email(values: Partial<IncomingEmail> = {}, now = start) {
-  const received = await receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<tom-${++sent}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      from: { name: "Tom Baker", address: "Tom@Example.com" },
-      subject: "Where is my parcel",
-      text: "It was due on Monday.",
-      html: "",
-      answers: [],
-      automatic: null, toList: [], ccList: [], files: [], verdict: null,
-      ...values,
-    },
-    now,
-  );
-  for (const { db, receipt } of received) if (receipt) await send({ ...by, db }, receipt);
-  return received[0];
+  const [received] = await emailArrives({ from: { name: "Tom Baker", address: "Tom@Example.com" }, ...values }, { store: files.store, receiptBy: by, now });
+  return received;
 }
 
 /** Tom, a customer already, suspended. Returns his ID. */

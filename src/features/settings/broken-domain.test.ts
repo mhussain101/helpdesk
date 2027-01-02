@@ -10,12 +10,13 @@ import { handleCall } from "@/features/receiving/handle-call";
 import { forwardedTest } from "@/features/receiving/test-notices";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { UnverifiedSender } from "@/lib/hand-over";
-import type { IncomingEmail, Mail } from "@/lib/mailer";
+import type { Mail } from "@/lib/mailer";
 import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
+import { emailFromTom } from "@/test/incoming-email";
 import { emailSettings } from "./email-settings";
 import { addOwnDomain, checkOwnDomain, checkOwnDomains, ownDomain, refuseOwnDomain, removeOwnDomain } from "./own-domain";
 import { tellOwner } from "./own-domain-emails";
@@ -305,20 +306,7 @@ it("a customer's answer to a reply sent from the built-in address meanwhile join
   const id = await newTicket();
   recordsAre(false);
   await reply(id);
-  const answer: IncomingEmail = {
-    messageId: "<answer-1@example.com>",
-    to: [BUILT_IN],
-    toList: [{ name: null, address: BUILT_IN }],
-    ccList: [],
-    from: { name: "Tom Baker", address: "tom@example.com" },
-    subject: "Re: Where is my parcel [#1]",
-    text: "Thank you!",
-    html: "",
-    files: [],
-    answers: [],
-    automatic: null,
-    verdict: null,
-  };
+  const answer = emailFromTom({ toList: [{ name: null, address: BUILT_IN }], subject: "Re: Where is my parcel [#1]", text: "Thank you!" });
   await handleCall(deps(), { state: "received", email: answer });
   const thread = (await getTicket(db, id))!.thread;
   expect(thread).toContainEqual(expect.objectContaining({ kind: "message", body: "Thank you!" }));

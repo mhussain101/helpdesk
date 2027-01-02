@@ -7,12 +7,12 @@ import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
 import { heldList } from "@/features/held-messages/held-messages";
 import { reopenItsTicket } from "@/features/receiving/bounces";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { acme, bolt, cleanAcmeEachTest, main, regionDb, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { emailsToday, lastSentReply, recordAgain, recordOutcome, send } from "./customer-email";
 
 const files = testFiles("w-acme");
@@ -215,9 +215,7 @@ describe("an email that went by itself and couldn't be delivered", () => {
   });
 
   it("is recorded and shows nowhere: a receipt", async () => {
-    const email = { messageId: "<1@example.com>", to: ["acme@mail.chatnow.help"], from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Where is my parcel", text: "Hello", html: "", answers: [], automatic: null, toList: [], ccList: [], files: [], verdict: null };
-    const [{ receipt }] = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, email);
-    await send(by, receipt!);
+    await emailArrives({}, { store: files.store, receiptBy: by });
     const [{ id }] = (await inboxList(acme, priya.staff)).rows;
     await setStatus(id, "solved");
     const before = await open(id);

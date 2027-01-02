@@ -10,7 +10,6 @@ import { databaseNameFor } from "@/db/workspaces";
 import type { ChatNowEmailKind } from "@/features/chatnow-email/chatnow-email";
 import { askForDetails } from "@/features/details-request/details-request";
 import { receiveBounce } from "@/features/receiving/bounces";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { googleConfirmationEmail } from "@/features/settings/google-confirmation";
 import { addSupportAddress, sendForwardingTest } from "@/features/settings/support-addresses";
 import { addCc } from "@/features/tickets/ccs";
@@ -24,6 +23,7 @@ import type { TestDatabases } from "@/test/databases";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { bytes, CONTENT, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { emailArrives } from "@/test/incoming-email";
 import { countEmails, monthlyTotals } from "./email-counts";
 import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
 
@@ -79,27 +79,8 @@ async function reply(id: string) {
   return last;
 }
 
-let arrived = 0;
-const receive = (values: Partial<IncomingEmail> = {}, now = new Date()) =>
-  receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<in-${++arrived}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      toList: [],
-      ccList: [],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: "Where is my parcel",
-      text: "It was due on Monday.",
-      html: "",
-      answers: [],
-      automatic: null,
-      files: [],
-      verdict: null,
-      ...values,
-    },
-    now,
-  );
+/** Tom's email arrives. No receipt is sent. */
+const receive = (values: Partial<IncomingEmail> = {}, now = new Date()) => emailArrives(values, { store: files.store, receiptBy: null, now });
 
 describe("sent to customers", () => {
   it("a reply counts once for each person it goes to, in its own workspace only", async () => {

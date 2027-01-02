@@ -5,12 +5,12 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { heldMessage, ticket, ticketFile } from "@/db/workspace-schema";
 import { openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, getTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
-import { acme, AISHA, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
+import { acme, AISHA, cleanAcmeEachTest } from "@/test/acme";
 import { bytes, CONTENT, realHeic, testFiles, upload } from "@/test/files";
 import { testSender } from "@/test/customer-emails";
+import { emailArrives } from "@/test/incoming-email";
 import { checkUpload, fileLink, type Chosen } from "./files";
 
 const files = testFiles("w-acme", { region: "eu" });
@@ -100,15 +100,9 @@ describe("a HEIC picture from staff", () => {
 });
 
 describe("a HEIC picture on a customer's email", () => {
+  /** Tom's email arrives with this picture. No receipt is sent. */
   const comesIn = (content: Buffer, verdict: "virus" | null = null) =>
-    receiveEmail(
-      { main, regionDbs, workspaces, store: files.store },
-      {
-        messageId: `<${Math.random()}@example.com>`, to: ["acme@mail.chatnow.help"], toList: [], ccList: [], from: { name: "Tom Baker", address: "tom@example.com" },
-        subject: "Broken lid", text: "See the photo.", html: "", answers: [], automatic: null, verdict,
-        files: [{ name: "photo.heic", type: "image/heic", content, inline: false }],
-      },
-    );
+    emailArrives({ files: [{ name: "photo.heic", type: "image/heic", content, inline: false }], verdict }, { store: files.store, receiptBy: null });
 
   it("is a JPEG on the ticket", async () => {
     await comesIn(realHeic());

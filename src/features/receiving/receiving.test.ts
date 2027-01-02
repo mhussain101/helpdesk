@@ -19,11 +19,11 @@ import {
 } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail } from "@/lib/mailer";
-import { acme, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
+import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
-import { receiveEmail } from "./receiving";
+import { emailArrives } from "@/test/incoming-email";
 
 const files = testFiles("w-acme");
 
@@ -41,26 +41,8 @@ beforeEach(async () => {
   by = testSender(acme);
 });
 
-let sent = 0;
-/** An email from Tom Baker to Acme, each with its own Message-ID. */
-const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
-  messageId: `<tom-${++sent}@example.com>`,
-  to: ["acme@mail.chatnow.help"],
-  from: { name: "Tom Baker", address: "tom@example.com" },
-  subject: "Where is my parcel",
-  text: "It was due on Monday.",
-  html: "",
-  answers: [],
-  automatic: null, toList: [], ccList: [], files: [], verdict: null,
-  ...values,
-});
-
-/** The mail service delivers it: it is received, then its receipt is sent, as the webhook does. */
-async function receive(values: Partial<IncomingEmail> = {}, now = start) {
-  const received = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, fromTom(values), now);
-  for (const { db, workspace, receipt } of received) if (receipt) await send(by.sender({ db, workspace }), receipt);
-  return received;
-}
+/** The mail service delivers Tom's email to Acme: it is received, then its receipt is sent, as the webhook does. */
+const receive = (values: Partial<IncomingEmail> = {}, now = start) => emailArrives(values, { store: files.store, receiptBy: by, now });
 
 const customers = (db = acme) => db.select({ email: customer.email, name: customer.name }).from(customer).orderBy(customer.email);
 const tickets = (db = acme) => db.select().from(ticket).orderBy(ticket.number);

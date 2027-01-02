@@ -7,7 +7,6 @@ import { customer, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc } from "@/features/tickets/ccs";
 import { changeCustomer, makeSampleTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
@@ -16,6 +15,7 @@ import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { acme, AISHA, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { askForDetails, detailsAsk, openDetailsLink, saveDetails } from "./details-request";
 
 const files = testFiles("w-acme");
@@ -34,32 +34,13 @@ beforeEach(async () => {
   by = testSender(acme);
 });
 
-let emails = 0;
-/** An email comes in to Acme, as from Tom Baker unless it says otherwise. */
-const receive = (values: Partial<IncomingEmail> = {}, now = start) =>
-  receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      to: ["acme@mail.chatnow.help"],
-      toList: [],
-      ccList: [],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: "Where is my parcel",
-      text: "It was due on Monday.",
-      files: [],
-      html: "",
-      messageId: `<${++emails}@example.com>`,
-      answers: [],
-      automatic: null,
-      ...values,
-    } as IncomingEmail,
-    now,
-  );
+/** An email comes in to Acme, as from Tom Baker unless it says otherwise. No receipt is sent. */
+const receive = (values: Partial<IncomingEmail> = {}, now = start) => emailArrives(values, { store: files.store, receiptBy: null, now });
 
 const withEmail = async (email: string) => (await acme.select().from(customer).where(eq(customer.email, email)))[0];
 /** A customer who has written by email: Tom Baker, or another name, or none given (null). */
 async function writer(name: string | null = "Tom Baker", address = "tom@example.com") {
-  await receive({ from: { name: name ?? undefined, address } as IncomingEmail["from"] });
+  await receive({ from: { name, address } });
   return (await withEmail(address)).id;
 }
 const shown = (id: string, now = start) => detailsAsk(acme, id, "Europe/London", now);

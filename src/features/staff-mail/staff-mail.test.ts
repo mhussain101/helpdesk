@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
@@ -17,6 +16,7 @@ import { emailsAre, testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
 const files = testFiles("w-acme");
@@ -63,22 +63,9 @@ async function tell(news: TicketNews | null): Promise<Mail[]> {
 }
 const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 
-let count = 0;
+/** Tom's email arrives, in two paragraphs. No receipt is sent. */
 async function emailIn(values: Partial<IncomingEmail> = {}) {
-  const [received] = await receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<tom-${++count}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: "Where is my parcel",
-      text: "It was due on Monday.\n\nIs it lost?",
-      html: "",
-      answers: [],
-      automatic: null, toList: [], ccList: [], files: [], verdict: null,
-      ...values,
-    },
-  );
+  const [received] = await emailArrives({ text: "It was due on Monday.\n\nIs it lost?", ...values }, { store: files.store, receiptBy: null });
   return received;
 }
 
