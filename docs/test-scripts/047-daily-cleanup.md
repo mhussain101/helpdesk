@@ -7,7 +7,8 @@ whatever resends or address changes happened since, and the subdomain it holds i
 free again. A subdomain held for over 8 days with no sign-up behind it, one that failed half way, is let go too (#216). No email
 is sent, and verified workspaces are never touched. It also closes, in every workspace's own database (#215), every expired session with its
 "Signed out after 12 hours idle" row, timed when the session expired: once per session, whether the job or the
-person's next sign-in gets there first. Then it erases tickets deleted 30 days ago, in every workspace (#93).
+person's next sign-in gets there first. Then it deletes what customers' logins leave behind (#488) and
+erases tickets deleted 30 days ago (#93), in every workspace.
 
 No Playwright test: Playwright drives a running app on the real clock, where 7 days or 12 hours can't pass, and Vercel
 Cron runs only on production. The integration tests cover it with a fake clock at the feature functions (deleted just

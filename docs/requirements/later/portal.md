@@ -20,6 +20,12 @@ from and what it replaced: `docs/requirements/archive/`.
   in any browser, as for staff (`sign-in.md`, "Signing in"): wrong passwords there count for the IP address only, and it
   has no lockout, no lock email and no password reset ("Forgot password" answers as always and sends nothing). [owner, 1
   Jan 2027, #458]
+- **What the daily clean-up removes**, in every workspace's own database: an unfinished sign-up 7 days after it was first
+  sent, with its link and the browsers that wait on it ("Send the email again" doesn't keep it longer); reset links past
+  their 60 minutes (a used one goes as it is used); and sessions with no visit for 30 days. Nobody is emailed, and a
+  login or a customer is never deleted. [#458, #488] It also removes what the limits below no longer need: the IP
+  addresses of failed sign-ins after 15 minutes, those of "Send the email again" and "Forgot password?" after an hour,
+  and the addresses with no email from the sign-up page for 24 hours. [owner, 2 Jan 2027, #488]
 - **After signing in**, and after opening the sign-up link in the browser that signed up, a customer is on the
   business's page (the subdomain's page, which the help centre joins in Release 8), with their menu at the top right in
   place of "Sign in". "My requests" is in that menu. Someone who came from "View your request" gets that request.
