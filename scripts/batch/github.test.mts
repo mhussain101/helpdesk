@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { connect } from "./github.mts";
+import { WATCHED } from "./workflow-news.mts";
 
 type Answers = Record<string, unknown>;
 function answering(answers: Answers) {
@@ -64,6 +65,18 @@ it("knows a run by the commit it is on, or by how its name ends", async () => {
   expect(await running({ head_sha: "abc", status: "completed" })).toBe(false);
   // Waits for a person's approval, which nobody gives on a PR the automation opened.
   expect(await running({ head_sha: "abc", status: "action_required" })).toBe(false);
+});
+
+it("gives a workflow's runs that passed or failed, and never a fork's", async () => {
+  let id = 0;
+  const run = (conclusion: string, head_repository: object | null = { full_name: "o/r" }) => ({ id: ++id, conclusion, html_url: `https://github.test/${id}`, updated_at: "2027-01-02T01:18:12Z", head_repository });
+  const workflow_runs = [
+    ...["skipped", "cancelled", "action_required", "failure", "timed_out", "startup_failure", "success"].map((conclusion) => run(conclusion)),
+    run("failure", { full_name: "stranger/r" }), run("failure", null),
+  ];
+  const runs = await answering({ "GET actions/workflows/a.yml/runs": { workflow_runs } }).github.endedRuns("a.yml");
+  expect(runs.map(({ id, failed }) => [id, failed])).toEqual([[4, true], [5, true], [6, true], [7, false]]);
+  expect(runs[0]).toEqual({ id: 4, failed: true, url: "https://github.test/4", at: new Date("2027-01-02T01:18:12Z") });
 });
 
 it("assigns a PR to someone", async () => {
@@ -311,7 +324,8 @@ describe("the workflows", () => {
   it("have the names that wake the batch", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
     const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml", "production-smoke.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
-    expect(woken).toEqual(names);
+    // GitHub starts no workflow after its own run.
+    expect(woken).toEqual([...names, ...Object.keys(WATCHED).filter((name) => name !== "Batch")]);
   });
 
   it("started twice for one branch or PR, run once", () => {
