@@ -28,7 +28,7 @@ let by: TestSender;
 /** What staff logins have emailed. */
 let staffMails: Mail[];
 
-/** The token of the link in the newest of these emails. */
+/** The token of the link in the newest of these emails to customers. */
 const tokenIn = (mails: { text: string }[]) => new URL(mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 
 /** Opens the link of a sign-up with this address at Acme, which makes the login. */
@@ -168,7 +168,7 @@ describe("a password reset for an email with both logins", () => {
   async function bothAsk() {
     await requestPasswordReset({ by, auth: customers }, { email });
     await requestStaffReset({ workspace: { auth: acme.auth, db: acme.db } }, { email });
-    return { customerToken: tokenIn(by.mails), staffToken: tokenIn(staffMails) };
+    return { customerToken: tokenIn(by.mails), staffToken: acme.chat.resetLinkTo(email).token };
   }
   const resetCustomer = (browser: TestBrowser, token: string) =>
     resetPassword({ db: acme.db, auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });

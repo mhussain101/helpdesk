@@ -35,7 +35,10 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
   Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
-  verified owners, and workspaces other than Acme and Bolt, with `src/test/workspaces.ts`.
+  owners, and workspaces other than Acme and Bolt, with `src/test/workspaces.ts`: `signedUpOwner()` has signed up and not yet confirmed, and comes with the link in
+  their email; `verifiedOwner()` has confirmed. The test says what is different about them. One that checks a sign-up's answer calls `signUpOwner()` with `signUpValues()`.
+  The test's mailbox is its `testChatNowMail()` (`src/test/chatnow-emails.ts`): `mails`, `mailsTo(address)`, and the newest link to an address with `confirmLinkTo()` and
+  `resetLinkTo()`. Never a file mailer to read emails from, nor a pattern of the test's own for a confirm or reset link.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
   (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up

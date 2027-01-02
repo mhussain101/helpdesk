@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
-import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
+import { confirmLinkIn, testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
+import { signedUpOwner, signUpValues } from "@/test/workspaces";
 import { resendFromHoldingPage } from "./change-email";
 import { getResendStatus } from "./verification-email";
 import { signUpOwner } from "./sign-up";
@@ -39,14 +40,10 @@ afterEach(() => {
 
 const email = "priya@example.com";
 
-async function signUp(workspaceAddress = "acme") {
-  const result = await signUpOwner({ regionDbs, main, chatNow: by.chatNow }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
-  if (!result.ok) throw new Error("sign-up failed");
-  return result.workspaceId;
-}
-const emailsTo = async (to: string) => by.mails.filter((m) => m.to === to);
-const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-const latestToken = async () => tokenIn((await emailsTo(email)).at(-1)!.text);
+/** Its ID. */
+const signUp = async (workspaceAddress = "acme") => (await signedUpOwner({ regionDbs, main, chat: by }, { email, workspaceAddress })).workspaceId;
+const emailsTo = async (to: string) => by.mailsTo(to);
+const latestToken = async () => by.confirmLinkTo(email).token;
 const resend = (signUpId: string) => resendFromHoldingPage({ db, region: "eu", chatNow: by.chatNow }, signUpId);
 /** Whether the sign-up still waits in the region database: verifying takes it out (#215). */
 const isWaiting = async (signUpId: string) => (await db.$count(unfinishedSignUp, eq(unfinishedSignUp.id, signUpId))) === 1;
@@ -74,7 +71,7 @@ describe("the email (#464)", () => {
     expect(keys[0]).not.toBe(keys[3]);
     for (const [i, mail] of by.tries.entries()) {
       // The token is the sign-up's ID and a secret.
-      for (const part of tokenIn(mail.text).split(".")) expect(keys[i]).not.toContain(part);
+      for (const part of confirmLinkIn(mail).token.split(".")) expect(keys[i]).not.toContain(part);
       expect(keys[i]).not.toContain("@");
     }
   });
@@ -82,7 +79,8 @@ describe("the email (#464)", () => {
   it("saves its link with the mail service's ID once it has gone, and leaves the last link working when it can't go", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     by.failNext(3);
-    const signUpId = await signUp();
+    const signedUp = await signUpOwner({ regionDbs, main, chatNow: by.chatNow }, signUpValues({ email }));
+    const signUpId = signedUp.ok ? signedUp.workspaceId : "";
     expect(await savedLink(signUpId)).toEqual({ linkHash: null, linkExpiresAt: null, emailServiceId: null });
 
     at(MINUTE);

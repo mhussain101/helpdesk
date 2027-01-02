@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
+import { signedUpOwner } from "@/test/workspaces";
 import { newestSignUpEmails, recordSignUpBounce } from "./bounced-email";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
-import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
 
 let regionDbs: RegionDbs;
@@ -30,13 +30,9 @@ afterEach(() => {
 });
 
 async function signUp({ slug = "acme", region = "uk", address = email } = {}) {
-  const result = await signUpOwner(
-    { regionDbs, main, chatNow: by.chatNow },
-    { email: address, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: slug, timezone: "Europe/London", dataRegion: region },
-  );
-  if (!result.ok) throw new Error("sign-up failed");
+  const { workspaceId: id } = await signedUpOwner({ regionDbs, main, chat: by }, { email: address, workspaceAddress: slug, dataRegion: region });
   const db: RegionDb = await regionDbs(region);
-  return { id: result.workspaceId, deps: { db, region, chatNow: by.chatNow }, bounced: async () => (await findSignUp(db, result.workspaceId))!.emailBouncedAt };
+  return { id, deps: { db, region, chatNow: by.chatNow }, bounced: async () => (await findSignUp(db, id))!.emailBouncedAt };
 }
 const bounce = (serviceId: string, failed = [email]) => recordSignUpBounce(regionDbs, { serviceId, failed });
 

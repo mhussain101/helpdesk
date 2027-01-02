@@ -8,11 +8,10 @@ import * as list from "@/db/workspace-list";
 import { databaseNameFor, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth } from "@/lib/auth";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
-import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
+import { confirmLinkIn, testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
-import { verifiedOwner } from "@/test/workspaces";
+import { signedUpOwner, verifiedOwner, type OwnerValues } from "@/test/workspaces";
 import { changeEmail } from "./change-email";
-import { signUpOwner } from "./sign-up";
 import { takeHandover } from "./handover";
 import { signUpOfBrowser } from "./unfinished-sign-ups";
 import { holdingPageView, verifyLink } from "./verification";
@@ -37,15 +36,12 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
-const input = { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" };
+const input = { email: "priya@example.com", password: "correct-horse-1", workspaceAddress: "acme" };
 
-async function signUp(overrides: Partial<typeof input> = {}) {
-  const result = await signUpOwner({ regionDbs, main, chatNow }, { ...input, ...overrides });
-  if (!result.ok) throw new Error("sign-up failed");
-  const mail = chat.mails.filter((m) => m.to === result.email).at(-1)!;
-  const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+async function signUp(overrides: Partial<OwnerValues> = {}) {
+  const result = await signedUpOwner({ regionDbs, main, chat }, { ...input, ...overrides });
   // The owner's login gets the sign-up's ID.
-  return { ...result, userId: result.workspaceId, mail, token };
+  return { ...result, userId: result.workspaceId, mail: chat.mailsTo(result.email).at(-1)!, token: result.link.token };
 }
 /** The workspace a sign-up made, once verified: its own database and logins. */
 async function opened(workspaceId: string) {
@@ -63,7 +59,7 @@ describe("sign-up", () => {
 
   it("says who the email is from, why it came and where to ask, in the wording iCloud accepts", async () => {
     const { mail } = await signUp();
-    const link = mail.text.match(/https?:\/\/\S+/)![0];
+    const link = confirmLinkIn(mail).href;
     const why =
       "Thanks for signing up to ChatNow, the shared inbox for your team's customer emails. " +
       "Before we open your helpdesk, we need to know that this email address is yours.";
@@ -170,7 +166,7 @@ describe("verifyLink", () => {
 
   it("does not sign in a browser with an empty, made-up, or someone else's secret", async () => {
     const mine = await signUp();
-    const other = await signUp({ email: "tom@example.com", workspaceName: "Other", workspaceAddress: "other", timezone: "Europe/London", dataRegion: "eu" });
+    const other = await signUp({ email: "tom@example.com", workspaceName: "Other", workspaceAddress: "other" });
     for (const cookie of ["", "guess", "eu.guess", mine.userId, other.pendingCookie]) {
       const name = `x${Math.random().toString(36).slice(2)}`;
       const fresh = await signUp({ email: `${name}@example.com`, workspaceName: "Xtra", workspaceAddress: name });
@@ -195,7 +191,7 @@ describe("verifyLink", () => {
     expect((await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: early.token, cookie: early.pendingCookie })).status).toBe("hand-over");
 
     vi.setSystemTime(start);
-    const late = await signUp({ email: "late@example.com", workspaceName: "Late", workspaceAddress: "late", timezone: "Europe/London", dataRegion: "eu" });
+    const late = await signUp({ email: "late@example.com", workspaceName: "Late", workspaceAddress: "late" });
     vi.setSystemTime(new Date(start.getTime() + 24 * 3600_000 + 60_000));
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: late.token, cookie: late.pendingCookie })).toEqual({ status: "invalid" });
   });
@@ -312,8 +308,7 @@ describe("when the workspace's database can't be made (#215)", () => {
     const { workspaceId, token } = await signUp();
     await failAtTheEnd(() => verifyLink({ regionDbs, main, workspaces }, { region: "eu", token }));
     expect(await changeEmail({ db, region: "eu", chatNow }, workspaceId, { email: "new@example.com" })).toMatchObject({ ok: true });
-    const mail = chat.mails.find((m) => m.to === "new@example.com")!;
-    const newToken = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+    const { token: newToken } = chat.confirmLinkTo("new@example.com");
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: newToken })).toMatchObject({ status: "verified", email: "new@example.com" });
     const own = await workspaces.open(workspaceId);
     expect(await own.select({ email: staffLogin.email }).from(staffLogin)).toEqual([{ email: "new@example.com" }]);

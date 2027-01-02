@@ -5,9 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { POST as testSend } from "@/app/test-email/route";
 import { amazonCall, amazonEnv, amazonNetwork, bounced, bounceTopicIn } from "@/test/amazon";
-import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { signUpOwner } from "./sign-up";
+import { signedUpOwner } from "@/test/workspaces";
 import { findSignUp } from "./unfinished-sign-ups";
 
 vi.mock("server-only", () => ({}));
@@ -20,14 +19,9 @@ let isBounced: () => Promise<boolean>;
 beforeEach(async () => {
   const dbs = await testDatabases({ regions: ["eu", "uk"] });
   await dbs.asTheApps();
-  const { main, regionDbs } = dbs;
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
-  const result = await signUpOwner(
-    { regionDbs, main, chatNow: testChatNowMail(regionDbs).chatNow },
-    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "uk" },
-  );
-  if (!result.ok) throw new Error("sign-up failed");
-  isBounced = async () => (await findSignUp(await regionDbs("uk"), result.workspaceId))!.emailBouncedAt !== null;
+  const { workspaceId } = await signedUpOwner(dbs, { email, dataRegion: "uk" });
+  isBounced = async () => (await findSignUp(await dbs.regionDbs("uk"), workspaceId))!.emailBouncedAt !== null;
 });
 afterEach(() => {
   vi.unstubAllEnvs();

@@ -1,8 +1,12 @@
 // For tests of whatever sends a ChatNow email (src/features/chatnow-email): the module itself, with a mail service that is a
-// list. Beside testSender() (customer-emails.ts), which is for customer email.
+// list. Beside testSender() (customer-emails.ts), which is for customer email. Its list is the test's mailbox too (#475): the emails to one address,
+// and the link that confirms a sign-up or resets a password.
 import type { RegionDbs } from "@/db/client";
 import { chatNowMail, type ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import type { Mail, Mailer } from "@/lib/mailer";
+
+/** What a "Confirm your email address" link names, as verifyLink() takes it: the data region and the token. href: the link as the email has it. */
+export type ConfirmLink = { region: string | null; token: string; href: string };
 
 export type TestChatNowMail = {
   /** What a sender is given. */
@@ -10,6 +14,12 @@ export type TestChatNowMail = {
   /** Every email handed to the mail service, whether or not it took it; and those it took. Empty one with its length. */
   tries: Mail[];
   mails: Mail[];
+  /** Those it took for this address, oldest first: all of them, or those with this subject. */
+  mailsTo(address: string, subject?: string): Mail[];
+  /** The newest confirm link sent to this address. Throws when there is none. */
+  confirmLinkTo(address: string): ConfirmLink;
+  /** The same of a staff login's reset links, as resetPassword() takes it. */
+  resetLinkTo(address: string): { token: string };
   /** The mail service refuses this many of the next tries: all of them for Infinity, none for 0. */
   failNext(tries: number): void;
 };
@@ -24,6 +34,17 @@ type Options = {
   /** The mail service answers only once this is done. */
   answersAfter?: Promise<void>;
 };
+
+/** The link to this page in an email, if it has one. */
+const linkIn = (mail: Pick<Mail, "text">, page: string): URL | undefined =>
+  mail.text.match(/https?:\/\/\S+/g)?.map((href) => new URL(href)).find(({ pathname }) => pathname === page);
+
+/** The confirm link in this one email. Throws when it has none. */
+export function confirmLinkIn(mail: Pick<Mail, "text">): ConfirmLink {
+  const link = linkIn(mail, "/verify-email");
+  if (!link) throw new Error("No confirm link in the email");
+  return { region: link.searchParams.get("region"), token: link.searchParams.get("token")!, href: link.href };
+}
 
 /** It waits for nothing between tries. */
 export function testChatNowMail(
@@ -48,5 +69,19 @@ export function testChatNowMail(
       return answer;
     },
   };
-  return { chatNow: chatNowMail({ mailer, regionDbs, pause: async () => {} }), tries, mails, failNext: (count) => void (failures = count) };
+  const mailsTo = (address: string, subject?: string) => mails.filter((mail) => mail.to === address && (subject === undefined || mail.subject === subject));
+  const newestTo = (address: string, page: string): Mail => {
+    const mail = mailsTo(address).findLast((each) => linkIn(each, page));
+    if (!mail) throw new Error(`No email to ${address} has a link to ${page}`);
+    return mail;
+  };
+  return {
+    chatNow: chatNowMail({ mailer, regionDbs, pause: async () => {} }),
+    tries,
+    mails,
+    mailsTo,
+    confirmLinkTo: (address) => confirmLinkIn(newestTo(address, "/verify-email")),
+    resetLinkTo: (address) => ({ token: linkIn(newestTo(address, "/reset-password"), "/reset-password")!.searchParams.get("token")! }),
+    failNext: (count) => void (failures = count),
+  };
 }

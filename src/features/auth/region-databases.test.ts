@@ -15,14 +15,13 @@ import type { Mail } from "@/lib/mailer";
 import { REGIONS, type Region } from "@/lib/regions";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { verifiedOwner } from "@/test/workspaces";
+import { signedUpOwner, verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { runDailyCleanup } from "./daily-cleanup";
 import { failedSignIns } from "./ip-limit";
 import { requestPasswordReset } from "./password-reset";
 import { signIn } from "./sign-in";
-import { signUpOwner } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 import { signUpOfBrowser } from "./unfinished-sign-ups";
 import { verifyLink } from "./verification";
@@ -72,12 +71,8 @@ const IP = "203.0.113.7";
 const from = (ip: string) => new Headers({ "x-forwarded-for": ip });
 
 async function signUp(dataRegion: string, subdomain = `acme-${dataRegion}`, as = email) {
-  const made = await signUpOwner(
-    { regionDbs, main, chatNow },
-    { email: as, password, workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion },
-  );
-  if (!made.ok) throw new Error(`Sign-up refused: ${JSON.stringify(made.fieldErrors)}`);
-  return { ...made, link: new URL(mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]) };
+  const made = await signedUpOwner({ regionDbs, main, chat }, { email: as, password, workspaceAddress: subdomain, dataRegion });
+  return { ...made, link: new URL(made.link.href) };
 }
 
 const open = (link: URL, cookie?: string) =>
