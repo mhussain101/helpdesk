@@ -1,4 +1,4 @@
-// The driver for the New ticket sheet (#467): the one place that knows its labels. Where a helper goes: docs/test-scripts/README.md.
+// The driver for the New ticket sheet (#467): what a helper that types into it needs. Where a helper goes: docs/test-scripts/README.md.
 import { expect, type Page } from "@playwright/test";
 import { openTicketOn } from "./helpers";
 

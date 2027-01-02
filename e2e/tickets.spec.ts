@@ -42,7 +42,7 @@ function ticketOn(page: Page, subject: string) {
 /** Makes a ticket from New ticket, for Sam Lee unless told otherwise, and gives it, open. */
 async function createTicket(
   page: Page,
-  { subject, message = "Please help.", email = "sam@example.com", name = "Sam Lee", priority, assignee }: Pick<NewTicket, "subject"> & Partial<Record<"message" | "email" | "name" | "priority" | "assignee", string>>,
+  { subject, message = "Please help.", email = "sam@example.com", name = "Sam Lee", priority, assignee }: Pick<NewTicket, "subject"> & Partial<Pick<NewTicket, "message" | "email" | "name" | "priority" | "assignee">>,
 ) {
   await typeInTicket(page, { subject, message, email, nameIfNew: name, priority, assignee });
   return ticketOn(page, subject);
