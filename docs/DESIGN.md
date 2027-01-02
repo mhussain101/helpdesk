@@ -928,7 +928,8 @@ customer page as in 3a, drawn at 390 px first.
   px, a paperclip), then **Send reply** (primary, full width, 50 px). Files upload when chosen, as in the staff
   reply box.
 - **Add someone** puts a field in the line's place: "Email address" with its help, then **Add** (primary, 44 px) and
-  **Cancel** (a text button). Escape cancels.
+  **Cancel** (a text button). Escape cancels. With nobody copied in the link stands alone, without "Copied in:". After
+  adding or cancelling, the cursor is on the link again (#524).
 - **The solved line** is a plain-information message box between the status and the messages. After **Mark as solved** the cursor goes to it, so that it is
   in view (#525).
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
