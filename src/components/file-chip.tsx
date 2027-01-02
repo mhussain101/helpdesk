@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import type { ShownFile } from "@/features/files/files";
 import type { LeftOut } from "@/db/workspace-schema";
-import { fileSize, filesLine, leftOutLine } from "@/features/files/file-rules";
+import { fileSize, filesLine, leftOutLine, type FilesAudience } from "@/features/files/file-rules";
 import { clockIcon, crossIcon, fileIcon, Icon, infoIcon, paperclipIcon } from "./icon";
 import { linkClass } from "./ui";
 
@@ -67,6 +67,19 @@ export function FileList({ stacked = false, children }: { stacked?: boolean; chi
   );
 }
 
+/** A file that isn't shown as a picture: its name downloads it. */
+function DownloadChip({ href, name, size }: { href: string; name: string; size: number }) {
+  return (
+    <li className={`${chip} bg-surface`}>
+      <Icon path={fileIcon} className="size-4 shrink-0 text-muted" />
+      <a href={href} className={`flex min-w-0 ${linkClass}`}>
+        <FileName name={name} />
+      </a>
+      <Size bytes={size} />
+    </li>
+  );
+}
+
 /** A message's files. Each link leads to the store by an address that works for 5 minutes, made when it is pressed. */
 export function MessageFiles({ files }: { files: ShownFile[] }) {
   if (files.length === 0) return null;
@@ -86,15 +99,36 @@ export function MessageFiles({ files }: { files: ShownFile[] }) {
             </a>
           </li>
         ) : (
-          <li key={id} className={`${chip} bg-surface`}>
-            <Icon path={fileIcon} className="size-4 shrink-0 text-muted" />
-            <a href={`/files/${id}`} className={`flex min-w-0 ${linkClass}`}>
+          <DownloadChip key={id} href={`/files/${id}`} name={name} size={size} />
+        ),
+      )}
+    </FileList>
+  );
+}
+
+/**
+ * A message's files on a request's page in the portal (#519): chips one under another, a picture's with the picture itself in the icon's place.
+ * Each opens by the portal's own address, which asks whose request it is on.
+ */
+export function RequestFiles({ files }: { files: ShownFile[] }) {
+  if (files.length === 0) return null;
+  return (
+    <FileList stacked>
+      {files.map(({ id, name, size, picture }) => {
+        const href = `/portal/files/${id}`;
+        return picture ? (
+          <li key={id} className={`${chip} bg-surface pl-1`}>
+            <a href={href} target="_blank" rel="noreferrer" className={`flex min-w-0 items-center gap-1.5 ${linkClass}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- private: as in MessageFiles. */}
+              <img src={href} alt="" loading="lazy" className="size-7 shrink-0 rounded-md object-cover max-md:size-9" />
               <FileName name={name} />
             </a>
             <Size bytes={size} />
           </li>
-        ),
-      )}
+        ) : (
+          <DownloadChip key={id} href={href} name={name} size={size} />
+        );
+      })}
     </FileList>
   );
 }
@@ -108,9 +142,9 @@ function AboutFiles({ icon, children }: { icon: string; children: string }) {
   );
 }
 
-/** Under a customer's message: the files on their email that weren't kept (#198). */
-export function LeftOutLine({ leftOut }: { leftOut: LeftOut[] }) {
-  return leftOut.length > 0 && <AboutFiles icon={infoIcon}>{leftOutLine(leftOut)}</AboutFiles>;
+/** Under a customer's message: the files on it that weren't kept (#198). */
+export function LeftOutLine({ leftOut, audience }: { leftOut: LeftOut[]; audience?: FilesAudience }) {
+  return leftOut.length > 0 && <AboutFiles icon={infoIcon}>{leftOutLine(leftOut, audience)}</AboutFiles>;
 }
 
 /** A held message's files, which nothing opens until it is a ticket: one may carry a virus (#198). */

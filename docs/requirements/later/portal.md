@@ -145,7 +145,12 @@ from and what it replaced: `docs/requirements/archive/`.
   (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
   it the pages look the same and nothing is sent. Per address the staff limits: 3 emails from the sign-up page in 24
   hours (confirm emails, and "You already have a login", below), after which "Check your email" says so as the staff
-  page does ("Wording", below), for any address alike; and one reset a minute. [owner, 1 Jan 2027, #168, #458]
+  page does ("Wording", below), for any address alike; and one reset a minute. [owner, 1 Jan 2027, #168, #458] An email
+  that was asked for and kept back counts as one that went, here and per IP address (below), so that nothing tells. The
+  minute before "Send the email again" is the address's, whichever sign-up its last email was for; a new sign-up waits
+  for none. [owner, 2 Jan 2027, #486]
+- **After "Send the email again"** the browser waits for the new link for 24 hours from then. If the new email can't
+  go, the last link still works. [owner, 2 Jan 2027, #486]
 - **"Send the email again" per IP address**: the staff page's limit (`sign-in.md`, "Verifying the email, and the holding
   page"), 5 presses an hour that would send an email, counted for each workspace by itself, then "That's too many tries
   for now. Try again in an hour." [owner, 1 Jan 2027, #458]
@@ -165,7 +170,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
   files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
   Jan 2027, #168] With the workspace's storage full, the portal says "Files can't be attached right now." and the
-  message can go without them. [#500, decision 173]
+  message can go without them. [#500, decision 173] Nor does the "Left out" line of an email or web form request that came
+  when it was full say so ("Wording"). [#519, decision 519.1]
 - **Changing the password in Profile** asks for the current password and the new one, and signs out their other devices.
   No email is sent. [owner, 1 Jan 2027, #168] A wrong current password counts as a wrong password at sign-in: the fifth
   in a row locks the login for 15 minutes, with the lock email. While it is locked the form refuses with the sign-in
@@ -253,7 +259,8 @@ of the wording before it, and that thing is the owner's only if the row says so.
   anyone else's by their name, a CC's with the tag "CC" after it (#500);
   "Your reply", "Attach files", "Send reply"; "Mark as solved". Once solved: "You marked this request as solved. Reply
   to open it again." or, when staff solved it, "This request is solved. Reply to open it again." Files left out of a
-  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)".
+  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)". With storage full at the
+  time: "Left out: lid.jpg (it couldn't be attached)". [#519, decision 519.1]
 - **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address

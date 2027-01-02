@@ -23,11 +23,17 @@ export type TestSender = Sender & {
 
 /**
  * What sends Acme's emails, or this workspace's. Its mail service's ID for the first email it takes is "service-1", for the second
- * "service-2", and so on, unless serviceId says otherwise. It waits for nothing between tries.
+ * "service-2", and so on, unless serviceId says otherwise. It waits for nothing between tries. refusal: what the mail service refuses
+ * an email with, at each try, or null when it takes it.
  */
 export function testSender(
   db: WorkspaceDb,
-  { workspace = { id: "w-acme", slug: "acme", region: REGIONS[0].code }, store = testFileStore(), serviceId = (count: number) => `service-${count}` }: { workspace?: TestSender["workspace"]; store?: FileStore; serviceId?: (count: number) => string } = {},
+  {
+    workspace = { id: "w-acme", slug: "acme", region: REGIONS[0].code },
+    store = testFileStore(),
+    serviceId = (count) => `service-${count}`,
+    refusal = () => null,
+  }: { workspace?: TestSender["workspace"]; store?: FileStore; serviceId?: (count: number) => string; refusal?: (mail: Mail) => Error | null } = {},
 ): TestSender {
   const [tries, mails]: Mail[][] = [[], []];
   let failures = 0;
@@ -43,6 +49,8 @@ export function testSender(
           failures -= 1;
           throw new Error("The mail service is down");
         }
+        const refused = refusal(mail);
+        if (refused) throw refused;
         mails.push(mail);
         return { id: serviceId(++taken) };
       },

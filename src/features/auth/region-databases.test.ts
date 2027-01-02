@@ -11,9 +11,9 @@ import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { countSend } from "@/features/web-form/ip-limit";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
-import type { Mail, Mailer } from "@/lib/mailer";
+import type { Mail } from "@/lib/mailer";
 import { REGIONS, type Region } from "@/lib/regions";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -40,13 +40,9 @@ let regionDbs: RegionDbs;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let mails: Mail[];
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
-const mailer: Mailer = {
-  async send(mail) {
-    mails.push(mail);
-    return { id: null };
-  },
-};
 
 const start = new Date("2026-12-27T09:00:00Z");
 const MINUTE = 60 * 1000;
@@ -57,9 +53,9 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "");
-  mails = [];
   ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk", "us"] }));
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow, mails } = chat);
 });
 afterEach(() => {
   const added = REGIONS.indexOf(third);
@@ -87,7 +83,7 @@ async function signUp(dataRegion: string, subdomain = `acme-${dataRegion}`, as =
 const open = (link: URL, cookie?: string) =>
   verifyLink({ regionDbs, main, workspaces }, { region: link.searchParams.get("region"), token: link.searchParams.get("token") ?? "", cookie });
 const owner = (dataRegion: string, subdomain: string, as = email) =>
-  verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: as, password, workspaceAddress: subdomain, dataRegion });
+  verifiedOwner({ regionDbs, main, workspaces, chat }, { email: as, password, workspaceAddress: subdomain, dataRegion });
 const remind = (ip: string | null = null) => sendSubdomainReminder({ regionDbs, main, chatNow, ip }, { email });
 
 /** The tables of a region database that name this text, whichever tables it really has. */
@@ -190,8 +186,8 @@ describe.each([
 });
 
 describe("\"Forgot your subdomain?\"", () => {
-  const reminders = () =>
-    mails
+  const reminders = (sent = mails) =>
+    sent
       .filter((mail) => mail.subject.startsWith("Your helpdesk"))
       .map((mail) => ({ region: mail.region, names: [...mail.text.matchAll(/([a-z-]+)\.chatnow\.help(?!\/)/g)].map((m) => m[1]) }))
       .sort((a, b) => a.region.localeCompare(b.region));
@@ -262,13 +258,12 @@ describe("\"Forgot your subdomain?\"", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await owner("uk", "acme");
     await owner("eu", "nordwind");
-    const euIsDown: Mailer = { send: (mail) => (mail.region === "eu" ? Promise.reject(new Error(`down for ${mail.to}`)) : mailer.send(mail)) };
-    const by = testChatNowMail(regionDbs, { through: euIsDown });
+    const by = testChatNowMail(regionDbs, { refusal: (mail) => (mail.region === "eu" ? new Error(`down for ${mail.to}`) : null) });
     const asked = sendSubdomainReminder({ regionDbs, main, chatNow: by.chatNow }, { email });
     await expect(asked).rejects.toThrow("eu");
     await expect(asked).rejects.not.toThrow("@");
     expect(by.tries.filter((mail) => mail.region === "eu")).toHaveLength(3);
-    expect(reminders()).toEqual([{ region: "uk", names: ["acme"] }]);
+    expect(reminders(by.mails)).toEqual([{ region: "uk", names: ["acme"] }]);
   });
 });
 

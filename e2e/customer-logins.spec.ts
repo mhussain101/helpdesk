@@ -142,6 +142,70 @@ test("the link of a sign-up opened in another browser makes the login and signs 
   await expectVerifiedSignIn(waiting, email);
 });
 
+test("a customer sends the email again after a minute, and only the new link signs them in", { tag: "@TC-486-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  // The minute is real: the server counts it too, so the test waits it out.
+  test.setTimeout(150_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-again", width: 1440 });
+  const customer = await otherBrowser(browser, phone);
+  const email = `tom-${Date.now()}@example.com`;
+  const firstLink = await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email });
+
+  const again = customer.getByRole("button", { name: "Send the email again" });
+  await expect(customer.getByText("The link works for 24 hours.")).toBeVisible();
+  await expect(again).toHaveCount(0);
+  await expect(again).toBeVisible({ timeout: 75_000 });
+  await expectFits(customer);
+  await again.click();
+  const sent = customer.getByRole("status").filter({ hasText: "We sent a new link" });
+  await expect(sent).toHaveText("We sent a new link. Earlier links no longer work.");
+  await expect(sent).toHaveCSS("color", colours.green);
+  await expect(again).toHaveCount(0);
+  await expectFits(customer);
+  // Reloading doesn't get round the minute.
+  await customer.reload();
+  await expect(customer.getByText(`We sent a link to ${email}. Open it to finish signing up.`)).toBeVisible();
+  await expect(again).toHaveCount(0);
+
+  const confirmEmails = async () => (await emailsTo(email)).filter(({ subject }) => subject === "Confirm your email address for Smoke Test Co Support");
+  await expect.poll(async () => (await confirmEmails()).length).toBe(2);
+  await customer.goto(firstLink);
+  await expect(customer.getByRole("heading", { level: 1, name: "This link no longer works" })).toBeVisible();
+  await customer.goto(await customerLinkFor(email));
+  await expect(customer).toHaveURL(`${site(subdomain)}/`);
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+});
+
+test("a fourth sign-up for one address in a day sends nothing, and the page says why", { tag: "@TC-486-02" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-three", width: 1440 });
+  const customer = await otherBrowser(browser, phone);
+  const email = `tom-${Date.now()}@example.com`;
+  const most = customer.getByRole("status").filter({ hasText: "3 emails" });
+  for (let i = 1; i <= 4; i++) {
+    await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email });
+    // The third email is the last, and from then on the page says so.
+    await expect(most).toHaveCount(i < 3 ? 0 : 1);
+    await expect.poll(async () => (await emailsTo(email)).length).toBe(Math.min(i, 3));
+  }
+  await expect(most).toHaveText("We've sent 3 emails to this address in the last 24 hours, which is the most we send. Look for the newest one in your spam or junk folder.");
+  await expect(customer.getByText(`We sent a link to ${email}. Open it to finish signing up.`)).toBeVisible();
+  await expect(customer.getByRole("button", { name: "Send the email again" })).toHaveCount(0);
+  await expectFits(customer);
+  // Time for a fourth to arrive, if there were one.
+  await customer.waitForTimeout(2_000);
+  expect(await emailsTo(email)).toHaveLength(3);
+
+  // By the page's links, with no page load between, as that keeps the card of the last sign-up in the browser.
+  await customer.getByRole("link", { name: "Back to sign in" }).click();
+  await customer.getByRole("main").getByRole("link", { name: "Sign up" }).click();
+  const other = `ann-${Date.now()}@example.com`;
+  await fillInSignUp(customer, { firstName: "Ann", surname: "Cole", email: other, password: customerPassword });
+  await submitSignUp(customer);
+  await expect(customer.getByText(`We sent a link to ${other}. Open it to finish signing up.`)).toBeVisible();
+  await expect(most).toHaveCount(0);
+  await expect(customer.getByRole("button", { name: "Send the email again" })).toHaveCount(0);
+});
+
 test("twenty failed customer sign-ins from one IP address refuse the next, but not other addresses", { tag: "@TC-484-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   // Twenty sign-ins, one after another.
   test.setTimeout(90_000);

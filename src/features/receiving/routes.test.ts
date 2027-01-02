@@ -145,7 +145,7 @@ describe("the webhook", () => {
   it("counts an email to staff that couldn't be delivered, once (#287)", async () => {
     await acme.update(user).set({ ticketEmails: true });
     const id = await repliedTicket({ sent: false });
-    await sendTicketNews({ main, db: acme, workspace: { id: "w-acme", region: "eu" }, chatNow: testChatNowMail(regionDbs, { through: createMailer() }).chatNow }, { kind: "new_ticket", ticketId: id, by: null });
+    await sendTicketNews({ main, db: acme, workspace: { id: "w-acme", region: "eu" }, chatNow: testChatNowMail(regionDbs, { serviceId: () => "sent-1" }).chatNow }, { kind: "new_ticket", ticketId: id, by: null });
     const event = { type: "email.bounced", data: { email_id: "sent-1", from: "ChatNow <accounts@chatnow.help>", to: ["priya@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
@@ -344,7 +344,7 @@ describe("the test page", () => {
       vi.stubEnv("BETTER_AUTH_SECRET", "a-secret-for-this-test");
       await addSupportAddress({ main, regionDbs }, priyas(), "support@acme.com");
       const [{ id }] = (await supportAddresses(priyas()))!;
-      await sendForwardingTest({ regionDbs, chatNow: testChatNowMail(regionDbs, { through: { send: async () => ({ id: null }) } }).chatNow }, priyas(), id);
+      await sendForwardingTest({ regionDbs, chatNow: testChatNowMail(regionDbs, { serviceId: () => null }).chatNow }, priyas(), id);
     });
 
     it("does what the business's email provider does: the test passes, and is no ticket", async () => {

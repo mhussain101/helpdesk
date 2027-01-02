@@ -32,13 +32,15 @@ Read this before changing the database, sign-in, workspaces or files.
   workspaces and verified owners with `src/test/workspaces.ts`.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
-  (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `lockout.ts` is the lock after 5 wrong
+  (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up
+  page's emails may go: whatever sends one counts it there first; `lockout.ts` is the lock after 5 wrong
   passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
 - `src/features/portal/requests.ts`: every read of a customer's own requests. Each function starts from a `PortalCustomer` (a workspace's database and the
   signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
-  customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. Nothing else in the portal reads
+  customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. A file on a request opens through `openFile()` there,
+  at `/portal/files/<id>`, never at the staff's `/files/<id>`. Nothing else in the portal reads
   tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window", counted in whichever database its table is in: main, region or
   workspace. A new limit is a small table of its own and one declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
@@ -74,5 +76,8 @@ Read this before changing the database, sign-in, workspaces or files.
   test. It does the tries, the "automatic" mark, the count and the record for a bounce. The app's is `liveChatNowMail()` (`live.ts`); tests use
   `testChatNowMail()` (`src/test/chatnow-emails.ts`). Every email of ChatNow's own goes through it. "Confirm your email" and the subdomain
   reminder belong to no workspace: they go from a data region, and it neither counts nor remembers them. A sign-up keeps its newest email's ID itself, for its bounce.
+  **Nothing but customer email and ChatNow email hands an email to the mail service**: the lint refuses an import of `mailer.ts`, `hand-over.ts` or
+  `mail-service.ts` (`src/lib`) anywhere else, but for tests and the mail code itself, those three and `domain-service.ts` (`eslint.config.mjs`; `src/lib/mailer.wrong.ts` goes round them on purpose, and fails
+  `npm run check` if the rule stops working). Types are free, and so are `mailDomains()` and `readWebhook()`, which send nothing.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

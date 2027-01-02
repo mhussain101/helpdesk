@@ -55,6 +55,14 @@ the comment goes away by itself: never answer or delete it. It leaves links out,
   For the same reason "Batch" takes the comment away itself when its own labels put the issue right. It never adds one.
 - A ticket that was taken out of its batch has no state label until the next batch brings it back. If it gets the comment meanwhile, leave both.
 
+The label `blocked` looks after itself: never add or remove it by hand. On each run, at least every half hour while a batch is open, the Action "Batch" puts it on every
+open ticket whose text names a blocker that is still to be built, and takes it off once each one is closed or merged into the open batch. If a
+blocker is taken out of its batch, the label comes back. A ticket that is closed or merged into the batch itself loses it too.
+
+- It stands beside the state label, so a ticket can be `ready-for-agent` and `blocked`.
+- It goes by the ticket's "Blocked by", not by GitHub's links. The check above says so when the two differ in number.
+- A spec, an issue of `/wayfinder`, and an issue that a stranger opened never get it (`labelIssues` in `scripts/batch/tick.mts`).
+
 ## Project board
 
 Board: [Helpdesk](https://github.com/users/mhussain101/projects/1) (user project 1, owner `mhussain101`).

@@ -14,12 +14,22 @@ export type TestChatNowMail = {
   failNext(tries: number): void;
 };
 
-/**
- * Its mail service's ID for the first email it takes is "service-1", for the second "service-2", and so on. It waits for nothing
- * between tries. through: a mail service that what isn't refused goes on to, and whose ID it then has, for a test that reads one
- * list of every email: testSender()'s.
- */
-export function testChatNowMail(regionDbs: RegionDbs, { through }: { through?: Mailer } = {}): TestChatNowMail {
+type Options = {
+  /** testSender()'s mailer, for a test that reads one list of every email: what isn't refused goes on to it, and has its ID. */
+  through?: Mailer;
+  /** The mail service's ID for each email it takes: "service-1", "service-2" and so on, unless this says otherwise. */
+  serviceId?: (count: number) => string | null;
+  /** What the mail service refuses this email with, at each try, or null when it takes it. */
+  refusal?: (mail: Mail) => Error | null;
+  /** The mail service answers only once this is done. */
+  answersAfter?: Promise<void>;
+};
+
+/** It waits for nothing between tries. */
+export function testChatNowMail(
+  regionDbs: RegionDbs,
+  { through, serviceId = (count) => `service-${count}`, refusal = () => null, answersAfter }: Options = {},
+): TestChatNowMail {
   const [tries, mails]: Mail[][] = [[], []];
   let failures = 0;
   let taken = 0;
@@ -30,7 +40,10 @@ export function testChatNowMail(regionDbs: RegionDbs, { through }: { through?: M
         failures -= 1;
         throw new Error(`The mail service is down for ${mail.to}`);
       }
-      const answer = through ? await through.send(mail) : { id: `service-${++taken}` };
+      const refused = refusal(mail);
+      if (refused) throw refused;
+      await answersAfter;
+      const answer = through ? await through.send(mail) : { id: serviceId(++taken) };
       mails.push(mail);
       return answer;
     },

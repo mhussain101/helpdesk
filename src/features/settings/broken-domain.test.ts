@@ -14,7 +14,7 @@ import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets"
 import { UnverifiedSender } from "@/lib/hand-over";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { emailsIn } from "@/test/customer-emails";
+import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases } from "@/test/databases";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
@@ -29,10 +29,13 @@ let regionDbs: RegionDbs;
 let workspaces: WorkspaceDirectory;
 let db: WorkspaceDb;
 let domains: ReturnType<typeof testDomains>;
+/** What sends Acme's emails to customers, and the mail service that ChatNow's go through too. */
+let service: TestSender;
 /** Every email that was handed to the mail service, and those it took. */
 let tries: Mail[];
 let mails: Mail[];
-let down: boolean;
+/** The mail service takes none from the built-in address. */
+let builtInIsDown: boolean;
 
 const BUILT_IN = "acme@mail.chatnow.help";
 const FROM_BUILT_IN = `Acme Support <${BUILT_IN}>`;
@@ -48,21 +51,21 @@ beforeAll(async () => {
   ]);
 });
 
-const mailer = {
-  async send(mail: Mail) {
-    tries.push(mail);
-    if (down) throw new Error("down");
-    const domain = mail.from?.match(/@([^>]+)>?$/)?.[1];
-    if (domain && domains.registered.get(`uk/${domain}`)?.verified === false) throw new UnverifiedSender("refused");
-    mails.push(mail);
-    return { id: `service-${tries.length}` };
-  },
-};
 const store = testFileStore();
-const deps = () => ({ main, regionDbs, workspaces, store, service: domains.service, dns: domains.dns, chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow });
+function startService() {
+  builtInIsDown = false;
+  const refusal = ({ from }: Mail) => {
+    if (builtInIsDown && from === FROM_BUILT_IN) return new Error("down");
+    const domain = from?.match(/@([^>]+)>?$/)?.[1];
+    return domain && domains.registered.get(`uk/${domain}`)?.verified === false ? new UnverifiedSender("refused") : null;
+  };
+  service = testSender(db, { workspace: inWorkspace().workspace, store, refusal });
+  ({ tries, mails } = service);
+}
+const deps = () => ({ main, regionDbs, workspaces, store, service: domains.service, dns: domains.dns, chatNow: testChatNowMail(regionDbs, { through: service.mailer }).chatNow });
 const inWorkspace = () => ({ db, workspace: { id: "w-acme", slug: "acme", region: "uk" } });
 const owner = () => ({ staff: { role: "owner" }, ...inWorkspace() });
-const by = (): Sender => ({ mailer, pause: async () => {}, store, ...inWorkspace(), domainRefused: async (_, domain) => {
+const by = (): Sender => ({ ...service, domainRefused: async (_, domain) => {
   const news = await refuseOwnDomain(deps(), inWorkspace(), domain);
   return news && (() => tellOwner(deps(), news));
 } });
@@ -89,7 +92,7 @@ beforeEach(async () => {
     await (await regionDbs(region)).delete(provenSupportAddress);
   }
   domains = testDomains();
-  [tries, mails, down] = [[], [], false];
+  startService();
   // Acme's emails come from support@acme.com.
   await addOwnDomain(deps(), owner(), "acme.com");
   recordsAre(true);
@@ -98,7 +101,8 @@ beforeEach(async () => {
   await sendForwardingTest(deps(), owner(), (await supportAddresses(owner()))![0].id);
   await handleCall(deps(), (await forwardedTest(deps(), BUILT_IN, "support@acme.com"))!.call);
   expect(await replyAddress()).toBe("support@acme.com");
-  [tries.length, mails.length] = [0, 0];
+  // Without the emails of all that.
+  startService();
   await (await regionDbs("uk")).delete(sentStaffEmail); // that test email's
 });
 
@@ -217,7 +221,7 @@ describe("the emails to the owner", () => {
     });
 
     it("one that the mail service doesn't take isn't counted or remembered, and breaks nothing", async () => {
-      down = true;
+      service.failNext(Infinity);
       await tell();
       expect(tries).toHaveLength(3);
       expect(await accountEmails()).toEqual([]);
@@ -233,7 +237,7 @@ describe("the emails to the owner", () => {
 
   it("don't stop anything when they can't go", async () => {
     recordsAre(false);
-    down = true;
+    service.failNext(Infinity);
     expect(await daily()).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
     expect(await shown()).toMatchObject({ verified: false });
   });
@@ -311,10 +315,10 @@ describe("an email that the mail service refuses because of the domain", () => {
   it("isn't sent when the mail service is down for the built-in address too", async () => {
     const id = await newTicket();
     recordsAre(false);
-    const failing = { ...by(), mailer: { send: async (mail: Mail) => (mail.from === FROM_BUILT_IN ? Promise.reject(new Error("down")) : mailer.send(mail)) } };
+    builtInIsDown = true;
     const added = await addMessage(db, priya, id, { kind: "reply", body: "Hi", status: "pending" });
     if (!added.ok || !added.email) throw new Error("not recorded");
-    expect(await send(failing, added.email)).toBe(false);
+    expect(await send(by(), added.email)).toBe(false);
     // The owner is told all the same.
     expect(subjects()).toEqual([BROKE]);
   });

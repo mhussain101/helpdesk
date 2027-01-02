@@ -69,7 +69,7 @@ describe("signing up", () => {
   it("ends on 'Check your email', with an email from the business and nothing else made", async () => {
     const result = await signedUp({ email: " Tom@Example.com " });
     expect(result).toMatchObject({ ok: true });
-    expect(await waitingSignUp(acme, result.waiting)).toEqual({ email: "tom@example.com" });
+    expect(await waitingSignUp(acme, result.waiting)).toMatchObject({ email: "tom@example.com" });
     expect(await acme.$count(customer)).toBe(0);
     expect(await acme.$count(customerLogin)).toBe(0);
   });
@@ -120,8 +120,8 @@ describe("signing up", () => {
     const [before, counted] = [by.tries.length, await acme.$count(outgoingEmail)];
     for (const email of ["tom@example.com", "sue@example.com", "sample.customer@example.com"]) {
       const result = await signedUp({ email });
-      expect(result).toEqual({ ok: true, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
-      expect(await waitingSignUp(acme, result.waiting)).toEqual({ email });
+      expect(result).toEqual({ ok: true, signUpId: expect.any(String), emailDue: true, waiting: expect.any(String), mail: null, token: null });
+      expect(await waitingSignUp(acme, result.waiting)).toMatchObject({ email });
     }
     expect(by.tries).toHaveLength(before);
     expect(await acme.$count(outgoingEmail)).toBe(counted);
@@ -180,8 +180,8 @@ describe("the limit of 200 emails a day about customers' logins", () => {
     for (const ms of [0, MIDNIGHT - 1]) {
       at(ms);
       const past = await signedUp({ email: "ann@example.com" });
-      expect(past).toEqual({ ok: true, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
-      expect(await waitingSignUp(acme, past.waiting)).toEqual({ email: "ann@example.com" });
+      expect(past).toEqual({ ok: true, signUpId: expect.any(String), emailDue: true, waiting: expect.any(String), mail: null, token: null });
+      expect(await waitingSignUp(acme, past.waiting)).toMatchObject({ email: "ann@example.com" });
     }
     expect(await acme.$count(outgoingEmail)).toBe(200);
     expect(by.tries).toHaveLength(1);
@@ -271,7 +271,7 @@ describe("opening the link", () => {
     const { token, waiting } = await signedUp();
     const late = await signedUp({ email: "ann@example.com" });
     at(24 * HOUR - 1000);
-    expect(await waitingSignUp(acme, waiting)).toEqual({ email: "tom@example.com" });
+    expect(await waitingSignUp(acme, waiting)).toMatchObject({ email: "tom@example.com" });
     expect(await open(token)).toEqual(confirmed);
     at(24 * HOUR);
     expect(await waitingSignUp(acme, late.waiting)).toBeNull();

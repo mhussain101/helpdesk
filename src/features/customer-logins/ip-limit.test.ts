@@ -38,7 +38,7 @@ afterEach(() => vi.useRealTimers());
 
 /** A business with its owner, and Tom's login there. */
 async function helpdesk(subdomain: string): Promise<VerifiedOwner> {
-  const made = await verifiedOwner({ ...dbs, mailer: { send: async () => ({ id: "sent" }) } }, { ...priya, workspaceAddress: subdomain });
+  const made = await verifiedOwner(dbs, { ...priya, workspaceAddress: subdomain });
   const by = testSender(made.db);
   const signedUp = await signUp(
     { db: made.db, leakedPasswords: fixedLeakedPasswords([]), botCheck: async () => "passed", ip: null },

@@ -11,9 +11,10 @@ import { requestIp } from "@/lib/auth-parts";
 import { createLeakedPasswords } from "@/lib/leaked-passwords";
 import { getCustomerAuth } from "./auth";
 import { signOutCustomerHere, WAITING_COOKIE } from "./current-customer";
-import { emailSignUpLink, SIGN_UP_LINK_MS, signIn, signUp, type SignUpErrors, type SignUpInput } from "./customer-logins";
+import { emailSignUpLink, sendAgain, SIGN_UP_LINK_MS, signIn, signUp, type SignUpErrors, type SignUpInput } from "./customer-logins";
 import { emailLocked } from "./lockout";
 import { requestPasswordReset, resetPassword } from "./password-reset";
+import type { NextSignUpEmail } from "./sign-up-emails";
 
 /**
  * problem: a refusal that isn't about one field, for the top of the card. checks: how many bot checks this page has used up; each new
@@ -40,15 +41,43 @@ export async function signUpCustomerAction(prev: SignUpState, formData: FormData
     const usedUp = botCheck !== "" && result.fieldErrors.botCheck !== undefined;
     return { values, fieldErrors: result.fieldErrors, checks: prev.checks + (usedUp ? 1 : 0) };
   }
-  after(() => emailSignUpLink(liveSender({ db, workspace }), result.signUpId));
-  (await cookies()).set(WAITING_COOKIE, result.waiting, {
+  if (result.emailDue) after(() => emailSignUpLink(liveSender({ db, workspace }), result.signUpId));
+  await keepWaiting(result.waiting);
+  redirect("/portal/check-email");
+}
+
+/** Has this browser wait for a sign-up's link, for as long as one that is sent now works. */
+async function keepWaiting(waiting: string): Promise<void> {
+  (await cookies()).set(WAITING_COOKIE, waiting, {
     httpOnly: true,
     sameSite: "lax",
     secure: deployment().rootUrl.startsWith("https:"),
     maxAge: SIGN_UP_LINK_MS / 1000,
     path: "/portal",
   });
-  redirect("/portal/check-email");
+}
+
+/** What "Check your email" shows: when the email may be sent again, and what the last press was answered, if it says more than that. */
+export type SendAgainState = NextSignUpEmail & { said?: "sent" | "too-many" };
+
+/** "Send the email again" on "Check your email" (#486). Whether an email goes is only decided once the answer is on its way. */
+export async function sendSignUpEmailAgainAction(): Promise<SendAgainState> {
+  const { workspace, db } = await requirePublicWorkspace();
+  const waiting = (await cookies()).get(WAITING_COOKIE)?.value;
+  const result = await sendAgain({ db, ip: requestIp(await headers()) }, waiting);
+  switch (result.state) {
+    case "sent":
+      after(() => emailSignUpLink(liveSender({ db, workspace }), result.signUpId));
+      await keepWaiting(waiting!);
+      return { ...result.next, said: "sent" };
+    case "too-many":
+      return { state: "ready", said: "too-many" };
+    // Finished in another browser, say. The sign-up page sends on whoever is signed in by now.
+    case "not-waiting":
+      redirect("/portal/sign-up");
+    default:
+      return result;
+  }
 }
 
 /** problem: a refusal that isn't about one field, for the top of the card. goTo: signed in, and where the page then loads whole. */

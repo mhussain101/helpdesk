@@ -1,18 +1,13 @@
 // Signing in (#11): "Email or password is wrong" for any mistake; 5 wrong passwords in a row lock the account for
 // 15 minutes, with an email at each lock; a success or a reset restarts the count, a reset ends the lock.
-// Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
+// Real Postgres (PGlite, in memory), the test mail service and a fake clock.
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { type Auth } from "@/lib/auth";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset } from "./password-reset";
@@ -29,8 +24,8 @@ let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
 let workspaces: WorkspaceDirectory;
-let emailDir: string;
-let mailer: Mailer;
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
@@ -40,9 +35,8 @@ const MINUTE = 60 * 1000;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow } = chat);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -54,7 +48,7 @@ const password = "correct-horse-1";
 const wrong = "wrong-horse-9";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
-  const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
+  const acme = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceAddress: "acme" });
   auth = acme.auth;
   return acme;
 }
@@ -72,14 +66,14 @@ describe("wrong passwords", () => {
   });
 });
 
-const lockEmails = async () =>
-  (await readCapturedEmails(emailDir)).filter((m) => m.to === email && m.subject === "Your account was locked");
+const lockEmails = () =>
+  chat.mails.filter((m) => m.to === email && m.subject === "Your account was locked");
 
 describe("a lock", () => {
   it("sends one email, which links to password reset", async () => {
     await acmeOwner();
     await wrongTimes(5);
-    const mails = await lockEmails();
+    const mails = lockEmails();
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("locked it for 15 minutes");
     expect(mails[0].text).toContain("http://acme.localhost:3000/forgot-password");
@@ -94,7 +88,7 @@ describe("a lock", () => {
     expect(await attempt(password)).toEqual({ ok: false, error: "locked" });
     at(15 * MINUTE - 1000);
     expect(await attempt(password)).toEqual({ ok: false, error: "locked" });
-    expect(await lockEmails()).toHaveLength(1);
+    expect(lockEmails()).toHaveLength(1);
     at(15 * MINUTE);
     expect(await attempt(password)).toEqual({ ok: true, verified: true });
   });
@@ -105,13 +99,14 @@ describe("a lock", () => {
     at(15 * MINUTE);
     for (let i = 0; i < 4; i++) expect(await attempt(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
-    expect(await lockEmails()).toHaveLength(2);
+    expect(lockEmails()).toHaveLength(2);
   });
 
   it("is told even when its email can't be sent, which is tried three times under one key and logged without an address (#463)", async () => {
-    const { chat, workspaceId } = await acmeOwner();
+    const { workspaceId } = await acmeOwner();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await wrongTimes(4);
+    chat.tries.length = 0;
     chat.failNext(Infinity);
     expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
     expect(chat.tries).toHaveLength(3);
@@ -167,7 +162,7 @@ describe("at a workspace's subdomain (#78, #215)", () => {
   const at = (subdomain: string, staffAuth: Auth | null, pw = password, who = email) =>
     signIn({ regionDbs, main, staffAuth, subdomain, headers: new Headers({ "x-forwarded-for": IP }) }, { email: who, password: pw });
   const betaOwner = (values: Partial<SignUpInput> = {}) =>
-    verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", ...values });
+    verifiedOwner({ regionDbs, main, workspaces, chat }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", ...values });
 
   it("signs in someone who belongs to that workspace", async () => {
     await acmeOwner();
@@ -207,7 +202,7 @@ describe("at a workspace's subdomain (#78, #215)", () => {
 
     for (let i = 0; i < 4; i++) await at("beta", beta.auth, wrong);
     expect(await at("beta", beta.auth, "battery-staple-2")).toEqual({ ok: false, error: "locked" });
-    expect((await lockEmails()).map((m) => m.text.includes("http://beta.localhost:3000/forgot-password"))).toEqual([true]);
+    expect(lockEmails().map((m) => m.text.includes("http://beta.localhost:3000/forgot-password"))).toEqual([true]);
     expect(await at("acme", auth)).toEqual({ ok: true, verified: true });
     expect((await recentSignIns(acme.db, acme.userId)).map((e) => e.event)).toEqual(["Signed in"]);
   });
@@ -248,17 +243,17 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("never locks, and counts failures for the IP address", async () => {
     for (let i = 0; i < 20; i++) expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
-    expect(await lockEmails()).toHaveLength(0);
+    expect(lockEmails()).toHaveLength(0);
     expect(await at(password)).toEqual({ ok: false, error: "too-many" });
     expect(await at(password, email, new Headers({ "x-forwarded-for": "198.18.0.3" }))).toMatchObject({ ok: true, verified: false });
   });
 
   it("sends nothing on a sixth wrong password, nor on \"Forgot password\" (#216)", async () => {
-    const before = (await readCapturedEmails(emailDir)).length;
+    const before = chat.mails.length;
     for (let i = 0; i < 6; i++) expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
     // No workspace is open there, so there are no staff logins to reset.
     expect(await requestPasswordReset({ workspace: null }, { email })).toMatchObject({ ok: true });
-    expect(await readCapturedEmails(emailDir)).toHaveLength(before);
+    expect(chat.mails).toHaveLength(before);
     expect(await at(password)).toMatchObject({ ok: true, verified: false });
   });
 

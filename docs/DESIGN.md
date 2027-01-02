@@ -888,8 +888,9 @@ customer page as in 3a, drawn at 390 px first.
   link in semibold.
 - **Sign up** has the password rule list under Password, as staff sign-up has, and Cloudflare's box above the
   button, as the web form has.
-- **Check your email**: the card holds the two sentences and **Send the email again** (outline, full width, 50 px).
-  Messages after pressing are message boxes at the top of the card.
+- **Check your email**: the card holds the two sentences and **Send the email again** (outline, full width, 50 px),
+  which isn't drawn in the minute after an email nor after 3 in 24 hours (#486). Messages after pressing are message boxes
+  at the top of the card: `success` for a new link, `info` for the 3 emails, `danger` for too many tries.
 - **Messages that aren't about one field** (locked, too many tries, "Email address verified", the forgot-password
   answer) are message boxes at the top of the card. "Email or password is wrong" is a field error under Password.
 - **A page that is only a message** ("This link no longer works", "We can't find that request", "Files sent", "Page
@@ -915,7 +916,10 @@ customer page as in 3a, drawn at 390 px first.
   **Add someone**; then the messages oldest first, 12 px apart; the reply card; and **Mark as solved** (outline,
   full width, 50 px, a tick) under it.
 - **A message** is a box with 14 px corners and a 1 px `line` edge: who and when on one line (the name in 15 px
-  semibold, the time in 13 px `muted`), the text in 16 px, then its files as file chips one under another. The
+  semibold, the time in 13 px `muted`), the text in 16 px, then its files as file chips one under another, then the
+  "Left out" line, drawn as on a ticket. A picture's chip has the picture in the icon's place, cropped to a 28 px square with
+  6 px corners (36 px on a phone); pressing the picture or its name opens it in a new tab, and any other file's name
+  downloads it (#519). The
   customer's own are headed "You" and have the `message-fill`; a staff member's has `surface`, and so has anyone
   else's (a CC's, or a customer the ticket belonged to before), headed by their name, a CC's with the "CC" tag after
   it, as in the staff conversation (#500).

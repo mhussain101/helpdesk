@@ -1,11 +1,8 @@
 // Daily cleanup (#47, D65, baseline §1b): unfinished sign-ups are deleted 7 days after their first submit, every
 // expired session gets its idle sign-out row, and deleted tickets are erased after 30 days (#93). Real Postgres
-// (PGlite, in memory), the file-capturing mailer and a fake clock, through the real sign-up, change-email, sign-in and
+// (PGlite, in memory), the test mail service and a fake clock, through the real sign-up, change-email, sign-in and
 // ticket paths.
 import { eq } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { emailsSentToAddress, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
@@ -14,7 +11,6 @@ import * as list from "@/db/workspace-list";
 import { databaseNameFor, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
-import { fileMailer, type Mailer } from "@/lib/mailer";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { makeWorkspace, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
@@ -31,8 +27,6 @@ let db: RegionDb;
 let main: MainDb;
 let eu: MemoryServer;
 let workspaces: WorkspaceDirectory;
-let emailDir: string;
-let mailer: Mailer;
 let chatNow: ChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
@@ -54,9 +48,7 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = dbs);
   eu = dbs.servers.eu;
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
-  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
+  ({ chatNow } = testChatNowMail(regionDbs));
 });
 afterEach(() => vi.useRealTimers());
 
@@ -70,7 +62,7 @@ async function signUp(email: string, workspaceAddress: string) {
 }
 
 const newOwner = (email: string, workspaceAddress: string) =>
-  verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress });
+  verifiedOwner({ regionDbs, main, workspaces }, { email, password, workspaceAddress });
 
 /** Whether a new sign-up can take this workspace address. */
 async function addressIsFree(workspaceAddress: string): Promise<boolean> {
@@ -344,7 +336,7 @@ describe("the daily cleanup", () => {
     await signUp("unfinished@example.com", "unfinished");
     // The same email's session at each of two workspaces, in two data regions (#215).
     for (const [workspaceAddress, dataRegion] of [["acme", "eu"], ["bolt", "uk"]]) {
-      const owner = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: "priya@example.com", password, workspaceAddress, dataRegion });
+      const owner = await verifiedOwner({ regionDbs, main, workspaces }, { email: "priya@example.com", password, workspaceAddress, dataRegion });
       await owner.auth.api.signInEmail({ body: { email: "priya@example.com", password } });
     }
 

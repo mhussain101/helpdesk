@@ -3,8 +3,9 @@
 // the key that makes them one email, the "automatic" mark, the count in the workspace's totals, the record for a bounce and the
 // log line when it couldn't go. A mail problem never breaks the caller.
 import type { RegionDbs } from "@/db/client";
+import { sentStaffEmail } from "@/db/schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { countStaffEmail } from "@/features/email-counts/staff-emails";
+import { countEmails } from "@/features/email-counts/email-counts";
 import { handOver, type HandOverDeps } from "@/lib/hand-over";
 
 /** The three counts of a ChatNow email. */
@@ -64,7 +65,7 @@ export function chatNowMail(deps: HandOverDeps & { regionDbs: RegionDbs }): Chat
             ...(kind !== "forwarding_test" && { headers: { "Auto-Submitted": "auto-generated" } }),
           });
           answers.push({ taken: true, serviceId: taken.id });
-          if (whose.workspace) counting.push(countStaffEmail({ db: whose.db, workspace: whose.workspace, regionDbs: deps.regionDbs }, kind, taken.id));
+          if (whose.workspace) counting.push(countAndRemember(deps.regionDbs, whose, kind, taken.id));
         } catch (error) {
           const where = whose.workspace ? `Workspace: ${whose.workspace.id}` : `Region: ${whose.noWorkspaceIn}`;
           // A mail service's error can name the address.
@@ -76,4 +77,20 @@ export function chatNowMail(deps: HandOverDeps & { regionDbs: RegionDbs }): Chat
       return answers;
     },
   };
+}
+
+/**
+ * Counts a workspace's email, to one address, that the mail service took, and remembers it for its bounce (email-counts/staff-emails.ts). serviceId:
+ * the service's ID for it. Never throws: what fails is logged.
+ */
+async function countAndRemember(regionDbs: RegionDbs, { db, workspace }: Extract<Whose, { db: WorkspaceDb }>, kind: ChatNowEmailKind, serviceId: string | null): Promise<void> {
+  const remember = async () => {
+    if (!serviceId) return;
+    try {
+      await (await regionDbs(workspace.region)).insert(sentStaffEmail).values({ serviceId, workspaceId: workspace.id, sentAt: new Date() }).onConflictDoNothing();
+    } catch (error) {
+      console.error(`ChatNow email not remembered for its bounce (${kind}). Workspace:`, workspace.id, String(error));
+    }
+  };
+  await Promise.all([countEmails(db, kind, 1), remember()]);
 }

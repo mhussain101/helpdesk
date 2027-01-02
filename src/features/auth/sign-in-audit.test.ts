@@ -1,17 +1,12 @@
 // Sign-in audit rows (#43, D8, D9, baseline §1b): every sign-in, failed sign-in and sign-out of a staff member, with
 // its time, IP address and browser, through the real sign-in, sign-out, verification-link and password-reset paths.
-// Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+// Real Postgres (PGlite, in memory), the test mail service and a fake clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { account, signInEvent, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetPassword } from "./password-reset";
@@ -29,8 +24,8 @@ let main: MainDb;
 let auth: Auth;
 let own: WorkspaceDb;
 let workspaces: WorkspaceDirectory;
-let mailer: Mailer;
-let emailDir: string;
+/** What every ChatNow email here is sent with. */
+let chat: TestChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -41,8 +36,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
+  chat = testChatNowMail(regionDbs);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -60,7 +54,7 @@ const allRows = () => own.select().from(signInEvent);
 
 /** A verified owner of their own workspace. The first one's is where the sign-ins below happen, unless they say otherwise. */
 async function newOwner(who = email): Promise<VerifiedOwner> {
-  const made = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: who, password });
+  const made = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email: who, password });
   if (who === email) ({ auth, db: own } = made);
   return made;
 }
@@ -167,7 +161,7 @@ describe("a password reset", () => {
 
     at(10 * MINUTE);
     await requestPasswordReset({ workspace: { auth, db: own } }, { email });
-    const mail = (await readCapturedEmails(emailDir)).filter((m) => m.subject === "Reset your password").at(-1)!;
+    const mail = chat.mails.filter((m) => m.subject === "Reset your password").at(-1)!;
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
     at(12 * MINUTE);
     const result = await resetPassword({ auth, db: own, headers: browserAt("192.0.2.50", FIREFOX_WINDOWS) }, { token, password: "brand-new-horse-2" });
@@ -191,11 +185,11 @@ describe("a password reset", () => {
 describe("the verification link", () => {
   it("writes Signed in when it signs in the browser that signed up, with that browser's IP address", async () => {
     const result = await signUpOwner(
-      { regionDbs, main, chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow },
+      { regionDbs, main, chatNow: chat.chatNow },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
-    const mail = (await readCapturedEmails(emailDir)).at(-1)!;
+    const mail = chat.mails.at(-1)!;
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
     at(3 * MINUTE);
     const verified = await verifyLink(
@@ -205,7 +199,7 @@ describe("the verification link", () => {
     expect(verified.status).toBe("hand-over");
     // The session opens at the subdomain, through the hand-over (#78).
     own = await workspaces.open(result.workspaceId);
-    auth = createAuth(own, { regionDb: db, main, workspaceId: result.workspaceId, region: "eu", chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow, nextjs: false });
+    auth = createAuth(own, { regionDb: db, main, workspaceId: result.workspaceId, region: "eu", chatNow: chat.chatNow, nextjs: false });
     const handover = verified.status === "hand-over" ? verified.handover : "";
     expect(await takeHandover({ auth, db: own, headers: browserAt("203.0.113.7") }, { token: handover })).toBe(true);
 
@@ -258,7 +252,7 @@ describe("Your recent sign-ins", () => {
     const [hers] = await own.select().from(account);
     await own.insert(user).values({ id: "u-sam", name: "Sam", email: "sam@example.com", emailVerified: true, role: "member" });
     await own.insert(account).values({ ...hers, id: "a-sam", accountId: "u-sam", userId: "u-sam" });
-    const elsewhere = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "elsewhere" });
+    const elsewhere = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceAddress: "elsewhere" });
     await elsewhere.auth.api.signInEmail({ body: { email, password }, headers: browserAt("192.0.2.77") });
     for (let i = 1; i <= 12; i++) {
       at(i * MINUTE);

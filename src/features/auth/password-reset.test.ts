@@ -1,19 +1,14 @@
 // Forgot password (#10, IAM-01): one answer whoever asks, a 60-minute single-use link, the sign-up password
 // rule, and a reset that signs out every other session and signs the person in.
-// Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
+// Real Postgres (PGlite, in memory), the test mail service and a fake clock.
 import { eq, sql } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { session, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
 import { testDatabases } from "@/test/databases";
-import type { TestChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
 
@@ -21,13 +16,11 @@ let regionDbs: RegionDbs;
 let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
-/** What they send their emails with. */
+/** What every ChatNow email here is sent with. */
 let chat: TestChatNowMail;
 /** Its database. */
 let own: WorkspaceDb;
 let workspaces: WorkspaceDirectory;
-let emailDir: string;
-let mailer: Mailer;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -37,8 +30,7 @@ const MINUTE = 60 * SECOND;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
+  chat = testChatNowMail(regionDbs);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -50,15 +42,15 @@ const password = "correct-horse-1";
 const newPassword = "brand-new-horse-2";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
-  const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
-  ({ auth, chat } = acme);
+  const acme = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceAddress: "acme" });
+  auth = acme.auth;
   own = acme.db;
   return acme;
 }
-const resetEmails = async (to: string) =>
-  (await readCapturedEmails(emailDir)).filter((m) => m.to === to && m.subject === "Reset your password");
+const resetEmails = (to: string) =>
+  chat.mails.filter((m) => m.to === to && m.subject === "Reset your password");
 async function resetToken(to = email) {
-  const mail = (await resetEmails(to)).at(-1)!;
+  const mail = resetEmails(to).at(-1)!;
   return new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 }
 /** Asking at Acme's subdomain. */
@@ -72,18 +64,18 @@ describe("asking for a reset", () => {
     expect(await requestPasswordReset(asking(), { email: "Priya@Example.com" })).toEqual({ ok: true });
     expect(await requestPasswordReset(asking(), { email: "nobody@example.com" })).toEqual({ ok: true });
 
-    const mails = await resetEmails(email);
+    const mails = resetEmails(email);
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("http://acme.localhost:3000/reset-password?token=");
     expect(mails[0].text).toContain("The link works for 60 minutes");
     expect(mails[0].headers).toEqual({ "Auto-Submitted": "auto-generated" });
-    expect(await resetEmails("nobody@example.com")).toHaveLength(0);
+    expect(resetEmails("nobody@example.com")).toHaveLength(0);
   });
 
   it("gives the mail service a key for the email that holds neither the link's token nor the address (#463)", async () => {
     await acmeOwner();
     await requestPasswordReset(asking(), { email });
-    const [{ idempotencyKey }] = chat.tries;
+    const { idempotencyKey } = chat.tries.at(-1)!;
     expect(idempotencyKey).toMatch(/./);
     expect(idempotencyKey).not.toContain(await resetToken());
     expect(idempotencyKey).not.toContain("@");
@@ -101,18 +93,18 @@ describe("asking for a reset", () => {
       );
     expect((await post("/request-password-reset", { email })).status).toBe(404);
     expect((await post("/reset-password", { token: "x", newPassword: "short" })).status).toBe(404);
-    expect(await resetEmails(email)).toHaveLength(0);
+    expect(resetEmails(email)).toHaveLength(0);
   });
 
   it("gives the same answer at an unfinished sign-up's subdomain, which has no logins, and emails nobody (#215)", async () => {
     expect(await requestPasswordReset({ workspace: null }, { email })).toEqual({ ok: true });
-    expect(await readCapturedEmails(emailDir)).toEqual([]);
+    expect(chat.mails).toEqual([]);
   });
 
   it("accepts an email address copied with a space before or after it", async () => {
     await acmeOwner();
     expect(await requestPasswordReset(asking(), { email: ` ${email} ` })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("emails one login at most once a minute, with the same answer, and the link already sent goes on working (#343)", async () => {
@@ -122,18 +114,18 @@ describe("asking for a reset", () => {
 
     at(MINUTE - SECOND);
     expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
     expect(await resetLinkWorks({ auth }, first)).toBe(true);
 
     at(MINUTE);
     expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(2);
+    expect(resetEmails(email)).toHaveLength(2);
   });
 
   it("sends one email for two presses at once", async () => {
     await acmeOwner();
     await Promise.all([requestPasswordReset(asking(), { email }), requestPasswordReset(asking(), { email })]);
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("keeps the minute after a link was used", async () => {
@@ -141,7 +133,7 @@ describe("asking for a reset", () => {
     await requestPasswordReset(asking(), { email });
     await resetPassword({ auth, db: own }, { token: await resetToken(), password: newPassword });
     await requestPasswordReset(asking(), { email });
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("doesn't spend the minute, or cancel the link already sent, on an email that couldn't be sent in three tries", async () => {
@@ -155,11 +147,11 @@ describe("asking for a reset", () => {
     chat.failNext(3);
     expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
     expect(chat.tries).toHaveLength(3);
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
     expect(await resetLinkWorks({ auth }, first)).toBe(true);
 
     await requestPasswordReset(asking(), { email });
-    expect(await resetEmails(email)).toHaveLength(2);
+    expect(resetEmails(email)).toHaveLength(2);
     expect(await resetLinkWorks({ auth }, first)).toBe(false);
   });
 
@@ -169,9 +161,9 @@ describe("asking for a reset", () => {
     const afterwards = (work: () => Promise<void>) => void later.push(work);
     expect(await requestPasswordReset({ ...asking(), afterwards }, { email })).toEqual({ ok: true });
     expect(await requestPasswordReset({ ...asking(), afterwards }, { email: "nobody@example.com" })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(0);
+    expect(resetEmails(email)).toHaveLength(0);
     for (const work of later) await work();
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("asks for a valid email address", async () => {
@@ -294,11 +286,11 @@ describe("a successful reset", () => {
   });
 
   it("at one workspace leaves the same email's login at another as it was (#215)", async () => {
-    const beta = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "beta" });
+    const beta = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceAddress: "beta" });
     await beta.auth.api.signInEmail({ body: { email, password } });
     await acmeOwner();
     await requestPasswordReset(asking(), { email });
-    expect((await resetEmails(email)).map((m) => m.text.includes("http://acme.localhost:3000/reset-password"))).toEqual([true]);
+    expect(resetEmails(email).map((m) => m.text.includes("http://acme.localhost:3000/reset-password"))).toEqual([true]);
     const token = await resetToken();
     // Acme's link does nothing at Beta.
     expect(await resetPassword({ auth: beta.auth, db: beta.db }, { token, password: newPassword })).toEqual({ ok: false, reason: "invalid-link" });

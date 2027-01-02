@@ -108,6 +108,7 @@ from and what it replaced: `docs/requirements/archive/`.
   works"; "Ask Acme Support to send the file again."; a "Contact us" button. [§1l]
 - **Files that were left out** of a customer's message, as a line under it: "Left out: unboxing.mov (over 50 MB),
   order.zip (that type of file isn't allowed)"; when storage is full, "Left out: lid.jpg (your file storage is full)".
+  In the portal a customer reads other words for that last one: `later/portal.md`, "Wording". [#519, decision 519.1]
   While Amazon takes no email over 40 MB, "over 50 MB" can't arise from an email; the reason stays for the day it can.
   [§1l]
 - **Files on a customer's email** (#198): an open held message names its files under its text and opens none, "2 files:

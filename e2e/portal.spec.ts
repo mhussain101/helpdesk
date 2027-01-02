@@ -1,11 +1,11 @@
-// The customer portal's pages: "My requests" (#518), its search and status menu (#520), and a request, drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), and a request with its files (#519), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
-import { expectBadge, expectFits, openHere, otherBrowser, site } from "./helpers";
+import { expectBadge, expectFits, openHere, openTicketOn, otherBrowser, site } from "./helpers";
 import { inbox } from "./inbox-list";
-import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
+import { fillInNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
@@ -112,6 +112,58 @@ test("a customer who opens another customer's request by its address can't find 
   // A customer's login opens no page of the staff's.
   await openHere(tom, "/inbox");
   await expect(tom).toHaveURL(`${site(subdomain)}/sign-in`);
+});
+
+test("a customer opens a file on their request, and another customer can't at the same address", { tag: "@TC-519-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-files", width: 1440 });
+  const stamp = Date.now();
+  const people = [
+    { firstName: "Tom", surname: "Baker", email: `tom-${stamp}@example.com` },
+    { firstName: "Ann", surname: "Other", email: `ann-${stamp}@example.com` },
+  ];
+  const [tom, ann] = [await otherBrowser(browser, phone), await otherBrowser(browser, phone)];
+  await tom.goto(await askForLogin(tom, subdomain, people[0]));
+  await expect(menuOf(tom, "Tom Baker")).toBeVisible();
+  await ann.goto(await askForLogin(ann, subdomain, people[1]));
+  await expect(menuOf(ann, "Ann Other")).toBeVisible();
+
+  // #2, as the sample is #1. The picture is a real one of one pixel, so that the browser can draw it.
+  const { sheet, create } = await fillInNewTicket(page, requestOf(people[0].email, "Cracked kettle lid"));
+  await sheet.locator('input[type="file"]').setInputFiles([
+    { name: "lid-photo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") },
+    { name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${"x".repeat(300 * 1024)}`) },
+  ]);
+  await create.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(openTicketOn(page, "Cracked kettle lid").ticket).toBeVisible();
+
+  await openHere(tom, "/portal/2");
+  const files = requestMessages(tom).first().getByRole("list", { name: "Files" }).getByRole("listitem");
+  await expect(files).toHaveCount(2);
+  const [photo, invoice] = [files.nth(0), files.nth(1)];
+  await expect(photo.getByText("1 KB")).toBeVisible();
+  await expect.poll(() => photo.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await expect(invoice.getByText("300 KB")).toBeVisible();
+  await expectFits(tom);
+
+  // The picture opens in a new tab, the other file downloads.
+  const opening = tom.waitForEvent("popup");
+  await photo.getByRole("link", { name: "lid-photo.png" }).click();
+  const opened = await opening;
+  await opened.waitForURL(/\/api\/file-store\?/);
+  await opened.close();
+  const downloading = tom.waitForEvent("download");
+  await invoice.getByRole("link", { name: "invoice.pdf" }).click();
+  expect((await downloading).suggestedFilename()).toBe("invoice.pdf");
+
+  // At the same address: another customer is told what a wrong reference gets, and a staff login alone leads to the customers' sign-in.
+  const address = (await invoice.getByRole("link", { name: "invoice.pdf" }).getAttribute("href"))!;
+  await openHere(ann, address);
+  await expect(heading(ann, "We can't find that request")).toBeVisible();
+  await expect(ann).toHaveTitle("We can't find that request · Smoke Test Co");
+  await openHere(page, address);
+  await expect(page).toHaveURL(`${site(subdomain)}/portal/sign-in`);
 });
 
 test("a customer searches their requests, chooses a status and clears the search", { tag: "@TC-520-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {

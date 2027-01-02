@@ -11,7 +11,7 @@ import { signUpOwner } from "@/features/auth/sign-up";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { findWorkspace } from "@/features/workspaces/workspaces";
 import { type Auth } from "@/lib/auth";
-import type { Mail, Mailer } from "@/lib/mailer";
+import type { Mail } from "@/lib/mailer";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
@@ -23,17 +23,11 @@ type Asking = Parameters<typeof changeSubdomain>[1];
 let regionDbs: RegionDbs;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
-/** What sends Acme's "Your account was locked", its emails in the one list. */
+/** What every ChatNow email here is sent with, unless a test has its own. */
 let chat: TestChatNowMail;
 /** Acme's own logins, and the unfinished sign-ups'. */
 let auth: Auth;
 let mails: Mail[];
-const mailer: Mailer = {
-  async send(mail) {
-    mails.push(mail);
-    return { id: `service-${mails.length}` };
-  },
-};
 
 const start = new Date("2026-12-24T09:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -47,7 +41,7 @@ let priya: Asking;
 
 /** A verified owner of a workspace, and what these functions ask of them there. */
 async function owner(email: string, name: string, subdomain: string) {
-  const made = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceName: name, workspaceAddress: subdomain });
+  const made = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceName: name, workspaceAddress: subdomain });
   const asking: Asking = {
     staff: { id: made.userId, email, role: "owner", firstName: "Priya", surname: "Shah" },
     workspace: { id: made.workspaceId, name, region: "eu", timezone: "Europe/London" },
@@ -65,13 +59,14 @@ async function addSam() {
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  mails = [];
   ({ main, regionDbs, workspaces } = await testDatabases());
+  chat = testChatNowMail(regionDbs);
+  ({ mails } = chat);
   const acme = await owner("priya@example.com", "Acme", "acme");
   auth = acme.auth;
-  chat = acme.chat;
   priya = acme.asking;
-  mails = [];
+  // The sign-up's own.
+  [chat.tries.length, mails.length] = [0, 0];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -267,8 +262,6 @@ describe("the old subdomain", () => {
 });
 
 describe("the email to staff", () => {
-  /** ChatNow email, whose emails go on into the one list. */
-  const sender = (through = mailer) => testChatNowMail(regionDbs, { through });
   const changed = async () => {
     const result = await change();
     if (!result?.ok) throw new Error("not changed");
@@ -280,9 +273,9 @@ describe("the email to staff", () => {
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "chatnow.help");
     await addSam();
     await owner("bo@example.com", "Bolt", "bolt");
-    mails = [];
+    mails.length = 0;
 
-    await sendSubdomainChanged({ db: priya.db, chatNow: sender().chatNow }, await changed());
+    await sendSubdomainChanged({ db: priya.db, chatNow: chat.chatNow }, await changed());
 
     expect(mails.map(({ to }) => to).sort()).toEqual(["priya@example.com", "sam@example.com"]);
     for (const mail of mails) {
@@ -306,18 +299,16 @@ describe("the email to staff", () => {
   it("still goes to the others when one can't be sent, and names are only text in it", async () => {
     await addSam();
     priya = { ...priya, staff: { ...priya.staff, firstName: "<b>Priya" } };
-    mails = [];
-    const failing: Mailer = { send: async (mail) => (mail.to === "priya@example.com" ? Promise.reject(new Error("down")) : mailer.send(mail)) };
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
-    const chat = sender(failing);
+    const chat = testChatNowMail(regionDbs, { refusal: (mail) => (mail.to === "priya@example.com" ? new Error("down") : null) });
 
     await sendSubdomainChanged({ db: priya.db, chatNow: chat.chatNow }, await changed());
 
-    expect(mails.map(({ to }) => to)).toEqual(["sam@example.com"]);
+    expect(chat.mails.map(({ to }) => to)).toEqual(["sam@example.com"]);
     // Tried three times, under one key.
     const hers = chat.tries.filter(({ to }) => to === "priya@example.com");
     expect(hers).toHaveLength(3);
     expect(new Set(hers.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1);
-    expect(mails[0].html).toContain("&lt;b&gt;Priya Shah changed");
+    expect(chat.mails[0].html).toContain("&lt;b&gt;Priya Shah changed");
   });
 });
