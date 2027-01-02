@@ -202,7 +202,7 @@ it("stands when its email can't be sent, so the holding page can send it again",
   down.failNext(Infinity);
   expect(await signUpOwner({ regionDbs, main, chatNow: down.chatNow }, valid)).toMatchObject({ ok: true });
   expect(await db.$count(unfinishedSignUp)).toBe(1);
-  // The log names the sign-up, never the address.
+  // The log never names the address.
   expect(error).toHaveBeenCalledOnce();
   expect(JSON.stringify(error.mock.calls)).not.toContain("priya");
   error.mockRestore();

@@ -7,7 +7,10 @@ import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import type { UndeliveredEmail } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 
-/** Longer than handing one email over can take: three tries of 10 seconds each, and 2 seconds between them. Its send is claimed first, and its ID saved after. */
+/**
+ * Longer than handing one email over can take (src/lib/hand-over.ts): three tries of up to 10 seconds, and waits of 2 seconds in all. Its
+ * send is claimed first, and its ID saved after.
+ */
 const SENDING_MS = 45_000;
 
 /**
