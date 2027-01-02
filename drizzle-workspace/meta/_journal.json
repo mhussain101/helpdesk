@@ -281,6 +281,13 @@
       "when": 1798852691580,
       "tag": "0039_aberrant_azazel",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798859555174,
+      "tag": "0040_handy_forge",
+      "breakpoints": true
     }
   ]
 }

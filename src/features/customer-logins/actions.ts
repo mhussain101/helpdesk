@@ -12,6 +12,7 @@ import { createLeakedPasswords } from "@/lib/leaked-passwords";
 import { getCustomerAuth } from "./auth";
 import { signOutCustomerHere, WAITING_COOKIE } from "./current-customer";
 import { emailSignUpLink, SIGN_UP_LINK_MS, signIn, signUp, type SignUpErrors, type SignUpInput } from "./customer-logins";
+import { emailLocked } from "./lockout";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 
 /**
@@ -58,10 +59,15 @@ export async function signInCustomerAction(_prev: SignInState, formData: FormDat
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { email, fieldErrors: { [email ? "password" : "email"]: "Enter your email and password" } };
-  const { db } = await requirePublicWorkspace();
+  const { workspace, db } = await requirePublicWorkspace();
   const result = await signIn({ db, auth: getCustomerAuth(db), headers: await headers() }, { email, password });
   if (result.ok) return { email, fieldErrors: {}, goTo: "/" };
   if (result.error === "too-many") return { email, fieldErrors: {}, problem: "That's too many tries for now. Try again in 15 minutes." };
+  if (result.error === "locked") {
+    const { newLock } = result;
+    if (newLock) after(() => emailLocked(liveSender({ db, workspace }), newLock));
+    return { email, fieldErrors: {}, problem: "Too many wrong passwords. This login is locked for 15 minutes." };
+  }
   return { email, fieldErrors: { password: "Email or password is wrong" } };
 }
 
@@ -83,7 +89,7 @@ export type ChooseCustomerPasswordState = { error?: string; goTo?: string };
 export async function chooseCustomerPasswordAction(_prev: ChooseCustomerPasswordState, formData: FormData): Promise<ChooseCustomerPasswordState> {
   const { db } = await requirePublicWorkspace();
   const result = await resetPassword(
-    { auth: getCustomerAuth(db), headers: await headers(), leakedPasswords: createLeakedPasswords() },
+    { db, auth: getCustomerAuth(db), headers: await headers(), leakedPasswords: createLeakedPasswords() },
     { token: String(formData.get("token") ?? ""), password: String(formData.get("password") ?? "") },
   );
   if (result.ok) return { goTo: "/" };

@@ -18,7 +18,7 @@ import { countEmails } from "@/features/email-counts/email-counts";
 import { parseSender } from "@/lib/email-address";
 import { handOver, UnverifiedSender } from "@/lib/hand-over";
 import type { Mail } from "@/lib/mailer";
-import { writeConfirm, writeDetails, writeLoginConfirm, writeLoginReset, writeReceipt } from "./automatic-emails";
+import { writeConfirm, writeDetails, writeLoginConfirm, writeLoginLocked, writeLoginReset, writeReceipt } from "./automatic-emails";
 import { ccAddresses } from "./ccs";
 import { lockAndCheckAutomaticRoom, lockAndCheckLoginRoom, lockAndCheckRoom } from "./limits";
 import { writeReply } from "./reply-email";
@@ -122,9 +122,9 @@ export async function recordDetails(tx: Tx, { customerId, tokenHash }: { custome
 
 /**
  * Records an email about a customer's login (#481). to: in lower case. One that is refused keeps no row. The daily job never sends it
- * again, as nobody has its link by then.
+ * again: nobody has its link by then, or the lock it tells of is over.
  */
-async function recordLoginEmail<K extends "login_confirm" | "login_reset">(tx: Tx, kind: K, to: string, now: Date): Promise<CustomerEmail<K>> {
+async function recordLoginEmail<K extends "login_confirm" | "login_reset" | "login_locked">(tx: Tx, kind: K, to: string, now: Date): Promise<CustomerEmail<K>> {
   const refused = (await refusalOf(tx, to)) ?? ((await lockAndCheckLoginRoom(tx, now)) ? null : "limit");
   return refused ? { kind, refused } : { kind, ...(await insert(tx, { kind, to }, now)) };
 }
@@ -134,6 +134,9 @@ export const recordLoginConfirm = (tx: Tx, to: string, now: Date): Promise<Custo
 
 /** Records the email with which a customer chooses a new password (#483), as recordLoginEmail does. */
 export const recordLoginReset = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_reset">> => recordLoginEmail(tx, "login_reset", to, now);
+
+/** Records the email that tells a customer their login was locked (#485), as recordLoginEmail does. */
+export const recordLoginLocked = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_locked">> => recordLoginEmail(tx, "login_locked", to, now);
 
 /**
  * Takes an unsent email back to be sent once more: a reply's ("Send again"), by its message, or a held request's confirm email (the
@@ -225,7 +228,7 @@ export async function lateConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ c
  * asksName: whether "Ask for details" asks for their name too.
  */
 export function send(by: Sender, email: CustomerEmail<"reply" | "receipt">, told?: { now?: Date }): Promise<boolean>;
-export function send(by: Sender, email: CustomerEmail<"confirm" | "login_confirm" | "login_reset">, told: { link: string }): Promise<boolean>;
+export function send(by: Sender, email: CustomerEmail<"confirm" | "login_confirm" | "login_reset" | "login_locked">, told: { link: string }): Promise<boolean>;
 export function send(by: Sender, email: CustomerEmail<"details">, told: { link: string; asksName: boolean }): Promise<boolean>;
 export async function send(by: Sender, email: CustomerEmail, told: Told = {}): Promise<boolean> {
   if (email.refused) return false;
@@ -288,9 +291,10 @@ function writing(by: Sender, email: { kind: Kind } & ToSend, { now = new Date(),
       return writeLoginConfirm(by, email, { link });
     case "login_reset":
       return writeLoginReset(by, email, { link });
-    // Nothing records these yet: their words come with the tickets that send them.
-    case "login_exists":
     case "login_locked":
+      return writeLoginLocked(by, email, { link });
+    // Nothing records this one yet: its words come with the ticket that sends it.
+    case "login_exists":
       throw new Error(`No words for an email of the kind ${email.kind}.`);
   }
 }

@@ -3,15 +3,18 @@
 // it never tells who has a login. Better Auth keeps the links and does the reset; one email a minute, and only the newest link
 // working, are ours.
 import { isAPIError } from "better-auth/api";
-import { and, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNull, lte, ne, or } from "drizzle-orm";
 import { customer, customerLogin, customerVerification } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { loginEmail } from "@/features/auth/login-email";
 import { leakedPasswordError, newPassword } from "@/features/auth/password-rule";
 import { recordLoginReset, send, type Sender } from "@/features/customer-email/customer-email";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
-import type { CustomerAuth } from "./auth";
+import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { newSecret } from "./customer-logins";
+import { endLock } from "./lockout";
+import { customerToEmail } from "./may-be-emailed";
 
 /** How long the emailed link works. */
 const RESET_LINK_MS = 60 * 60 * 1000;
@@ -64,8 +67,7 @@ async function claimResetEmail(by: Sender, address: string) {
     const [login] = await tx
       .select({ id: customerLogin.id })
       .from(customerLogin)
-      // Still the customer's address: once staff have changed it, someone else may have the old mailbox.
-      .innerJoin(customer, and(eq(customer.id, customerLogin.customerId), eq(sql`lower(${customer.email})`, customerLogin.email), isNull(customer.suspendedAt)))
+      .innerJoin(customer, customerToEmail)
       .where(and(eq(customerLogin.email, address), or(isNull(customerLogin.resetEmailSentAt), waited)))
       .for("update", { of: customerLogin });
     if (!login) return null;
@@ -89,9 +91,9 @@ export async function resetLinkWorks({ auth }: { auth: CustomerAuth }, token: st
 
 export type ResetResult = { ok: true } | { ok: false; reason: "invalid-link" } | { ok: false; fieldErrors: { password: string } };
 
-/** Changes the login's password, signs out every browser it is signed in on, then signs this one in. A refused password leaves the link working. */
+/** Changes the login's password, ends its lock if it has one, signs out every browser it is signed in on, then signs this one in. A refused password leaves the link working. */
 export async function resetPassword(
-  { auth, headers, leakedPasswords }: { auth: CustomerAuth; headers?: Headers; leakedPasswords: LeakedPasswords },
+  { db, auth, headers, leakedPasswords }: { db: WorkspaceDb; auth: CustomerAuth; headers?: Headers; leakedPasswords: LeakedPasswords },
   input: { token: string; password: string },
 ): Promise<ResetResult> {
   const loginId = await loginIdForLink(auth, input.token);
@@ -101,8 +103,12 @@ export async function resetPassword(
   const leaked = await leakedPasswordError(leakedPasswords, password.data);
   if (leaked) return { ok: false, fieldErrors: { password: leaked } };
   try {
-    // All of it or none (./auth): if any part fails, the old password still works with its sessions, and the link too (#453).
-    await auth.api.resetPassword({ body: { token: input.token, newPassword: password.data } });
+    // All of it or none: if any part fails, the old password still works with its sessions, and the link too (#453). Better Auth's own
+    // transaction can't take the end of a lock in (#485), so it works inside ours here, as a setup for this one call.
+    await db.transaction(async (tx) => {
+      await createCustomerAuth(tx, { nextjs: false }).api.resetPassword({ body: { token: input.token, newPassword: password.data } });
+      await endLock(tx, loginId);
+    });
   } catch (error) {
     // Used, replaced or expired in the moment since the check above.
     if (isAPIError(error)) return { ok: false, reason: "invalid-link" };

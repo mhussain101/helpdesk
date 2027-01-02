@@ -210,6 +210,9 @@ export const customerLogin = pgTable("customer_login", {
   signUpLinkExpiresAt: timestamp("sign_up_link_expires_at", { withTimezone: true }),
   /** When its last password reset email went, or started to (#483): the next may go a minute later. Null: none, or the last couldn't be sent. */
   resetEmailSentAt: timestamp("reset_email_sent_at", { withTimezone: true }),
+  /** Wrong passwords in a row (#485), and until when the fifth locks the login. A time that has passed is no lock. */
+  wrongPasswords: integer("wrong_passwords").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

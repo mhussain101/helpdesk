@@ -126,6 +126,28 @@ describe("one browser signed in as staff and as a customer", () => {
   });
 });
 
+describe("a lock on one login of an email with both", () => {
+  it("of the customer leaves the staff login as it was, and it still signs in", async () => {
+    await makeCustomerLogin(testBrowser());
+    const [before, mails] = [await staffRows(), staffMails.length];
+    for (let i = 0; i < 5; i++) await asCustomer(testBrowser(), "wrong-password-1");
+    expect(await asCustomer(testBrowser())).toMatchObject({ ok: false, error: "locked" });
+    expect(await staffRows()).toEqual(before);
+    expect(staffMails).toHaveLength(mails);
+    expect(await asStaff(testBrowser())).toEqual({ ok: true, verified: true });
+  });
+
+  it("of staff leaves the customer's login as it was, and it still signs in", async () => {
+    await makeCustomerLogin(testBrowser());
+    const [before, mails] = [await customerRows(), by.mails.length];
+    for (let i = 0; i < 5; i++) await asStaff(testBrowser(), "wrong-password-1");
+    expect(await asStaff(testBrowser())).toEqual({ ok: false, error: "locked" });
+    expect(await customerRows()).toEqual(before);
+    expect(by.mails).toHaveLength(mails);
+    expect(await asCustomer(testBrowser())).toEqual({ ok: true });
+  });
+});
+
 describe("a password reset for an email with both logins", () => {
   const changed = "changed-password-2";
   /** Asks for a link for each login, and returns the two tokens. */
@@ -135,7 +157,7 @@ describe("a password reset for an email with both logins", () => {
     return { customerToken: tokenIn(by.mails), staffToken: tokenIn(staffMails) };
   }
   const resetCustomer = (browser: TestBrowser, token: string) =>
-    resetPassword({ auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });
+    resetPassword({ db: acme.db, auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });
   const resetStaff = (browser: TestBrowser, token: string) =>
     resetStaffPassword({ auth: browser.at(acme.auth), db: acme.db, headers: browser.headers() }, { token, password: changed });
 

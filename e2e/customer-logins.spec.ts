@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, customerLinkFor, customerPassword, customerResetLinkFor, fillInSignUp, menuOf, phone, submitSignUp } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
-import { colours, expectAboveEmail, expectFits, expectRedMessage, expectRefused, otherBrowser, signIn, signOutFromInbox, site } from "./helpers";
+import { colours, emailsTo, expectAboveEmail, expectFits, expectRedMessage, expectRefused, linkIn, otherBrowser, signIn, signOutFromInbox, site } from "./helpers";
 
 const signInLink = (page: Page) => page.getByRole("banner").getByRole("link", { name: "Sign in" });
 
@@ -175,6 +175,54 @@ test("twenty failed customer sign-ins from one IP address refuse the next, but n
   await signIn(other, email, customerPassword);
   await expect(other).toHaveURL(`${site(subdomain)}/`);
   await expect(menuOf(other, "Tom Baker")).toBeVisible();
+});
+
+test("five wrong passwords lock a customer's login, even against the right password, until they choose a new one", { tag: "@TC-485-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-lock", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const first = await otherBrowser(browser, phone);
+  await first.goto(await askForLogin(first, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(first, "Tom Baker")).toBeVisible();
+
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(`${site(subdomain)}/portal/sign-in`);
+  for (let i = 1; i <= 4; i++) {
+    await signIn(customer, email, "wrong-password-1");
+    await expect(customer.getByRole("main").getByLabel("Password")).toHaveValue("");
+    await expectRefused(customer, "Password", "Email or password is wrong");
+  }
+
+  // The fifth, and then the right password.
+  const locked = customer.getByRole("alert").filter({ hasText: "This login is locked" });
+  for (const password of ["wrong-password-1", customerPassword]) {
+    await signIn(customer, email, password);
+    await expect(customer.getByRole("main").getByLabel("Password")).toHaveValue("");
+    await expect(locked).toHaveText("Too many wrong passwords. This login is locked for 15 minutes.");
+    await expect(locked).toHaveCSS("color", colours.red);
+    await expectAboveEmail(customer, locked);
+    await expect(customer.getByText("Email or password is wrong")).toHaveCount(0);
+    await expect(customer.getByRole("main").getByLabel("Email")).toHaveValue(email);
+    await expectFits(customer);
+  }
+  await customer.goto(`${site(subdomain)}/`);
+  await expect(signInLink(customer)).toBeVisible();
+
+  // One email, whose button leads to a new password, which ends the lock.
+  const lockEmails = async () => (await emailsTo(email)).filter(({ subject }) => subject === "Your login for Smoke Test Co Support was locked");
+  await expect.poll(async () => (await lockEmails()).length).toBe(1);
+  await customer.goto(linkIn((await lockEmails())[0]));
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal/forgot-password`);
+  await askForResetLink(customer, email);
+  await customer.goto(await customerResetLinkFor(email));
+  await chooseNewPassword(customer, "customers-new-horse-2");
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const again = await otherBrowser(browser, phone);
+  await again.goto(`${site(subdomain)}/portal/sign-in`);
+  await signIn(again, email, "customers-new-horse-2");
+  await expect(menuOf(again, "Tom Baker")).toBeVisible();
+  // The reset's email came after the try during the lock, which sent none.
+  expect(await lockEmails()).toHaveLength(1);
 });
 
 /** Asks for a link to choose a new password, on the page that is open. */
