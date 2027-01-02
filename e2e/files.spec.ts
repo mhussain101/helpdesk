@@ -397,11 +397,11 @@ test("a file still uploading carries on while another ticket is open, and goes w
   // One that finishes meanwhile is there, also after Delete and Undo.
   const finishOrder = await upload(composer, "order.txt");
   await ticket.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(undo(page)).toBeVisible();
   await open("Where is my parcel");
   await finishOrder();
   await page.goBack();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await undo(page).click();
   await expect(title).toHaveText("Broken lamp");
   await expect(files).toHaveText([/^receipt\.txt.*1 KB$/, /^order\.txt.*1 KB$/]);
 

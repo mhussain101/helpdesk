@@ -1100,10 +1100,10 @@ test("staff stay signed in after closing the browser", { tag: "@TC-425" }, async
   expect(hoursLeft).toBeLessThanOrEqual(12);
 
   // "Restart" the browser: a new one with only what the old one kept.
-  const inbox = page.url();
+  const inboxUrl = page.url();
   await page.context().close();
   const restarted = await (await browser.newContext({ storageState: state })).newPage();
-  await restarted.goto(inbox);
+  await restarted.goto(inboxUrl);
   await expect(restarted).toHaveURL(/\/inbox$/);
   await expectInboxOf(restarted, "Smoke Test Co");
 });

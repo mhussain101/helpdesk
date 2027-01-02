@@ -21,7 +21,8 @@ export const sampleRowStart = new RegExp(`^${sampleSubject}`);
 /** The sample ticket in the list: the link that opens it. */
 export const sampleRow = (page: Page) => inbox(page).getByRole("link", { name: sampleRowStart });
 
-export const searchBox = (page: Page) => inbox(page).getByRole("searchbox", { name: "Search tickets and customers" });
+/** On the whole page, not in the list only: Customers has the same box. */
+export const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search tickets and customers" });
 
 /** It reads "Status: All". */
 export const statusButton = (page: Page) => inbox(page).getByRole("button", { name: /^Status: / });

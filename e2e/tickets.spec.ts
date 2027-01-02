@@ -7,9 +7,8 @@ import {
   addCustomer, colours, customersList, darkColours, expectBadge, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
   signUp, verify,
 } from "./helpers";
-import { inbox, listMenu, newTicketButton, nothingOpen, rows, sampleRowStart } from "./inbox-list";
+import { inbox, listMenu, newTicketButton, nothingOpen, rows, sampleRowStart, statusButton } from "./inbox-list";
 import { newTicketSheet, openNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
-
 
 /** The open ticket with this subject, and what is on it. A ticket that Next keeps hidden is no region, so it isn't found. */
 function ticketOn(page: Page, subject: string) {
@@ -446,7 +445,8 @@ test("each status and priority has its own look in the list, and a solved ticket
   const list = inbox(page);
   const inList = row(page, "Refund for order 1042");
   const show = async (now: string, then: string) => {
-    await list.getByRole("button", { name: `Status: ${now}`, exact: true }).click();
+    await expect(statusButton(page)).toHaveText(`Status: ${now}`);
+    await statusButton(page).click();
     await listMenu(page, "Status").getByRole("menuitemradio", { name: then, exact: true }).click();
   };
 
