@@ -63,6 +63,13 @@ blocker is taken out of its batch, the label comes back. A ticket that is closed
 - It goes by the ticket's "Blocked by", not by GitHub's links. The check above says so when the two differ in number.
 - A spec, an issue of `/wayfinder`, and an issue that a stranger opened never get it (`labelIssues` in `scripts/batch/tick.mts`).
 
+The boxes under "Acceptance criteria" look after themselves too: don't tick them as you build. When a ticket's PR merges into the batch, "Batch" ticks them, apart from those
+that the PR says aren't met (the form: `docs/agents/batches.md`, "Your ticket PR", "Criteria not met"). If the ticket is taken out of the batch, it unticks what it ticked.
+
+- The section ends at the next heading that isn't a smaller one. A checkbox anywhere else, in a code block or in a comment is never touched.
+- It knows a box by its words: one that is reworded after it was ticked stays ticked when the ticket is taken out.
+- It changes only an open issue that wasn't opened by a stranger, and nothing in it but the ticks.
+
 ## Project board
 
 Board: [Helpdesk](https://github.com/users/mhussain101/projects/1) (user project 1, owner `mhussain101`).

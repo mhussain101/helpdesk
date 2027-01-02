@@ -51,6 +51,12 @@ standards in step 2, and say so under "Review".
   has aren't the PR's. It runs on each push and each edit of the description (`.github/workflows/pr-changed.yml`), so a corrected description needs no push. Edit it rather than
   run the check again, which reads the old one; an edit also starts a check that never ran, as when the PR was opened between two batches. Not on a
   batch PR, nor on one that mends a batch. GitHub doesn't require it: a high-risk PR shows it in red, and can still be merged.
+- **"Criteria not met"** in its description: only when the PR leaves some of its ticket's acceptance criteria open. A line for each, its number first and then a
+  colon, as in `- 2: needs the owner's key`, or `- 2, 4 and 5: …`. Count every checkbox under the ticket's "Acceptance criteria" from the top, those already ticked too. In a PR
+  that closes several tickets, name the ticket before the number, `- #570 2: …`; a line without it counts for each of them. With every criterion met, leave the section out or write "None".
+  When the PR merges into the batch, the Action ticks the ticket's other criteria, and no box outside that section (`scripts/batch/criteria.mts`). It says so in a comment on the
+  PR, which also keeps which boxes it ticked: don't edit or delete it. If a line isn't in this form, or names a number that isn't there, it ticks nothing and the comment says so: then tick
+  them by hand. It reads the description once, as the PR merges, and a box that someone changes afterwards stays as they put it.
 - **Preview**: only a high-risk PR into the open batch has one. Vercel deploys on the push, before the risk is known, so `vercel.json`
   turns every branch off but `main` and `pr-preview/**`, and the Action copies each of those PRs' newest commit to
   `pr-preview/<PR number>` (`scripts/batch/tick.mts`). Never push there yourself. The Action's comment on the PR gives the address,
@@ -122,6 +128,7 @@ title and its test cases as `npm run -s test-scripts:pr` prints them.
 It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent`, `ready-for-human` and `needs-triage` off them. They stay
 open until the batch merges into `main`, and then lose `merged-into-batch` as they close. Any other open issue loses it too. A ticket that was taken out doesn't get
 its old label back, as the next batch opens a PR for it, or tells the owner that it can't.
+The acceptance criteria that its PR had ticked are unticked, but not one that was ticked before.
 
 ## Closing
 

@@ -130,6 +130,12 @@ it("leaves PRs from forks out", async () => {
   expect((await github.batches()).map((p) => p.number)).toEqual([1]);
 });
 
+it("changes nothing of an issue but its text", async () => {
+  const { github, asked } = answering({ "PATCH issues/12": {} });
+  await github.editIssue(12, "- [x] It opens");
+  expect(asked).toEqual([{ method: "PATCH", path: "/repos/o/r/issues/12", body: { body: "- [x] It opens" } }]);
+});
+
 describe("the branches Vercel makes previews of", () => {
   it("are listed with their commits", async () => {
     const { github } = answering({ "GET git/matching-refs/heads/pr-preview/": [{ ref: "refs/heads/pr-preview/10", object: { sha: "abc" } }] });
