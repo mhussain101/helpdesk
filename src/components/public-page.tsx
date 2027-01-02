@@ -76,12 +76,12 @@ export function PublicPage({
   );
 }
 
-/** On the right of the top bar (#479, DESIGN "The portal"): "Sign in", or a signed-in customer's menu. */
+/** On the right of the top bar (#479, DESIGN "The portal"): the customers' "Sign in" (#491), which leads agents on to theirs, or a signed-in customer's menu. */
 async function SignInOrMenu() {
   const customer = await customerHere();
   if (customer) return <CustomerMenu name={customer.name} initials={customer.initials} email={customer.email} signOut={signOutCustomerAction} />;
   return (
-    <ButtonLink href="/sign-in" look="outline" size="app" className="ml-auto shrink-0">
+    <ButtonLink href="/portal/sign-in" look="outline" size="app" className="ml-auto shrink-0">
       Sign in
     </ButtonLink>
   );

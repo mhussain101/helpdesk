@@ -4,8 +4,7 @@ Release: R3 · Requirements: baseline §1g and §1k, portal "Customer logins" an
 A business's customers sign in at /portal/sign-in on its subdomain with their email and password. Staff keep /sign-in. The link of a
 sign-up, opened in a browser that isn't waiting for it, or opened again, leads there with "Email address verified" and signs nobody in.
 
-Until later tickets: "Sign in" on the business's page is still for agents, so the customers' page is reached by typing its address or
-from the sign-up page. The lock after 5 wrong passwords is in #485's cases. "Forgot password?" is in #483's cases.
+The way there from the business's page is in #491's case. The lock after 5 wrong passwords is in #485's cases. "Forgot password?" is in #483's cases.
 
 The integration tests cover the rest, with the clock moved: a session with a visit 29 days ago still works and one with none for 30
 days doesn't; the browser's cookie gets 30 days again on each page view; an address with no login does the same password work as a

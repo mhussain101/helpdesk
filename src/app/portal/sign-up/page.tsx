@@ -14,8 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return found ? { title: `Sign up · ${found.workspace.name}`, description: null } : {};
 }
 
-// A customer's sign-up at a business (#479). Nothing leads here yet: "Sign in" on the business's page does once every customer login
-// page is there (#491).
+// A customer's sign-up at a business (#479), reached from their sign-in page.
 export default function CustomerSignUpPage() {
   return (
     <Suspense fallback={null}>
