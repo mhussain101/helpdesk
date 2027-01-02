@@ -1,6 +1,7 @@
 // The driver for the New ticket sheet (#467): what a helper that types into it needs. Where a helper goes: docs/test-scripts/README.md.
 import { expect, type Page } from "@playwright/test";
 import { openTicketOn } from "./helpers";
+import { newTicketButton } from "./inbox-list";
 
 /** What a test types into the sheet. priority and assignee: as the menus say them, left as they are when not given. */
 export type NewTicket = { email: string; subject: string; message: string; priority?: string; assignee?: string } & (
@@ -32,7 +33,7 @@ export function newTicketSheet(page: Page) {
 }
 
 // An empty inbox has the button twice: in its header, and under "No tickets yet".
-const pressNewTicket = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+const pressNewTicket = (page: Page) => newTicketButton(page).first().click();
 
 /** Opens the sheet from the inbox, with the cursor in Customer email, and gives what is on it. */
 export async function openNewTicket(page: Page) {

@@ -6,6 +6,7 @@ import {
   colours, darkColours, emailsTo, expectAboveEmail, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, whileMailIsDown,
 } from "./helpers";
+import { inbox } from "./inbox-list";
 
 const newPassword = "brand-new-horse-2";
 const signInPage = "ChatNow Sign in Email Password Sign in Forgot password? New here? Create a helpdesk";
@@ -125,7 +126,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
   await expectInboxOf(other, "Smoke Test Co");
-  const list = other.getByRole("region", { name: "Inbox", exact: true });
+  const list = inbox(other);
   await expect(list.getByRole("listitem")).toHaveText([new RegExp(`^${sampleSubject}[\\s\\S]*New$`)]);
   await expect(other.getByText("No ticket open.")).toBeVisible();
   await expect(other.getByText("Choose one from the list.")).toBeVisible();

@@ -4,6 +4,7 @@ import {
   closeSampleSheet, colours, darkColours, expectBusy, expectCountryShown, expectDark, expectInboxOf, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
   signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
+import { rows } from "./inbox-list";
 
 const nextButton = (page: Page) => page.getByRole("button", { name: "Next", exact: true });
 const goToInbox = (page: Page) => page.getByRole("button", { name: "Go to your inbox" });
@@ -30,7 +31,7 @@ async function signInElsewhere(browser: Browser, subdomain: string, email: strin
 
 /** The inbox's one ticket: the sample, in this new owner's name. */
 const expectOneSampleTicket = (page: Page) =>
-  expect(page.getByRole("region", { name: "Inbox", exact: true }).getByRole("listitem")).toHaveText([
+  expect(rows(page)).toHaveText([
     new RegExp(`^${sampleSubject}[\\s\\S]*#1 · Sample customer · Priya Shah[\\s\\S]*New$`),
   ]);
 

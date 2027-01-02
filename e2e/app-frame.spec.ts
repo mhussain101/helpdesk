@@ -5,12 +5,10 @@ import {
   colours, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectNoMessage, expectOneFocusOutline, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, signIn,
   signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
+import { inbox, nothingOpen, sampleRow } from "./inbox-list";
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
-const list = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
-const nothingOpen = (page: Page) => page.getByRole("region", { name: "No ticket open" });
 const sampleTicket = (page: Page) => page.getByRole("region", { name: sampleSubject });
-const sampleRow = (page: Page) => list(page).getByRole("link", { name: new RegExp(`^${sampleSubject}`) });
 /** The avatar of this person. By its label, not its role, as the page behind an open sheet can't be used. */
 const avatar = (page: Page, name = "Priya Shah") => page.locator(`button[aria-label="Your account: ${name}"]`).filter({ visible: true });
 const menu = (page: Page) => page.getByRole("menu", { name: "Your account" });
@@ -116,12 +114,12 @@ test("the rail takes you round the app and marks where you are", { tag: ["@TC-70
   // Two white cards on a pale grey page, and no bar across the top.
   await expect(page.getByRole("banner")).toHaveCount(0);
   await expect(rail.locator("xpath=..")).toHaveCSS("background-color", "rgb(246, 245, 251)");
-  await expect(list(page).getByRole("heading", { level: 1 })).toHaveText("Inbox");
+  await expect(inbox(page).getByRole("heading", { level: 1 })).toHaveText("Inbox");
   await expect(sampleRow(page)).toBeVisible();
   await expect(nothingOpen(page).getByText("No ticket open.")).toBeVisible();
   await expect(nothingOpen(page).getByText("Choose one from the list.")).toBeVisible();
-  for (const card of [list(page), nothingOpen(page)]) await expect(card).toHaveCSS("background-color", white);
-  expect((await list(page).boundingBox())!.width).toBe(380);
+  for (const card of [inbox(page), nothingOpen(page)]) await expect(card).toHaveCSS("background-color", white);
+  expect((await inbox(page).boundingBox())!.width).toBe(380);
   expect((await nothingOpen(page).boundingBox())!.width).toBeGreaterThanOrEqual(460);
 
   // Each icon's name shows to its right while the pointer is on it.
@@ -152,7 +150,7 @@ test("the rail takes you round the app and marks where you are", { tag: ["@TC-70
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
   await expect(page.getByRole("heading", { level: 2, name: "Workspace" })).toBeVisible();
   for (const name of ["Workspace", "Email"]) await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
-  await expect(list(page)).toHaveCount(0);
+  await expect(inbox(page)).toHaveCount(0);
   await expectCurrent(page, "Settings");
   await page.getByRole("link", { name: "Back to inbox" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
@@ -161,7 +159,7 @@ test("the rail takes you round the app and marks where you are", { tag: ["@TC-70
   // An open ticket is still the inbox, and the icon leads back to it with nothing open.
   await sampleRow(page).click();
   await expect(sampleTicket(page)).toBeVisible();
-  await expect(list(page)).toBeVisible();
+  await expect(inbox(page)).toBeVisible();
   await expectCurrent(page, "Inbox");
   await nav(page).getByRole("link", { name: "Inbox" }).click();
   await expect(nothingOpen(page)).toBeVisible();
@@ -171,16 +169,16 @@ test("the rail takes you round the app and marks where you are", { tag: ["@TC-70
   await page.setViewportSize({ width: 900, height: 860 });
   await expect(nothingOpen(page)).toHaveCount(0);
   // The window, less the rail and 16 px on each side.
-  expect((await list(page).boundingBox())!.width).toBe(900 - 72 - 32);
+  expect((await inbox(page).boundingBox())!.width).toBe(900 - 72 - 32);
   await sampleRow(page).click();
   await expect(sampleTicket(page)).toBeVisible();
-  await expect(list(page)).toHaveCount(0);
+  await expect(inbox(page)).toHaveCount(0);
   await expect(nav(page)).toBeVisible();
   await sampleTicket(page).getByRole("link", { name: "Back to inbox" }).click();
-  await expect(list(page)).toBeVisible();
+  await expect(inbox(page)).toBeVisible();
   await expect(sampleTicket(page)).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 860 });
-  await expect(list(page)).toBeVisible();
+  await expect(inbox(page)).toBeVisible();
   await expect(nothingOpen(page)).toBeVisible();
 });
 
@@ -443,7 +441,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await expect(avatar(page, "Aisha Khan")).toBeFocused();
   // The end of the ticket's second line, before its status.
   await expect(sampleRow(page)).toContainText(/#1\s*·\s*Sample customer\s*·\s*Aisha Khan\s*New$/);
-  await expect(list(page)).not.toContainText(/Maximilian|Priya/);
+  await expect(inbox(page)).not.toContainText(/Maximilian|Priya/);
   await openAccountMenu(page);
   await expect(menuCard(page).getByText("Aisha Khan", { exact: true })).toBeVisible();
   await item(page, "Your details").click();
@@ -477,7 +475,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await expectBusy(page, "/inbox", () => saveChanges(page).dblclick(), "Saving");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(avatar(page)).toHaveText("PS");
-  await expect(list(page)).toContainText("Priya Shah");
+  await expect(inbox(page)).toContainText("Priya Shah");
   expect(saves).toBe(1);
 });
 
@@ -637,7 +635,7 @@ test("on a phone the bar at the bottom and More take the rail's place, down to 3
     await expect(bar).toHaveText("Inbox Customers More", { useInnerText: true });
     await expect(bar.locator("svg")).toHaveCount(3);
     await expect(sampleRow(page)).toBeVisible();
-    expect((await list(page).boundingBox())!.width).toBe(width);
+    expect((await inbox(page).boundingBox())!.width).toBe(width);
     for (const [area, elsewhere] of [["Customers", "Inbox"], ["Inbox", "Customers"]]) {
       await bar.getByRole("link", { name: area }).click();
       await expect(page).toHaveURL(new RegExp(`/${area.toLowerCase()}$`));
@@ -703,7 +701,7 @@ test("on a phone the bar at the bottom and More take the rail's place, down to 3
     expect(wrong).toEqual({ outside: [], over: [], sideways: 0 });
   };
   await expect(sampleRow(page)).toBeVisible();
-  await expectToFit(list(page));
+  await expectToFit(inbox(page));
   await expectToFit(nav(page));
   await openAccountMenu(page);
   expect((await menuCard(page).boundingBox())!.y).toBeGreaterThanOrEqual(0);
@@ -729,13 +727,13 @@ test("the frame, the menu and Your details follow dark mode, and work with the k
   await page.mouse.move(640, 5);
   const rail = nav(page);
   await expect(rail.locator("xpath=..")).toHaveCSS("background-color", darkColours.page);
-  for (const card of [rail, list(page), nothingOpen(page)]) {
+  for (const card of [rail, inbox(page), nothingOpen(page)]) {
     await expect(card).toHaveCSS("background-color", darkColours.card);
     await expect(card).toHaveCSS("border-right-color", darkColours.line);
   }
   await expect(rail.getByRole("link", { name: "Inbox" })).toHaveCSS("color", darkColours.violetText);
   await expect(avatar(page)).toHaveCSS("color", darkColours.violetText);
-  await expect(list(page).getByRole("heading", { level: 1 })).toHaveCSS("color", darkColours.ink);
+  await expect(inbox(page).getByRole("heading", { level: 1 })).toHaveCSS("color", darkColours.ink);
   await openAccountMenu(page);
   await expect(menuCard(page)).toHaveCSS("background-color", darkColours.card);
   await expect(menuCard(page)).toHaveCSS("border-top-color", darkColours.line);

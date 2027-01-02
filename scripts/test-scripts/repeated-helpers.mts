@@ -8,9 +8,8 @@ import type { SourceFile } from "./test-scripts.mts";
  * driver comes off it, and nothing goes on it.
  */
 export const notYetMoved = [
-  "bar", "box", "chooseStatus", "country", "createTicket", "emailsTo", "expectNoLightBox", "expectOutlined", "inbox", "inboxList", "line", "menu",
-  "nothingOpen", "number", "open", "openTicket", "rowOf", "rows", "sampleRow", "saveChanges", "sortButton", "statusButton", "suspend", "thread",
-  "ticketOn", "time", "title", "undo",
+  "country", "createTicket", "emailsTo", "expectNoLightBox", "expectOutlined", "line", "number", "open", "openTicket", "saveChanges", "suspend",
+  "thread", "ticketOn", "time", "title",
 ];
 
 /** "a, b and c" */

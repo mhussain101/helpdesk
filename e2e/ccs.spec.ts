@@ -6,10 +6,10 @@ import {
   addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName,
   openAccountMenu, openHere, otherBrowser, sampleSubject, signUp, tabTo, toastsOn, verify,
 } from "./helpers";
+import { bar, inbox, newTicketButton, rowOf, rows, sampleRow, undo } from "./inbox-list";
 import { typeInTicket } from "./new-ticket-sheet";
 
 const newCustomerHint = "New customer: they're added when you add the CC.";
-const inboxList = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
 
 /**
  * A new helpdesk, Smoke Test Co, at its inbox, whose owner is Priya Shah. at: an address of this test's own for a name.
@@ -71,7 +71,7 @@ async function createTicket(page: Page, email: string, name: string, subject: st
 /** Opens a ticket from the inbox, read again first. */
 async function openTicket(page: Page, subject: string) {
   await openHere(page, "/inbox");
-  await inboxList(page).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
+  await inbox(page).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
   const open = ticketOn(page, subject);
   await expect(open.ticket).toBeVisible();
   return open;
@@ -182,7 +182,7 @@ test("the line over the reply box says who a reply goes to, and the sample ticke
   await open.asReply.check();
   await expectTo(open, "Tom Baker");
 
-  await inboxList(page).getByRole("button", { name: "New ticket" }).first().click();
+  await newTicketButton(page).first().click();
   const sheet = page.getByRole("dialog", { name: "New ticket" });
   await expect(sheet.getByLabel("Customer email")).toBeFocused();
   for (const label of ["Customer email", "Subject", "Customer's message", "Priority", "Assignee"]) await expect(sheet.getByLabel(label, { exact: true })).toBeVisible();
@@ -191,7 +191,7 @@ test("the line over the reply box says who a reply goes to, and the sample ticke
   await expect(sheet).toHaveCount(0);
 
   // The sample ticket has no CCs, also once it is a real customer's.
-  await inboxList(page).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  await sampleRow(page).click();
   const sample = ticketOn(page, sampleSubject);
   await expect(sample.reply).toBeVisible();
   await expect(sample.addCc).toHaveCount(0);
@@ -262,7 +262,7 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
   await expect(open.line(`Priya Shah added ${ana} as a CC`)).toHaveCount(1);
 
   // It counts as an update, so the ticket is at the top; its status is as it was, and nobody was emailed.
-  await expect(inboxList(page).getByRole("listitem").first()).toContainText("Where is my parcel");
+  await expect(rows(page).first()).toContainText("Where is my parcel");
   await expect(open.status).toHaveValue("new");
   await page.reload();
   await expect(open.chips).toHaveText(["Sam Lee", ana]);
@@ -380,9 +380,8 @@ test("a CC is taken off at once, and stays a customer, also when another window 
   await open.addCc.click();
   await open.field.fill(sam);
   await open.addCc.click();
-  const gone = page.getByRole("region", { name: "No ticket open" });
-  await expect(gone.getByRole("status")).toContainText(/Ticket #3 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
-  await gone.getByRole("button", { name: "Undo" }).click();
+  await expect(bar(page)).toContainText(/Ticket #3 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
+  await undo(page).click();
   await expect(open.ticket).toBeVisible();
   await expectTo(open, "Tom Baker");
 
@@ -717,7 +716,7 @@ test("people copied in on an email become CCs, but not the helpdesk, staff or an
   await mail.send({ from: `Tom Baker <${tom}>`, cc: [`Sam Lee <${sam}>`], subject: "Broken lid", message: "The lid is broken.", kind: "Looks like spam" }, "Held in Smoke Test Co");
   await mail.close();
   await openHere(page, "/inbox?status=held");
-  const waiting = inboxList(page).getByRole("listitem").filter({ hasText: "Broken lid" });
+  const waiting = rowOf(page, "Broken lid");
   await expect(waiting).toContainText("Looks like spam");
   await waiting.getByRole("button", { name: "Make a ticket" }).click();
   const held = ticketOn(page, "Broken lid");
@@ -792,7 +791,7 @@ test("a CC's reply joins the ticket with their tag and reopens it, and once they
   await mail.send({ from: `Sam Lee <${sam}>`, subject: "Re: Where is my parcel", message: "One more thing.", inReplyTo: "2" }, "Ticket #3 made");
   await mail.close();
   await openHere(page, "/inbox");
-  await inboxList(page).getByRole("link").filter({ hasText: "#3 · Sam Lee" }).click();
+  await inbox(page).getByRole("link").filter({ hasText: "#3 · Sam Lee" }).click();
   await expect(open.ticket.getByText(/^#3 · created /)).toBeVisible();
   const from = open.line("Sam Lee sent this in reply to ticket #2");
   await expect(from).toBeVisible();

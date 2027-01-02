@@ -6,6 +6,7 @@ import {
   anotherOwner, colours, darkColours, emailsTo, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, expectOverPage, holdBack, linkFor, linkIn, mailServiceOf, openAccountMenu, openHere,
   openTicketOn, otherBrowser, password, sampleSubject, shown, signIn, signUp, site, tabTo, useOwnIp, verify,
 } from "./helpers";
+import { inbox, rows, sampleRow } from "./inbox-list";
 import { typeInTicket } from "./new-ticket-sheet";
 
 // Settings, Workspace: area 12 of the test pack, docs/test-scripts/area-12-….md. The business's page is in web-form.spec.ts.
@@ -173,7 +174,7 @@ test("the timezone is saved without a question, and the times in the helpdesk fo
   await openHere(page, "/inbox");
   /** When the inbox says the sample ticket changed, read as if it were UTC. */
   const timeInInbox = async () => {
-    const row = await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("listitem").first().innerText();
+    const row = await rows(page).first().innerText();
     return Date.parse(`${row.match(/\d{1,2} \w+ \d{4}, \d{2}:\d{2}/)![0].replace(",", "")} UTC`);
   };
   const inLondon = await timeInInbox();
@@ -813,7 +814,7 @@ test("emails to the old subdomain still arrive, and replies come from the new on
   // So does an answer to an email from before the move: it joins its ticket.
   await expect(await tomWrites("Re: Where is my parcel [#2]", "It is still not here.", "2")).toContainText("Reply added to ticket #2 in Smoke Test Co.");
   await page.reload();
-  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const list = inbox(page);
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("listitem").filter({ hasText: "Old address" })).toContainText("Tom Baker");
   await list.getByRole("link", { name: /^Where is my parcel/ }).click();
@@ -1150,7 +1151,7 @@ test("every email to a customer uses the saved sender name and switch, and only 
   await composer.getByLabel("Your internal note").fill("Called him.");
   await composer.getByRole("button", { name: "Add note" }).click();
   await expect(ticket.getByText("Called him.", { exact: true })).toBeVisible();
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  await sampleRow(page).click();
   const sample = openTicketOn(page, sampleSubject);
   await sample.send("Any news?");
   await expect(sample.mark("Not emailed")).toBeVisible();
@@ -1300,10 +1301,9 @@ test("the owner adds support addresses and tests one, whose status changes witho
   await expect(mail.getByRole("status")).toHaveText("Held in Smoke Test Co: From one of your own addresses. Nothing was sent.");
   await context.close();
 
-  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
   const byEmail = (words: string) => page.getByRole("list", { name: "Conversation" }).getByText(words, { exact: true });
   await openHere(page, "/inbox");
-  await inbox.getByRole("link", { name: /^Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   await expect(byEmail(`By email to ${billing}`)).toBeVisible();
   const ticketUrl = page.url();
 
@@ -1385,7 +1385,7 @@ test("Google's code to confirm forwarding shows under its support address, and g
 
   // None of Google's emails became a ticket.
   await openHere(page, "/inbox");
-  await expect(page.getByRole("region", { name: "Inbox", exact: true }).getByText(/Gmail Forwarding Confirmation/)).toHaveCount(0);
+  await expect(inbox(page).getByText(/Gmail Forwarding Confirmation/)).toHaveCount(0);
 });
 
 test("the owner adds their own domain, sees its records found and the domain verified without a reload, and removes it", { tag: "@TC-205-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -1574,7 +1574,7 @@ test("emails to customers come from a tested address at the verified domain, the
   await service.getByRole("button", { name: "Send", exact: true }).click();
   await expect(service.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
   await openHere(page, "/inbox");
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   await page.getByLabel("Your reply").fill("It's on its way.");
   await page.getByRole("button", { name: "Send reply" }).click();
   const emails = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
@@ -1806,7 +1806,7 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
 
   // The owner's own reply isn't emailed to them, but its bounce is.
   await page.reload();
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   const ticket = page.getByRole("region", { name: "Where is my parcel" });
   await ticket.getByLabel("Your reply").fill("It's on its way.");
   await ticket.getByRole("button", { name: "Send reply" }).click();
