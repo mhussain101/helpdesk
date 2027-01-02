@@ -78,6 +78,7 @@ export interface GitHub {
   /** Comments, and gives the comment's id. */
   comment(number: number, body: string): Promise<number>;
   editComment(id: number, body: string): Promise<void>;
+  deleteComment(id: number): Promise<void>;
   /** Squash-merges if `sha` is still the newest commit. Says why not, or null when it merged. */
   merge(pull: Pull): Promise<string | null>;
   edit(number: number, change: { body?: string; base?: string; state?: "closed" }): Promise<void>;
@@ -313,6 +314,11 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       (await all(`issues/${number}/comments`)).filter((c) => c.user?.login === BOT).map((c) => ({ id: c.id, body: c.body ?? "" })),
     comment: async (number, body) => (await call("POST", `issues/${number}/comments`, { body })).id,
     editComment: async (id, body) => void (await call("PATCH", `issues/comments/${id}`, { body }, true)),
+    async deleteComment(id) {
+      const response = await send("DELETE", `repos/${repo}/issues/comments/${id}`, undefined, true);
+      // 404: it is gone already.
+      if (!response.ok && response.status !== 404) throw new Error(`GitHub answered ${response.status} to deleting comment ${id}: ${(await response.text()).slice(0, 500)}`);
+    },
     async merge({ number, sha, title }) {
       // The test sheet finds a case's PR by the "(#31)" its commit's title ends with (scripts/test-scripts/git.mts).
       const change = { merge_method: "squash", sha, commit_title: `${title} (#${number})` };

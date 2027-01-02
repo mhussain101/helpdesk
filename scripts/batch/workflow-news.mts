@@ -11,6 +11,7 @@ import type { News } from "./slack.mts";
 export const WATCHED: Record<string, { file: string; mendsItself?: true; afterMinutes?: number }> = {
   "Claude Code": { file: "claude.yml" },
   "Close finished parent issues": { file: "close-finished-parent-issues.yml" },
+  "Issue check": { file: "issue-check.yml" },
   "Link issue relationships": { file: "link-issue-relationships.yml" },
   "Neon preview cleanup": { file: "neon-preview-cleanup.yml" },
   "Repeated mistakes": { file: "repeated-mistakes.yml" },
