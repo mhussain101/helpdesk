@@ -6,8 +6,8 @@
 // Which email goes, if any, is decided by emailSignUpLink, once the page has answered.
 import { createHash, randomBytes } from "node:crypto";
 import { isAPIError } from "better-auth/api";
-import { hashPassword } from "better-auth/crypto";
-import { and, eq, gt, or, sql } from "drizzle-orm";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { and, desc, eq, gt, or, sql } from "drizzle-orm";
 import { customer, customerAccount, customerLogin, customerSignUp, customerSignUpBrowser } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { loginEmail } from "@/features/auth/login-email";
@@ -72,13 +72,18 @@ export async function signUp(
 
   const { firstName, surname } = names;
   const passwordHash = await hashPassword(password.data);
-  const waiting = newSecret();
-  const signUpId = await deps.db.transaction(async (tx) => {
+  const { signUpId, waiting } = await deps.db.transaction(async (tx) => {
     const [{ id }] = await tx.insert(customerSignUp).values({ firstName, surname, email: email.data, passwordHash }).returning({ id: customerSignUp.id });
-    await tx.insert(customerSignUpBrowser).values({ secretHash: hashOf(waiting), signUpId: id, expiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) });
-    return id;
+    return { signUpId: id, waiting: await rememberBrowser(tx, id) };
   });
   return { ok: true, signUpId, emailDue: await countSignUpEmail(deps.db, email.data, { wait: false }), waiting };
+}
+
+/** Has a browser wait for this sign-up's link. The value of its cookie. */
+async function rememberBrowser(tx: Pick<WorkspaceDb, "insert">, signUpId: string): Promise<string> {
+  const waiting = newSecret();
+  await tx.insert(customerSignUpBrowser).values({ secretHash: hashOf(waiting), signUpId, expiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) });
+  return waiting;
 }
 
 /** Since when this customer has a login, for what staff see of them (#482), or null without one. An unfinished sign-up is none. */
@@ -262,23 +267,71 @@ async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undef
   });
 }
 
+/** How many of an address's unfinished sign-ups a sign-in looks at: as many as are sent an email in a day (./sign-up-emails). */
+const SIGN_UPS_CHECKED = 3;
+
+/**
+ * The unfinished sign-up of this address (in lower case) with this password, or null; the newest, if several have it. Always the same password
+ * work, however many sign-ups there are, so that the time taken doesn't tell.
+ */
+async function signUpWithPassword(db: WorkspaceDb, email: string, password: string): Promise<string | null> {
+  const newest = await db
+    .select({ id: customerSignUp.id, hash: customerSignUp.passwordHash })
+    .from(customerSignUp)
+    .where(eq(customerSignUp.email, email))
+    .orderBy(desc(customerSignUp.createdAt))
+    .limit(SIGN_UPS_CHECKED);
+  let found: string | null = null;
+  for (let i = 0; i < SIGN_UPS_CHECKED; i++) {
+    const signUp = newest.at(i);
+    if (!signUp) await hashPassword(password);
+    else if (await verifyPassword({ hash: signUp.hash, password })) found ??= signUp.id;
+  }
+  return found;
+}
+
+/** Has a browser wait on a sign-up found a moment ago. Its cookie's value, or null when the sign-up's link was opened meanwhile. */
+async function waitOn(db: WorkspaceDb, signUpId: string): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const [still] = await tx.select({ id: customerSignUp.id }).from(customerSignUp).where(eq(customerSignUp.id, signUpId)).for("key share");
+    return still ? rememberBrowser(tx, signUpId) : null;
+  });
+}
+
 export type SignInResult =
+  /** Signed in. */
   | { ok: true }
+  /**
+   * The password is that of an unfinished sign-up, which this browser now waits on (#490): nobody is signed in. waiting: its cookie's value,
+   * as signUp gives.
+   */
+  | { ok: false; error: "unconfirmed"; waiting: string }
   /** too-many: this IP address has failed too often here (./ip-limit), whatever was typed. */
   | { ok: false; error: "wrong" | "too-many" }
   /** Too many wrong passwords in a row (./lockout), whatever was typed. newLock: for emailLocked, when this try locked the login; else null. */
   | { ok: false; error: "locked"; newLock: string | null };
 
-/** Signs this browser in. An address without a login and a wrong password get one answer, until wrong ones lock the login. */
+/**
+ * Signs this browser in. An address without a login and a wrong password get one answer, until wrong ones lock the login. A password that isn't
+ * the login's is tried against the address's unfinished sign-ups. One that fits counts nothing, unless the address has a login: for that one it
+ * is a wrong password like any other, or someone could guess it for ever by signing up with each guess first.
+ */
 export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb }, input: { email: string; password: string }): Promise<SignInResult> {
   const email = input.email.trim().toLowerCase();
   const ip = headers ? requestIp(headers) : null;
   if (ip && (await failedCustomerSignIns.isUsedUp(db, ip, new Date()))) return { ok: false, error: "too-many" };
   if (await isLocked(db, email)) return { ok: false, error: "locked", newLock: null };
   const refused = async (): Promise<SignInResult> => {
-    if (ip) await failedCustomerSignIns.count(db, ip, new Date());
-    const { locked, newLock } = await countWrongPassword(db, email);
-    return locked ? { ok: false, error: "locked", newLock } : { ok: false, error: "wrong" };
+    // First, so that many guesses at once can't get past the lock while the sign-ups are looked at.
+    const { login, locked, newLock } = await countWrongPassword(db, email);
+    const signUpId = await signUpWithPassword(db, email, input.password);
+    // Asked again: other tries from this IP address may have used it up meanwhile.
+    const usedUp = ip !== null && (await failedCustomerSignIns.isUsedUp(db, ip, new Date()));
+    if (ip && (login || !signUpId)) await failedCustomerSignIns.count(db, ip, new Date());
+    if (locked) return { ok: false, error: "locked", newLock };
+    if (usedUp) return { ok: false, error: "too-many" };
+    const waiting = signUpId && (await waitOn(db, signUpId));
+    return waiting ? { ok: false, error: "unconfirmed", waiting } : { ok: false, error: "wrong" };
   };
   try {
     const { token, user } = await auth.api.signInEmail({ body: { email, password: input.password }, headers });

@@ -162,7 +162,7 @@ describe("signing up with an address that already has a login (#489)", () => {
     expect(await open(`${signUpId}.made-up`, { waiting })).toEqual(gone);
     expect(await kept()).toEqual(before);
     expect(await whoIsIn(browser)).toMatchObject(names);
-    expect(await signIn({ db: acme, auth }, { email: tom.email, password: again.password })).toEqual({ ok: false, error: "wrong" });
+    expect(await signIn({ db: acme, auth }, { email: tom.email, password: again.password })).toMatchObject({ ok: false, error: "unconfirmed" });
     expect(await signIn({ db: acme, auth }, tom)).toEqual({ ok: true });
   });
 

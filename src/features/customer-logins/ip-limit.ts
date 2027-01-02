@@ -5,7 +5,8 @@ import { ipLimit } from "@/lib/ip-limit";
 
 /**
  * "Sign-in protection" (#484): at most 20 failed sign-ins in 15 minutes, as for staff (src/features/auth/ip-limit.ts). signIn
- * (./customer-logins) asks isUsedUp before it looks at the password, and counts a wrong email or password.
+ * (./customer-logins) asks isUsedUp before it looks at the password, and counts a wrong email or password, but not
+ * that of an unfinished sign-up whose address has no login (#490).
  */
 export const failedCustomerSignIns = ipLimit(customerSignInFailureByIp, { countColumn: "failures", atMost: 20, withinMs: 15 * 60_000 });
 

@@ -235,12 +235,37 @@ test("signing up with an address that has a login shows the same page, and the e
   await expect(other).toHaveURL(`${site(subdomain)}/portal/sign-in`);
   await expect(other.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
 
-  // The login is as it was: its own password signs in, the one just typed doesn't, and the first browser still is.
+  // The login is as it was: its own password signs in, the one just typed leads back to "Check your email" (#490), and the first browser still is.
   await signIn(other, email, "another-horse-2");
-  await expectRefused(other, "Password", "Email or password is wrong");
+  await expect(other).toHaveURL(`${site(subdomain)}/portal/check-email`);
+  await other.goto(`${site(subdomain)}/portal/sign-in`);
   await signIn(other, email, customerPassword);
   await expect(menuOf(other, "Tom Baker")).toBeVisible();
   await customer.reload();
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+});
+
+test("a customer who signs in before opening their sign-up link is brought to Check your email, and the link signs them in there", { tag: "@TC-490-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-unconfirmed", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const laptop = await otherBrowser(browser, phone);
+  const link = await askForLogin(laptop, subdomain, { firstName: "Tom", surname: "Baker", email });
+  await laptop.close();
+
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(`${site(subdomain)}/portal/sign-in`);
+  await signIn(customer, email, "wrong-password-1");
+  await expectRefused(customer, "Password", "Email or password is wrong");
+  await signIn(customer, email, customerPassword);
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal/check-email`);
+  await expect(customer.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+  await expect(customer.getByText(`We sent a link to ${email}. Open it to finish signing up.`)).toBeVisible();
+  await expectFits(customer);
+
+  // In this browser the link signs them in, as in the one that signed up.
+  await customer.goto(link);
+  await expect(customer).toHaveURL(`${site(subdomain)}/`);
   await expect(menuOf(customer, "Tom Baker")).toBeVisible();
 });
 
