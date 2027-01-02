@@ -22,4 +22,7 @@ The same Action swaps an issue's `ready-for-agent`, `ready-for-human` or `needs-
 batch: nothing is left to triage, build or decide. It takes `merged-into-batch` off once the batch merges and closes the issue. After a batch merges, it may file one issue labelled `admin` and `ready-for-human`, about mistakes
 made more than once (`docs/workflow.md`, "Ship").
 
+It also puts `blocked` on a ticket while another one that it waits for is still to be built, and takes it off by itself
+(`issue-tracker.md`, "Relationships"). That isn't a state: it stands beside one, as in `ready-for-agent` and `blocked`.
+
 Edit the right-hand column to match whatever vocabulary you actually use.

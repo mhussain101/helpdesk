@@ -20,6 +20,11 @@ describe("what is wrong with an issue", () => {
     expect(faultsOf(ticket(1, { labels: ["admin", "ready-for-human", "merged-into-batch"] }))).toEqual(["has 2 state labels: ready-for-human, merged-into-batch"]);
   });
 
+  it("isn't the label `blocked`, which stands beside the state and isn't one", () => {
+    expect(faultsOf(ticket(1, { labels: ["ready-for-agent", "blocked"] }))).toEqual([]);
+    expect(faultsOf(ticket(1, { labels: ["blocked"] }))).toEqual(["has no state label"]);
+  });
+
   it("isn't having no state on a spec or a wayfinder's issue, which nobody builds", () => {
     expect(faultsOf(ticket(1, { title: "Spec: the portal", labels: [], body: "## Brief", parent: null }))).toEqual([]);
     expect(faultsOf(ticket(1, { labels: ["wayfinder:map"], body: "", parent: null }))).toEqual([]);
