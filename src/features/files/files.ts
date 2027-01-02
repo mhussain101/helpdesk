@@ -31,6 +31,10 @@ export type ShownFile = { id: string; name: string; size: number; picture: boole
 export const uploadKey = ({ workspace }: FileDeps, uploadId: string) => `uploads/${workspace.id}/${uploadId}`;
 export const fileKey = ({ workspace }: FileDeps, ticketId: string, id: string) => `files/${workspace.id}/${ticketId}/${id}`;
 
+/** Where a message's files go, by each one's ID: a ticket's own folder, or a held message's (heldKey). */
+export type KeyOf = (files: FileDeps, id: string) => string;
+export const inTicket = (ticketId: string): KeyOf => (files, id) => fileKey(files, ticketId, id);
+
 /** Its name without what can't be seen but changes how it reads, such as the mark that turns "gpj.exe" round. */
 export const nameOf = (name: string) => name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(-255);
 
@@ -70,11 +74,11 @@ export type KeptFile = { id: string; name: string; type: string; size: number };
 /** What a file is, before it has an ID. */
 export type FileFacts = Omit<KeptFile, "id">;
 
-async function keep(deps: FileDeps, ticketId: string, chosen: Chosen): Promise<{ ok: true; file: KeptFile } | { ok: false; error: string }> {
+async function keep(deps: FileDeps, keyOf: KeyOf, chosen: Chosen): Promise<{ ok: true; file: KeptFile } | { ok: false; error: string }> {
   const name = nameOf(chosen.name);
   const id = randomUUID();
   const { store, workspace } = deps;
-  const key = fileKey(deps, ticketId, id);
+  const key = keyOf(deps, id);
   const lost = { ok: false as const, error: notUploaded(name) };
   if (!isId(chosen.uploadId)) return lost;
   const uploaded = uploadKey(deps, chosen.uploadId);
@@ -97,19 +101,19 @@ export async function tidy({ store, workspace }: FileDeps, keys: string[]) {
 }
 
 /**
- * Puts the chosen files in the ticket's folder and saves their message with them: save gets the files, for recordFiles. When
+ * Puts the chosen files in their message's folder and saves it with them: save gets the files, for recordFiles. When
  * one can't be attached nothing is saved; when nothing is saved the folder is left as it was, and the uploads for another try.
  */
 export async function attachFiles<T extends { ok: boolean }>(
   files: FilesToAttach | undefined,
-  ticketId: string,
+  keyOf: KeyOf,
   save: (kept: KeptFile[]) => Promise<T>,
 ): Promise<T | { ok: false; fileErrors: FileRefusal[] }> {
   if (!files || files.chosen.length === 0) return save([]);
   const { chosen } = files;
   if (chosen.length > FILES_MAX) return { ok: false, fileErrors: [{ uploadId: null, error: TOO_MANY_FILES }] };
 
-  const results = await Promise.all(chosen.map((one) => keep(files, ticketId, one)));
+  const results = await Promise.all(chosen.map((one) => keep(files, keyOf, one)));
   const kept = results.flatMap((result) => (result.ok ? [result.file] : []));
   const fileErrors = results.flatMap((result, i) => (result.ok ? [] : [{ uploadId: chosen[i].uploadId, error: result.error }]));
   let saved = false;
@@ -119,7 +123,7 @@ export async function attachFiles<T extends { ok: boolean }>(
     saved = outcome.ok;
     return outcome;
   } finally {
-    await tidy(files, saved ? chosen.map(({ uploadId }) => uploadKey(files, uploadId)) : kept.map(({ id }) => fileKey(files, ticketId, id)));
+    await tidy(files, saved ? chosen.map(({ uploadId }) => uploadKey(files, uploadId)) : kept.map(({ id }) => keyOf(files, id)));
   }
 }
 

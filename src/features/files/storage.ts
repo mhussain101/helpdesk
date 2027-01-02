@@ -2,7 +2,7 @@
 import { sql } from "drizzle-orm";
 import type { LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { refusal, STORAGE_FULL, STORAGE_MAX_BYTES } from "./file-rules";
+import { refusal, STORAGE_FULL, STORAGE_MAX_BYTES, type FilesAudience } from "./file-rules";
 import { startUpload, type FileDeps } from "./files";
 import { storageUsed } from "./storage-used";
 
@@ -35,10 +35,10 @@ export async function whatFits<T extends { name: string; size: number }>(
 }
 
 /**
- * startUpload for a staff member's file, refused at once when it wouldn't fit. before: the bytes of the files already chosen for
- * the same message, as their browser says; whether they all fit is checked again when the message is saved.
+ * startUpload for a file of a message that is being written, refused at once when it wouldn't fit. before: the bytes of the files already
+ * chosen for the same message, as the browser says; whether they all fit is checked again when the message is saved. by: who is told.
  */
-export async function startStaffUpload(db: Reading, files: FileDeps, asked: { name: string; size: number }, before: number): ReturnType<typeof startUpload> {
-  if (refusal(asked) === null && (await storageUsed(db)) + Math.max(0, before) + asked.size > STORAGE_MAX_BYTES) return { ok: false, error: STORAGE_FULL };
+export async function startUploadThatFits(db: Reading, files: FileDeps, asked: { name: string; size: number }, before: number, by: FilesAudience): ReturnType<typeof startUpload> {
+  if (refusal(asked) === null && (await storageUsed(db)) + Math.max(0, before) + asked.size > STORAGE_MAX_BYTES) return { ok: false, error: STORAGE_FULL[by] };
   return startUpload(files, asked);
 }

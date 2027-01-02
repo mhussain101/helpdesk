@@ -12,7 +12,7 @@ import { emailInput, emailOf, hasEmail, rememberAddress, suspendedSender } from 
 import { FILES_NOT_UPLOADED, formFileErrors } from "@/features/files/file-rules";
 import type { FileDeps, KeptFile } from "@/features/files/files";
 import { heldKey, recordHeldFiles, storingFiles } from "@/features/files/incoming-files";
-import { keepUploads, openPass, publicFileName, startUploads, type PublicUploads, type WayIn } from "@/features/files/public-uploads";
+import { CANT_BE_SENT, keepUploads, openPass, publicFileName, startUploads, type PublicUploads, type WayIn } from "@/features/files/public-uploads";
 import { whatFits } from "@/features/files/storage";
 import { heldAsSuspended, lockHeld, placeHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
@@ -28,7 +28,7 @@ import { countSend } from "./ip-limit";
 const REQUEST_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** A request's files (#199). Each pass is good for one held request, whose ID it has (owner, 28 Dec 2026: 30 minutes). */
-const FORM_UPLOADS: WayIn = { signedAs: "web form uploads", minutes: 30, errorsOf: formFileErrors };
+const FORM_UPLOADS: WayIn = { signedAs: "web form uploads", minutes: 30, errorsOf: formFileErrors, ...CANT_BE_SENT };
 
 export type RequestInput = { firstName: string; surname: string; email: string; subject: string; message: string };
 /**

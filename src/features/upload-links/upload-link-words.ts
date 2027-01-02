@@ -12,9 +12,6 @@ export const uploadLinkHelp = (customer: string) =>
 export const uploadLinkLimits = (lastDay: string) =>
   `Up to ${FILES_MAX} files, 50 MB each. The link works for ${UPLOAD_LINK_DAYS} days, until ${lastDay}, or until you've sent your files.`;
 
-/** Under "Choose files" on the page. */
-export const UPLOAD_LINK_FILES_HELP = `Up to ${FILES_MAX} files, 50 MB each. Photos, videos, PDFs and documents.`;
-
 /** Why these files can't be sent by an upload link (#506): a line for each that is refused, then the one about how many there are. */
 export function uploadLinkFileErrors(files: { name: string; size: number }[]): string[] {
   const errors = files.flatMap(({ name, size }) => {

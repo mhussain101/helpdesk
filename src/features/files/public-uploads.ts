@@ -1,5 +1,6 @@
-// Files from someone who isn't signed in: on the web form (#199, WEB-01, TKT-04) and by an upload link (#506). Nobody gets an address to upload
-// to before their way in has let them: the form's bot check has passed (web-form/requests.ts), or the link works (upload-links/send-files.ts).
+// Files that are uploaded only once their form is sent: on the web form (#199, WEB-01, TKT-04), by an upload link (#506) and on a new request in the
+// portal (#523). Nobody gets an address to upload to before their way in has let them: the form's bot check has passed (web-form/requests.ts,
+// portal/requests.ts), or the link works (upload-links/send-files.ts).
 // The files wait where any upload does; once all are there they are copied into the folder they are kept in, and it is the copies that are
 // checked and kept.
 import { randomUUID, timingSafeEqual } from "node:crypto";
@@ -19,7 +20,14 @@ export type WayIn = {
   minutes: number;
   /** What is wrong with these files: a line for each thing. */
   errorsOf: (files: { name: string; size: number }[]) => string[];
+  /** What it says of a file whose content isn't what its name says. */
+  typeRefused: (name: string) => string;
+  /** What it says when these files, by name, aren't there. */
+  notUploaded: (names: string[]) => string[];
 };
+
+/** What the web form and an upload link's page say. */
+export const CANT_BE_SENT = { typeRefused: typeCantBeSent, notUploaded: () => [FILES_NOT_UPLOADED] } satisfies Partial<WayIn>;
 
 /** targets: where to put each file, in order. pass: what the second send needs, which only someone who was let in has. */
 export type PublicUploads = { pass: string; targets: UploadTarget[] };
@@ -29,6 +37,15 @@ type Pass = { goodFor: string; until: number; uploads: { uploadId: string; name:
 
 /** The files chosen, as the browser says them. */
 export const chosenFiles = z.array(z.object({ name: z.string(), size: z.number().int().nonnegative() }));
+
+/** The same, from a form's field. Null when they aren't as the form sends them. */
+export function filesIn(field: string): z.infer<typeof chosenFiles> | null {
+  try {
+    return field === "" ? [] : chosenFiles.parse(JSON.parse(field));
+  } catch {
+    return null;
+  }
+}
 
 export const publicFileName = (name: string) => nameOf(name).toWellFormed();
 
@@ -57,7 +74,8 @@ export function openPass(files: FileDeps, way: WayIn, pass: string, now: Date): 
 /**
  * Puts what was uploaded in the folder it is kept in and saves what it came with: save gets the files, to record them, and says which it
  * used, or null when it saved nothing. Those it didn't use are removed. When one is missing or breaks a rule nothing is saved. The uploads go
- * either way: another try brings its own. keyOf: a file's place in that folder, by its ID.
+ * either way: another try brings its own. keyOf: a file's place in that folder, by its ID. refused: which files broke a rule, by their place among
+ * those sent; none when they only weren't there.
  */
 export async function keepUploads(
   files: FileDeps,
@@ -65,8 +83,9 @@ export async function keepUploads(
   { uploads }: Pass,
   keyOf: (id: string) => string,
   save: (kept: KeptFile[]) => Promise<KeptFile[] | null>,
-): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+): Promise<{ ok: true } | { ok: false; errors: string[]; refused: number[] }> {
   const { store, workspace } = files;
+  const lost = (names: string[]) => ({ ok: false as const, errors: way.notUploaded(names), refused: [] });
   const copies = uploads.map(({ uploadId, name }) => ({ id: randomUUID(), name, type: typeOf(name)!, from: uploadKey(files, uploadId) }));
   let used: KeptFile[] = [];
   try {
@@ -85,15 +104,15 @@ export async function keepUploads(
       const look = looks[i];
       return look ? [{ file: { id, name, type, size: look.size }, look }] : [];
     });
-    if (found.length < copies.length) return { ok: false, errors: [FILES_NOT_UPLOADED] };
+    if (found.length < copies.length) return lost(copies.filter((_, i) => !looks[i]).map(({ name }) => name));
     const kept = found.map(({ file }) => file);
-    const untrue = found.filter(({ file, look }) => file.size > 0 && !isReally(file.type, look)).map(({ file }) => typeCantBeSent(file.name));
-    const errors = [...way.errorsOf(kept), ...untrue];
-    if (errors.length > 0) return { ok: false, errors };
+    const isUntrue = ({ file, look }: (typeof found)[number]) => file.size > 0 && !isReally(file.type, look);
+    const errors = [...way.errorsOf(kept), ...found.filter(isUntrue).map(({ file }) => way.typeRefused(file.name))];
+    if (errors.length > 0) return { ok: false, errors, refused: found.flatMap((one, i) => (isUntrue(one) || way.errorsOf([one.file]).length > 0 ? [i] : [])) };
     // After the limits, which count what was sent: a JPEG can be bigger than its HEIC (#200).
     const converted = await Promise.allSettled(kept.map(async (file) => ({ id: file.id, ...(await storedAsJpeg(files, keyOf(file.id), file)) })));
     const usable = converted.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
-    if (usable.length < kept.length) return { ok: false, errors: [FILES_NOT_UPLOADED] };
+    if (usable.length < kept.length) return lost(kept.filter((_, i) => converted[i].status === "rejected").map(({ name }) => name));
     used = (await save(usable)) ?? [];
     return { ok: true };
   } finally {

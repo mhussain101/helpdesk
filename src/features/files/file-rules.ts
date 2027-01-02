@@ -68,13 +68,31 @@ export const tooBig = (name: string) => `${name} wasn't attached: it's over 50 M
 export const notUploaded = (name: string) => `${name} couldn't be uploaded. Try again.`;
 export const TOO_MANY_FILES = `You can attach at most ${FILES_MAX} files to one message.`;
 
-export const STORAGE_FULL = "Your helpdesk's 1 GB of file storage is full, so files can't be attached.";
+/** Who reads about a message's files: staff in the app, or a customer in the portal. */
+export type FilesAudience = "staff" | "customer";
+
+/** What is said when no more files fit. A customer isn't told whose storage is full, or that it is (decision 173). */
+export const STORAGE_FULL: Record<FilesAudience, string> = {
+  staff: "Your helpdesk's 1 GB of file storage is full, so files can't be attached.",
+  customer: "Files can't be attached right now.",
+};
 
 /** Why a file of this name and size can't be attached, or null when it can. An empty one is no file of its type. */
 export function refusal({ name, size }: { name: string; size: number }): string | null {
   if (typeOf(name) === null || size === 0) return typeRefused(name);
   return size > FILE_MAX_BYTES ? tooBig(name) : null;
 }
+
+/** Which of these files can go on a message that has this many already, in order, and a line for each thing wrong with the others. */
+export function sortChosen<T extends { name: string; size: number }>(chosen: T[], already = 0): { taken: T[]; errors: string[] } {
+  const errors = chosen.flatMap((file) => refusal(file) ?? []);
+  const allowed = chosen.filter((file) => refusal(file) === null);
+  const taken = allowed.slice(0, Math.max(0, FILES_MAX - already));
+  return { taken, errors: taken.length < allowed.length ? [...errors, TOO_MANY_FILES] : errors };
+}
+
+/** Under "Choose files" where a message's own limits hold: a new request in the portal (#523) and an upload link's page (#506). */
+export const MESSAGE_FILES_HELP = `Up to ${FILES_MAX} files, 50 MB each. Photos, videos, PDFs and documents.`;
 
 /** What the web form (#199) and the page of an upload link (#506) say of files that can't be sent. */
 export const FILES_NOT_UPLOADED = "We couldn't upload your files. Try again.";
@@ -97,9 +115,6 @@ const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", ty
 
 /** In the portal (#519): a customer isn't told of the business's storage (decision 173). */
 const WHY_LEFT_OUT_TO_CUSTOMER: typeof WHY_LEFT_OUT = { ...WHY_LEFT_OUT, storage: "it couldn't be attached" };
-
-/** Who reads about a message's files: staff in the app, or a customer in the portal. */
-export type FilesAudience = "staff" | "customer";
 
 /** The line under a customer's message about its files that weren't kept (#198). */
 export function leftOutLine(leftOut: LeftOut[], audience: FilesAudience = "staff"): string {

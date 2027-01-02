@@ -17,7 +17,7 @@ import { testSender } from "@/test/customer-emails";
 import { emailArrives } from "@/test/incoming-email";
 import { leftOutLine, storageShown } from "./file-rules";
 import type { Chosen } from "./files";
-import { startStaffUpload } from "./storage";
+import { startUploadThatFits } from "./storage";
 import { storageUsed } from "./storage-used";
 
 const KB = 1024;
@@ -110,7 +110,7 @@ describe("what counts", () => {
 });
 
 describe("a staff member's files", () => {
-  const start = (size: number, before = 0, name = "lid.jpg") => startStaffUpload(acme, files, { name, size }, before);
+  const start = (size: number, before = 0, name = "lid.jpg") => startUploadThatFits(acme, files, { name, size }, before, "staff");
 
   it("may fill the 1 GB exactly; one that would pass it is refused before it is uploaded, counting those chosen before it", async () => {
     await fill(GB - 10 * MB);
@@ -146,7 +146,7 @@ describe("a staff member's files", () => {
   it("aren't refused at another workspace", async () => {
     await fill(GB);
     const id = await makeTicket(bolt);
-    expect(await startStaffUpload(bolt, boltFiles, { name: "lid.jpg", size: MB }, 0)).toMatchObject({ ok: true });
+    expect(await startUploadThatFits(bolt, boltFiles, { name: "lid.jpg", size: MB }, 0, "staff")).toMatchObject({ ok: true });
     expect(await addNote(id, [await upload(boltFiles, "lid.jpg", CONTENT.jpg)], bolt, boltFiles)).toEqual({ ok: true });
   });
 });

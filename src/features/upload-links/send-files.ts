@@ -6,7 +6,7 @@ import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { FILES_NOT_UPLOADED, STORAGE_MAX_BYTES } from "@/features/files/file-rules";
 import { fileKey, type FileDeps } from "@/features/files/files";
-import { keepUploads, openPass, publicFileName, startUploads, type PublicUploads, type WayIn } from "@/features/files/public-uploads";
+import { CANT_BE_SENT, keepUploads, openPass, publicFileName, startUploads, type PublicUploads, type WayIn } from "@/features/files/public-uploads";
 import { whatFits } from "@/features/files/storage";
 import { storageUsed } from "@/features/files/storage-used";
 import { place, type Placed } from "@/features/tickets/place";
@@ -14,7 +14,7 @@ import { uploadLinkFileErrors } from "./upload-link-words";
 import { hashOf, requestOf, useUp } from "./upload-links";
 
 /** Each pass is good for one link, whose hash it has (owner, 1 Jan 2027, decision 188: 2 hours). */
-const LINK_UPLOADS: WayIn = { signedAs: "upload link uploads", minutes: 120, errorsOf: uploadLinkFileErrors };
+const LINK_UPLOADS: WayIn = { signedAs: "upload link uploads", minutes: 120, errorsOf: uploadLinkFileErrors, ...CANT_BE_SENT };
 
 /** gone: the link doesn't work. full: they don't fit in the workspace's storage. */
 type NotSent = { state: "refused"; errors: string[] } | { state: "gone" } | { state: "full" };

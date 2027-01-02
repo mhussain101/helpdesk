@@ -10,6 +10,8 @@ import { customerPanel, suspend, ticketOn } from "./open-ticket";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
+/** A real picture, so that the browser can draw it. */
+const onePixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const requestMessages = (page: Page) => page.getByRole("list", { name: "Messages" }).getByRole("listitem");
 
 /** A request that staff type in for this customer. */
@@ -129,10 +131,10 @@ test("a customer opens a file on their request, and another customer can't at th
   await ann.goto(await askForLogin(ann, subdomain, people[1]));
   await expect(menuOf(ann, "Ann Other")).toBeVisible();
 
-  // #2, as the sample is #1. The picture is a real one of one pixel, so that the browser can draw it.
+  // #2, as the sample is #1.
   const { sheet, create } = await fillInNewTicket(page, requestOf(people[0].email, "Cracked kettle lid"));
   await sheet.locator('input[type="file"]').setInputFiles([
-    { name: "lid-photo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") },
+    { name: "lid-photo.png", mimeType: "image/png", buffer: onePixel },
     { name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${"x".repeat(300 * 1024)}`) },
   ]);
   await create.click();
@@ -165,6 +167,74 @@ test("a customer opens a file on their request, and another customer can't at th
   await expect(ann).toHaveTitle("We can't find that request · Smoke Test Co");
   await openHere(page, address);
   await expect(page).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+});
+
+test("a customer sends files with a reply and with a new request, and staff find them on the tickets", { tag: "@TC-523-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-send-files", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${name}`) });
+  const zip = { name: "order.zip", mimeType: "application/zip", buffer: Buffer.from("PK") };
+  const photo = { name: "lid-photo.png", mimeType: "image/png", buffer: onePixel };
+
+  // #2, as the sample is #1.
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+  await openHere(customer, "/portal/2");
+  const main = customer.getByRole("main");
+  const card = main.locator("form").filter({ has: customer.getByLabel("Your reply") });
+  const box = card.getByLabel("Your reply");
+  const chips = card.getByRole("list", { name: "Files" }).getByRole("listitem");
+  await box.fill("Here is the lid.");
+  await expect(card.getByRole("button", { name: "Attach files" })).toBeVisible();
+  await card.locator('input[type="file"]').setInputFiles([photo, zip, pdf("invoice.pdf"), pdf("wrong.pdf")]);
+  await expect(card.getByText("order.zip wasn't attached: that type of file isn't allowed.")).toBeVisible();
+  await expect(chips).toHaveCount(3);
+  await expect(card.getByText("Uploading")).toHaveCount(0);
+  await expectFits(customer);
+  await card.getByRole("button", { name: "Remove wrong.pdf" }).click();
+  await expect(chips).toHaveCount(2);
+  await expect(box).toHaveValue("Here is the lid.");
+  await card.getByRole("button", { name: "Send reply" }).click();
+
+  const reply = requestMessages(customer).last();
+  await expect(reply).toContainText("Here is the lid.");
+  await expect(reply.getByRole("link")).toHaveText([/lid-photo\.png/, /invoice\.pdf/]);
+  await expect.poll(() => reply.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await expect(chips).toHaveCount(0);
+  await expect(box).toHaveValue("");
+  await expectFits(customer);
+  await page.reload();
+  const onTicket = lid.entries.filter({ hasText: "Here is the lid." });
+  await expect(onTicket.getByRole("img", { name: "lid-photo.png" })).toBeVisible();
+  await expect(onTicket.getByRole("link", { name: "invoice.pdf" })).toBeVisible();
+
+  // A new request's files go once it is sent: an eleventh is refused as it is chosen, and the others stay.
+  await openHere(customer, "/portal/new");
+  const files = main.getByRole("group", { name: "Files (optional)" });
+  const chosen = files.getByRole("listitem");
+  await expect(files.getByText("Up to 10 files, 50 MB each. Photos, videos, PDFs and documents.")).toBeVisible();
+  await main.getByLabel("Subject").fill("Two cups missing");
+  await main.getByLabel("Message").fill("The box had four.");
+  await files.locator('input[type="file"]').setInputFiles(Array.from({ length: 11 }, (_, i) => pdf(`page-${i + 1}.pdf`)));
+  await expect(files.getByText("You can attach at most 10 files to one message.")).toBeVisible();
+  await expect(chosen).toHaveCount(10);
+  await expectFits(customer);
+  for (let left = 10; left > 1; left--) await files.getByRole("button", { name: `Remove page-${left}.pdf` }).click();
+  await expect(chosen).toHaveCount(1);
+  // Without the bot check nothing goes, and the file stays.
+  await main.getByRole("button", { name: "Send request" }).click();
+  await expect(main.getByText("Tick the box to show you're not a robot")).toBeVisible();
+  await expect(chosen).toHaveCount(1);
+  await main.getByRole("checkbox", { name: "I'm not a robot" }).check();
+  await main.getByRole("button", { name: "Send request" }).click();
+  await expect(main.getByText("Request sent. Your reference is #3.")).toBeVisible();
+  await expect(requestMessages(customer).last().getByRole("link", { name: "page-1.pdf" })).toBeVisible();
+  await openHere(page, "/inbox");
+  await rowOf(page, "Two cups missing").getByRole("link").click();
+  await expect(ticketOn(page, "Two cups missing").entries.filter({ hasText: "The box had four." }).getByRole("link", { name: "page-1.pdf" })).toBeVisible();
 });
 
 test("a customer searches their requests, chooses a status and clears the search", { tag: "@TC-520-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {

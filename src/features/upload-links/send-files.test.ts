@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, message, ticket, ticketFile, uploadLink } from "@/db/workspace-schema";
 import { rememberAddress, suspendCustomer } from "@/features/customers/customers";
-import { openPass, startUploads } from "@/features/files/public-uploads";
+import { CANT_BE_SENT, openPass, startUploads } from "@/features/files/public-uploads";
 import { storageUsed } from "@/features/files/storage-used";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import type { TicketStatus } from "@/features/tickets/labels";
@@ -279,7 +279,7 @@ describe("all or nothing", () => {
     const [payload, signature] = pass.split(".");
     const changed = Buffer.from(Buffer.from(payload, "base64url").toString().replace("lid.png", "lid.gif")).toString("base64url");
     // One the web form would take.
-    const form = { signedAs: "web form uploads", minutes: 30, errorsOf: () => [] };
+    const form = { signedAs: "web form uploads", minutes: 30, errorsOf: () => [], ...CANT_BE_SENT };
     const another = (await startUploads(files, form, randomUUID(), asked([lid]), MADE)).pass;
     expect(openPass(files, form, another, MADE)).not.toBeNull();
     for (const bad of ["", "made-up", `${payload}.`, `${changed}.${signature}`, another]) expect(await sendFiles(acme, files, token, bad, MADE)).toEqual(refused(NOT_UPLOADED));

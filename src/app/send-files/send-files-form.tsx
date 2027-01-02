@@ -6,10 +6,10 @@ import { FilesField } from "@/components/files-field";
 import { Form } from "@/components/form";
 import { Icon, upArrowIcon } from "@/components/icon";
 import { SubmitButton } from "@/components/ui";
-import { FILES_NOT_UPLOADED } from "@/features/files/file-rules";
+import { FILES_NOT_UPLOADED, MESSAGE_FILES_HELP } from "@/features/files/file-rules";
 import { postFiles } from "@/features/files/post-file";
 import { sendFilesAction, startSendingAction, type SendFilesState } from "@/features/upload-links/actions";
-import { UPLOAD_LINK_FILES_HELP, uploadLinkFileErrors } from "@/features/upload-links/upload-link-words";
+import { uploadLinkFileErrors } from "@/features/upload-links/upload-link-words";
 
 export function SendFilesForm({ token }: { token: string }) {
   const [files, setFiles] = useState<File[]>([]);
@@ -31,7 +31,7 @@ export function SendFilesForm({ token }: { token: string }) {
 
   return (
     <Form action={formAction} answer={state} className="mt-5 flex flex-col gap-4.5">
-      <FilesField label="Files" hint={UPLOAD_LINK_FILES_HELP} errorsOf={uploadLinkFileErrors} files={files} errors={state.errors} answer={state} sending={pending} onChange={setFiles} />
+      <FilesField label="Files" hint={MESSAGE_FILES_HELP} errorsOf={uploadLinkFileErrors} files={files} errors={state.errors} answer={state} sending={pending} onChange={setFiles} />
       <SubmitButton pending={pending} busyLabel="Sending files">
         <span className="inline-flex items-center gap-2">
           <Icon path={upArrowIcon} className="size-4.5" />
