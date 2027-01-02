@@ -19,15 +19,24 @@ const gh = (body: string) => {
   chmodSync(path.join(dir, "bin/gh"), 0o755);
 };
 
-type Labelled = { number: number; labels?: string[]; touches?: string; blocked?: number };
-const issue = ({ number, labels = [], touches = "no schema; settings", blocked = 0 }: Labelled) => ({
+type Labelled = { number: number; labels?: string[]; touches?: string; blocked?: number; assigned?: boolean };
+const issue = ({ number, labels = [], touches = "no schema; settings", blocked = 0, assigned = false }: Labelled) => ({
   number,
   title: `Ticket ${number}`,
   body: `## Touches\n\n${touches}\n`,
   state: "open",
   labels: labels.map((name) => ({ name })),
   issue_dependencies_summary: { blocked_by: blocked },
+  assignees: assigned ? [{ login: "owner" }] : [],
 });
+/** What the board says of each ticket. */
+const board = (statuses: Record<number, string>) => writeFileSync(fileOf("graphql"), JSON.stringify({ data: { repository: { issues: {
+  pageInfo: { hasNextPage: false, endCursor: "" },
+  nodes: Object.entries(statuses).map(([number, name]) => ({ number: Number(number), projectItems: { nodes: [
+    { project: { number: 7 }, fieldValueByName: { name: "Done" } },
+    { project: { number: 1 }, fieldValueByName: { name } },
+  ] } })),
+} } } }));
 function issues(label: string, ...list: Labelled[]) {
   answer(`issues?state=open&labels=${label}&per_page=100&page=1`, list.map((one) => issue({ ...one, labels: [label] })));
 }
@@ -112,7 +121,7 @@ describe("when a session starts", () => {
         "High risk and green, for you to test and merge: PR 50 (Sign-in (#5)).",
         "Batch 1 is closed and its suite passed. Look at what its PR lists first, then merge it.",
         "For you to decide or do: #20 (Ticket 20).",
-        "Next, unless another session is on it: `/implement #7` (Ticket 7).",
+        "Next: `/implement #7` (Ticket 7).",
       ].join("\n"),
     });
   });
@@ -120,6 +129,25 @@ describe("when a session starts", () => {
   it.each([["is still open", { draft: true }], ["has a failing suite", { checks: "failure" }]])("says nothing of a batch that %s", (_, batch) => {
     pulls({ number: 53, head: "batch/1", title: "Batch 1", ...batch });
     expect(start().systemMessage).not.toContain("Batch 1");
+  });
+
+  it("passes over tickets that are assigned, or that the board says are started, and a card on another board says nothing", () => {
+    issues("ready-for-agent", { number: 5, assigned: true }, { number: 6 }, { number: 7 }, { number: 8 });
+    board({ 6: "In progress", 7: "Ready", 8: "Backlog" });
+    expect(start().systemMessage).toBe("Next: `/implement #7` (Ticket 7).");
+  });
+
+  it.each(["In progress", "In review", "Done"])("passes over a ticket in %s on the board", (status) => {
+    issues("ready-for-agent", { number: 5 }, { number: 6 });
+    board({ 5: status });
+    expect(start().systemMessage).toContain("`/implement #6`");
+  });
+
+  it("goes by who is assigned in a cloud session, which can't reach the board", () => {
+    issues("ready-for-agent", { number: 5, assigned: true }, { number: 6 }, { number: 7 });
+    board({ 6: "In progress" });
+    expect(start({ CLAUDE_CODE_REMOTE: "true" }).systemMessage).toContain("`/implement #6`");
+    expect(readFileSync(path.join(dir, "calls"), "utf8")).not.toContain("graphql");
   });
 
   it("in a cloud session, has Claude say it too", () => {

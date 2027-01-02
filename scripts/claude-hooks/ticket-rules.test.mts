@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { gate, type OpenPull, type Seen, type Ticket, touchesOf, whatsNext } from "./ticket-rules.mts";
+import { gate, nextTicket, type OpenPull, type Seen, type Ticket, touchesOf, whatsNext } from "./ticket-rules.mts";
 
 const ticket = (number: number, touches?: string, more: Partial<Ticket> = {}): Ticket => ({
   number,
   title: `Ticket ${number}`,
   body: `## What to do\n\nThe workspace schema and tickets.\n${touches === undefined ? "" : `\n## Touches\n\n${touches}\n`}\n## Blocked by\n\n- #1\n`,
   blockers: [],
+  started: false,
   ...more,
 });
 const spec = (number: number, more: Partial<Ticket> = {}) => ticket(number, undefined, { title: `Spec: release ${number}`, ...more });
@@ -162,13 +163,13 @@ describe("what's next, when a session starts", () => {
         "High risk and green, for you to test and merge: PR 50 (PR title 50).",
         'Batch 2026-12-31 #4 is closed and its suite passed. Look at what its PR lists first, then merge it.',
         "For you to decide or do: #20 (Decide 20), #21 (Decide 21), #22 (Decide 22) and 2 more.",
-        "Next, unless another session is on it: `/implement #10` (Ticket 10).",
+        "Next: `/implement #10` (Ticket 10).",
       ].join("\n"),
     );
   });
 
   it("only gives the command when nothing waits", () => {
-    expect(start({ ready: [ticket(10)] })).toBe("Next, unless another session is on it: `/implement #10` (Ticket 10).");
+    expect(start({ ready: [ticket(10)] })).toBe("Next: `/implement #10` (Ticket 10).");
   });
 
   it("passes over a ticket that is blocked, has a PR, or shares a schema or an area with one", () => {
@@ -187,7 +188,7 @@ describe("what's next, when a session starts", () => {
     const pulls = [pull(50)];
     expect(start({ ready: [ticket(10), ticket(11, "no schema; a")], pulls })).toContain("`/implement #11`");
     expect(start({ ready: [ticket(10)], pulls })).toBe(
-      "Next, unless another session is on it: `/implement #10` (Ticket 10). It doesn't say what it touches, so Claude compares it with the open PRs first.",
+      "Next: `/implement #10` (Ticket 10). It doesn't say what it touches, so Claude compares it with the open PRs first.",
     );
   });
 
@@ -217,7 +218,7 @@ describe("what's next, when a session starts", () => {
   });
 
   it("names a ticket, never an older spec", () => {
-    expect(start({ ready: [spec(9), ticket(10, "no schema; a")] })).toBe("Next, unless another session is on it: `/implement #10` (Ticket 10).");
+    expect(start({ ready: [spec(9), ticket(10, "no schema; a")] })).toBe("Next: `/implement #10` (Ticket 10).");
   });
 
   it("doesn't count a spec as work left to build, or wait for what blocks it", () => {
@@ -229,5 +230,48 @@ describe("what's next, when a session starts", () => {
   it("still names a ticket with \"spec\" elsewhere in its title", () => {
     const title = "A new session passes over a Spec: it names a ticket";
     expect(start({ ready: [ticket(10, "no schema; a", { title })] })).toContain(`\`/implement #10\` (${title})`);
+  });
+});
+
+describe("a ticket that is being built", () => {
+  const built = (number: number, touches = `no schema; area ${number}`) => ticket(number, touches, { started: true });
+  const start = (ready: Ticket[], pulls: OpenPull[] = []) => whatsNext({ ready, pulls, batchToMerge: null, forOwner: [] });
+
+  it("is never named as the next one, in a new session or by /implement", () => {
+    const ready = [built(10), ticket(12, "no schema; b")];
+    expect(start(ready)).toBe("Next: `/implement #12` (Ticket 12).");
+    const blocked = ticket(9, "no schema; c", { blockers: [{ number: 8, built: false }] });
+    expect(gate(seen([...ready, blocked]), blocked, []).refusal).toContain("Take this one instead: `/implement #12`");
+  });
+
+  it("can still be started again, as its session may have ended", () => {
+    expect(gate(seen([built(10)]), built(10), [])).toEqual({});
+  });
+
+  it("leaves no room for another when there are three, which are named", () => {
+    const ready = [built(10), built(11), built(12), ticket(13, "no schema; b")];
+    expect(nextTicket(seen(ready))).toEqual({ kind: "busy", building: [10, 11, 12] });
+    expect(start(ready)).toBe("Three tickets are being built, which is the most at once: #10, #11, #12. Wait for the PR of one of them.");
+    const blocked = ticket(9, "no schema; c", { blockers: [{ number: 8, built: false }] });
+    expect(gate(seen([...ready, blocked]), blocked, []).refusal).toContain("No other ticket can start now either: three are being built, which is the most at once.");
+  });
+
+  it("no longer counts as being built once its PR is open", () => {
+    const ready = [built(10), built(11), built(12), ticket(13, "no schema; b")];
+    expect(nextTicket(seen(ready, [pull(50, { tickets: [11] })]))).toMatchObject({ kind: "ticket", ticket: { number: 13 } });
+  });
+});
+
+describe("what to wait for when no ticket can start", () => {
+  it("is named for the ticket that can start soonest, and for all of them", () => {
+    const ready = [
+      ticket(10, "no schema; a", { blockers: [{ number: 8, built: false }, { number: 9, built: false }] }),
+      ticket(11, "workspace schema; b"),
+    ];
+    expect(nextTicket(seen(ready, [pull(50, { files: ["drizzle-workspace/0040_x.sql"] })]))).toEqual({
+      kind: "wait",
+      soonest: [{ what: "PR", number: 50 }],
+      all: [{ what: "ticket", number: 8 }, { what: "ticket", number: 9 }, { what: "PR", number: 50 }],
+    });
   });
 });

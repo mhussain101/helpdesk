@@ -23,7 +23,16 @@ export type Pull = {
 };
 export type Run = { id: number; result: Result; attempt: number };
 /** `parent` and `blockers` are GitHub's own links. `blockers` counts the closed ones too. */
-export type Issue = { number: number; title: string; body: string; labels: string[]; parent: number | null; blockers: number };
+export type Issue = {
+  number: number; title: string; body: string; url: string; labels: string[]; parent: number | null; blockers: number;
+  /** How many of `blockers` are still open. */
+  openBlockers: number;
+  /** How many sub-issues it has, the closed ones too. */
+  children: number;
+  assigned: boolean;
+  /** Written by the owner, by someone with access, or by one of our own bots: anyone can open an issue. */
+  ours: boolean;
+};
 export type Comment = { id: number; body: string };
 
 export interface GitHub {
@@ -34,14 +43,19 @@ export interface GitHub {
   /** Batch PRs into main, newest first. */
   batches(): Promise<Pull[]>;
   /** With `otherThan`, waits a little for its newest commit to be another one. */
-  pull(number: number, options?: { otherThan?: string }): Promise<Pull & { conflicts: boolean }>;
+  pull(number: number, options?: { otherThan?: string }): Promise<Pull & { /** Null while GitHub hasn't worked it out. */ conflicts: boolean | null }>;
   files(number: number): Promise<ChangedFile[]>;
   /** Whether a person, not this automation, ever put this label on the PR. */
   labelledByPerson(number: number, label: string): Promise<boolean>;
   /** On a PR or an issue. */
   setLabels(number: number, add: string[], remove: string[]): Promise<void>;
-  /** Every open issue, PRs left out. */
-  openIssues(): Promise<Issue[]>;
+  /** Every open issue, or those with this label, PRs left out. */
+  openIssues(label?: string): Promise<Issue[]>;
+  issue(number: number): Promise<Issue>;
+  /** What GitHub links as blocking this issue, the closed ones too. */
+  blockersOf(number: number): Promise<{ number: number; open: boolean; labels: string[] }[]>;
+  /** The issues closed as done since then, PRs left out. */
+  doneSince(date: Date): Promise<Issue[]>;
   /** The closed issues that still have this label, PRs left out. */
   closedIssues(label: string): Promise<Issue[]>;
   /** The descriptions of the issues this automation filed with this label, closed ones too. */
@@ -59,7 +73,8 @@ export interface GitHub {
   /** Unresolved comments by people, or changes they asked for. */
   openComments(number: number): Promise<boolean>;
   comments(number: number): Promise<Comment[]>;
-  comment(number: number, body: string): Promise<void>;
+  /** Comments, and gives the comment's id. */
+  comment(number: number, body: string): Promise<number>;
   editComment(id: number, body: string): Promise<void>;
   /** Squash-merges if `sha` is still the newest commit. Says why not, or null when it merged. */
   merge(pull: Pull): Promise<string | null>;
@@ -96,6 +111,16 @@ function resultOf(status: string, conclusion: string | null): Result {
   if (status !== "completed") return "running";
   return conclusion === "success" ? "passed" : "failed";
 }
+
+/** Asks GitHub's GraphQL API with another token than the workflow's own, for the project board. */
+export const graphqlWith = (token: string) => async (query: string, variables: Record<string, string>): Promise<unknown> => {
+  const response = await fetch("https://api.github.com/graphql", {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(30_000),
+  });
+  const answer: Json = await response.json().catch(() => ({}));
+  if (!response.ok || answer.errors) throw new Error(`GitHub answered ${response.status}: ${JSON.stringify(answer.errors ?? answer).slice(0, 300)}`);
+  return answer.data;
+};
 
 export function connect(options: { repo: string; token: string; api?: string; fetch?: typeof fetch; retryMs?: number }): GitHub {
   const { repo, token, api = "https://api.github.com", fetch: get = fetch, retryMs = 2000 } = options;
@@ -176,13 +201,16 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     return `git/refs/heads/${branch}`;
   };
 
-  const issues = async (query: string) =>
-    (await all(`issues?${query}`))
-      .filter((raw) => !raw.pull_request)
-      .map((raw): Issue => ({
-        number: raw.number, title: raw.title, body: raw.body ?? "", labels: raw.labels.map((label: Json) => label.name),
-        parent: Number(raw.parent_issue_url?.split("/").at(-1)) || null, blockers: raw.issue_dependencies_summary?.total_blocked_by ?? 0,
-      }));
+  const toIssue = (raw: Json): Issue => ({
+    number: raw.number, title: raw.title, body: raw.body ?? "", url: raw.html_url, labels: raw.labels.map((label: Json) => label.name),
+    parent: Number(raw.parent_issue_url?.split("/").at(-1)) || null,
+    blockers: raw.issue_dependencies_summary?.total_blocked_by ?? 0, openBlockers: raw.issue_dependencies_summary?.blocked_by ?? 0,
+    children: raw.sub_issues_summary?.total ?? 0,
+    assigned: (raw.assignees ?? []).length > 0,
+    ours: ["OWNER", "MEMBER", "COLLABORATOR"].includes(raw.author_association) || [BOT, "claude[bot]"].includes(raw.user?.login),
+  });
+  const rawIssues = async (query: string) => (await all(`issues?${query}`)).filter((raw) => !raw.pull_request);
+  const issues = async (query: string) => (await rawIssues(query)).map(toIssue);
 
   return {
     openPulls: async () => (await all("pulls?state=open&sort=created&direction=asc")).filter(own).map(toPull),
@@ -202,7 +230,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
         raw = await call("GET", `pulls/${number}`);
       }
       if (isOld()) throw new Error(`PR ${number} still doesn't show what merged into it. The next run carries on.`);
-      return { ...toPull(raw), conflicts: raw.mergeable === false };
+      return { ...toPull(raw), conflicts: raw.mergeable === null ? null : !raw.mergeable };
     },
     files: async (number) =>
       (await all(`pulls/${number}/files`)).map((raw) => ({
@@ -214,7 +242,14 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       if (add.length > 0) await call("POST", `issues/${number}/labels`, { labels: add });
       for (const label of remove) await call("DELETE", `issues/${number}/labels/${encodeURIComponent(label)}`);
     },
-    openIssues: () => issues("state=open"),
+    openIssues: (label) => issues(`state=open${label ? `&labels=${encodeURIComponent(label)}` : ""}`),
+    issue: async (number) => toIssue(await call("GET", `issues/${number}`)),
+    blockersOf: async (number) =>
+      (await all(`issues/${number}/dependencies/blocked_by`)).map((raw) => ({ number: raw.number, open: raw.state === "open", labels: raw.labels.map((label: Json) => label.name) })),
+    doneSince: async (date) =>
+      (await rawIssues(`state=closed&since=${date.toISOString()}`))
+        .filter((raw) => new Date(raw.closed_at) >= date && (raw.state_reason ?? "completed") === "completed")
+        .map(toIssue),
     closedIssues: (label) => issues(`state=closed&labels=${encodeURIComponent(label)}`),
     filedWith: async (label) =>
       (await all(`issues?state=all&labels=${encodeURIComponent(label)}`))
@@ -270,8 +305,8 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     },
     comments: async (number) =>
       (await all(`issues/${number}/comments`)).filter((c) => c.user?.login === BOT).map((c) => ({ id: c.id, body: c.body ?? "" })),
-    comment: async (number, body) => void (await call("POST", `issues/${number}/comments`, { body })),
-    editComment: async (id, body) => void (await call("PATCH", `issues/comments/${id}`, { body })),
+    comment: async (number, body) => (await call("POST", `issues/${number}/comments`, { body })).id,
+    editComment: async (id, body) => void (await call("PATCH", `issues/comments/${id}`, { body }, true)),
     async merge({ number, sha, title }) {
       // The test sheet finds a case's PR by the "(#31)" its commit's title ends with (scripts/test-scripts/git.mts).
       const change = { merge_method: "squash", sha, commit_title: `${title} (#${number})` };

@@ -13,6 +13,9 @@ doesn't let Claude run them.
 A new session also shows the owner what waits for them and the next command to paste, before they type anything. In a cloud session, which
 starts with their first message, Claude's first reply begins with it. (`scripts/claude-hooks/next-ticket.mts`)
 
+Slack tells the owner the same while they are away from Claude: what happened and the one thing to do next, with what to paste
+([`agents/batches.md`](agents/batches.md), "Slack").
+
 ## The stages
 
 | Stage | Starts when | Skill or step | Started by | Leaves | For |
@@ -80,7 +83,8 @@ whether a brief is any good, only that the owner has approved one.
    shares an area with an open PR: compare them before building. A blocker labelled `merged-into-batch` is built.
    `/implement #<n> anyway` always runs. If GitHub doesn't answer within 10 seconds, the command runs and says that it wasn't checked.
    When the command runs, it also assigns the ticket to the owner and moves it to In progress on the board (`agents/issue-tracker.md`, "Project board").
-   It can't see a ticket that another session is building until its PR is open.
+   The next ticket it names, as a new session and Slack do, is never one that is started: assigned, In progress, In review or Done on the board, or with an
+   open PR. With three being built it names none. A cloud session can't read the board, so there the other two signs count.
    Neither it nor a new session suggests building a spec (an issue titled "Spec: …"), even one labelled `ready-for-agent`: the work is in its tickets.
 
 ## Ship

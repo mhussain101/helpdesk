@@ -8,26 +8,34 @@
 #
 # Safe to run with a write token: GitHub takes this file from main, and the scripts come from the open batch, never from the
 # PR being looked at. A change to either is high risk, so the owner has merged it.
+#
+# It also tells the owner in Slack (docs/agents/batches.md, "Slack"). The secret SLACK_WEBHOOK_URL goes to this workflow only. To try it:
+#   gh workflow run batch.yml -f slack_test=true
 name: Batch
 
 on:
   workflow_run:
-    workflows: [PR changed, CI, Claude Code Review, Batch fix]
+    workflows: [PR changed, CI, Claude Code Review, Batch fix, Production smoke test]
     types: [completed]
   schedule:
     - cron: "5,35 * * * *" # for 18:00 in London, summer and winter, and in case GitHub didn't say something changed
   workflow_dispatch:
+    inputs:
+      slack_test:
+        description: Only send the owner two test messages in Slack
+        type: boolean
+        default: false
 
 # One at a time. GitHub keeps only the newest of those waiting, which is enough.
 concurrency:
-  group: batch
+  group: ${{ inputs.slack_test && 'slack-test' || 'batch' }}
   cancel-in-progress: false
 
 permissions: {}
 
 jobs:
   tick:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository }}
+    if: ${{ !inputs.slack_test && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -57,3 +65,27 @@ jobs:
       - run: node scripts/batch/run.mts tick
         env:
           AUTO_MERGE: ${{ vars.AUTO_MERGE }}
+          # Each can be missing: then nothing is sent, nobody is tagged, or "next" goes by who is assigned and the open PRs.
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_OWNER_ID: ${{ vars.SLACK_OWNER_ID }}
+          BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+
+  # Only people who can write to the repository can start a workflow by hand.
+  slack-test:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.slack_test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/batch/run.mts slack-test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_OWNER_ID: ${{ vars.SLACK_OWNER_ID }}

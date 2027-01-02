@@ -6,7 +6,7 @@ const written = { Parent: "#39", "What to build": "A page.", "Acceptance criteri
 const bodyOf = (sections: Partial<Record<keyof typeof written, string | null>> = {}) =>
   Object.entries({ ...written, ...sections }).filter(([, text]) => text !== null).map(([name, text]) => `## ${name}\n\n${text}\n`).join("\n");
 const ticket = (number: number, more: Partial<Issue> = {}): Issue => ({
-  number, title: `Ticket ${number}`, labels: ["ready-for-agent"], body: bodyOf(), parent: 39, blockers: 0, ...more,
+  number, title: `Ticket ${number}`, labels: ["ready-for-agent"], body: bodyOf(), url: "", parent: 39, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: true, ...more,
 });
 
 describe("what is wrong with an issue", () => {

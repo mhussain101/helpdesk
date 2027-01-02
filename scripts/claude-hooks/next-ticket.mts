@@ -8,71 +8,41 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { connect, type Pull } from "../batch/github.mts";
-import { ticketsOf } from "../batch/rules.mts";
-import { moveToInProgress } from "./board.mts";
+import { connect } from "../batch/github.mts";
+import { type AskGraphql, moveToInProgress, startedOnBoard } from "./board.mts";
 import { answer, gh, inTime, repoName, runGh, tell } from "./hook.mts";
-import { gate, type Issue, type OpenPull, type Seen, type Ticket, whatsNext } from "./ticket-rules.mts";
+import { isBatch, readSeen, readTicket } from "./read-tickets.mts";
+import { gate, type Issue, type Seen, type Ticket, whatsNext } from "./ticket-rules.mts";
 
 type HookInput = { hook_event_name: string; session_id: string; command_args?: string };
-type RawIssue = {
-  number: number; title: string; body: string | null; state: string; labels: { name: string }[]; pull_request?: unknown;
-  issue_dependencies_summary?: { blocked_by: number };
-};
 
 const inCloud = process.env.CLAUDE_CODE_REMOTE === "true";
 
 function openRepo() {
   const repo = repoName();
-  // The batch automation's own way of reading PRs, so that both mean the same by "green" and "closed".
+  // The batch automation's own way of reading GitHub, so that both mean the same by "green", "closed" and "started".
   const github = connect({ repo, token: "", api: "", retryMs: 300, fetch: async (url) => new Response(await gh(String(url))) });
 
-  async function list(url: string): Promise<RawIssue[]> {
-    const items: RawIssue[] = [];
-    for (let page = 1; ; page++) {
-      const more = JSON.parse(await gh(`/repos/${repo}/${url}${url.includes("?") ? "&" : "?"}per_page=100&page=${page}`)) as RawIssue[];
-      items.push(...more);
-      if (more.length < 100) return items;
-    }
-  }
-  async function toTicket({ number, title, body, issue_dependencies_summary: summary }: RawIssue): Promise<Ticket> {
-    // GitHub counts the open ones only.
-    const blockers = summary?.blocked_by ? await list(`issues/${number}/dependencies/blocked_by`) : [];
-    return {
-      number, title, body: body ?? "",
-      blockers: blockers.map((one) => ({
-        number: one.number,
-        built: one.state === "closed" || one.labels.some(({ name }) => name === "merged-into-batch"),
-      })),
+  /** A cloud session's network refuses GraphQL. Being assigned, or an open PR, still shows that a ticket is started. */
+  async function onBoard(): Promise<number[]> {
+    if (inCloud) return [];
+    const ask: AskGraphql = async (query, variables) => {
+      const fields = Object.entries({ query, ...variables }).flatMap(([key, value]) => ["-f", `${key}=${value}`]);
+      return (JSON.parse(await runGh(["api", "graphql", ...fields])) as { data: unknown }).data;
     };
+    // Less than the whole check's time, so that a slow board doesn't keep the owner from hearing what's next.
+    const read = await inTime(() => startedOnBoard(repo, ask), 5);
+    return "value" in read ? read.value : [];
   }
-  const labelled = async (label: string) => (await list(`issues?state=open&labels=${label}`)).filter((one) => !one.pull_request);
-  const isBatch = (pull: Pull) => pull.head.startsWith("batch/");
-  const toOpenPull = async (pull: Pull): Promise<OpenPull> => {
-    const highRisk = pull.labels.includes("risk: high");
-    // GitHub refuses the owner's merge without both.
-    const [files, ...results] = await Promise.all([
-      github.files(pull.number),
-      ...(highRisk ? [github.checks(pull.sha), github.verdict(pull.sha)] : []),
-    ] as const);
-    return {
-      number: pull.number, title: pull.title, tickets: ticketsOf(pull),
-      files: files.map((file) => file.path), waitsForOwner: highRisk && results.every((result) => result === "passed"),
-    };
-  };
 
   return {
-    ticket: async (number: number) => toTicket(JSON.parse(await gh(`/repos/${repo}/issues/${number}`)) as RawIssue),
-    ready: async () => Promise.all((await labelled("ready-for-agent")).map(toTicket)),
-    forOwner: async (): Promise<Issue[]> => (await labelled("ready-for-human")).map(({ number, title }) => ({ number, title })),
-    async pulls(): Promise<{ pulls: OpenPull[]; batchToMerge: string | null }> {
-      const all = await github.openPulls();
-      const batch = all.find((pull) => isBatch(pull) && !pull.draft);
-      const [pulls, suite] = await Promise.all([
-        Promise.all(all.filter((pull) => !isBatch(pull)).map(toOpenPull)),
-        batch ? github.ciRun(batch.sha) : null,
-      ]);
-      return { pulls, batchToMerge: batch && suite?.result === "passed" ? batch.title : null };
+    ticket: async (number: number) => readTicket(github, await github.issue(number)),
+    forOwner: async (): Promise<Issue[]> => (await github.openIssues("ready-for-human")).map(({ number, title }) => ({ number, title })),
+    async seen(): Promise<{ seen: Seen; batchToMerge: string | null }> {
+      const [pulls, started] = await Promise.all([github.openPulls(), onBoard()]);
+      const batch = pulls.find((pull) => isBatch(pull) && !pull.draft);
+      const [seen, suite] = await Promise.all([readSeen(github, pulls, started), batch ? github.ciRun(batch.sha) : null]);
+      return { seen, batchToMerge: batch && suite?.result === "passed" ? batch.title : null };
     },
   };
 }
@@ -106,8 +76,8 @@ async function markStarted(number: number): Promise<string> {
 async function sessionStart(event: string): Promise<never> {
   const read = await inTime(async () => {
     const repo = openRepo();
-    const [ready, forOwner, open] = await Promise.all([repo.ready(), repo.forOwner(), repo.pulls()]);
-    return { ready, forOwner, ...open };
+    const [forOwner, { seen, batchToMerge }] = await Promise.all([repo.forOwner(), repo.seen()]);
+    return { ...seen, forOwner, batchToMerge };
   });
   const lines = "problem" in read ? `What's next wasn't checked: ${read.problem}` : whatsNext(read.value);
   // A cloud session starts with the owner's first message, and its app may not show a hook's own lines.
@@ -134,8 +104,8 @@ async function implement({ hook_event_name: event, session_id, command_args = ""
 
   const read = await inTime(async (): Promise<{ seen: Seen; ticket: Ticket }> => {
     const repo = openRepo();
-    const [ticket, ready, { pulls }] = await Promise.all([repo.ticket(number), repo.ready(), repo.pulls()]);
-    return { ticket, seen: { ready, pulls } };
+    const [ticket, { seen }] = await Promise.all([repo.ticket(number), repo.seen()]);
+    return { ticket, seen };
   });
   if ("problem" in read) {
     // A number that GitHub doesn't know is a slip: the right one may follow in this session.

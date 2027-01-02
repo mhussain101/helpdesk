@@ -46,7 +46,12 @@ limits, what is stored or deleted, who can see what, security and money.
 
 ## Your day
 
-Start on the [board](https://github.com/users/mhussain101/projects/1): its "Needs me" tab, beside "Board", lists what waits on you.
+**Slack tells you what happened and the one thing to do next**, with the command or prompt to paste. 🔴 means that you have to do something, and
+tags you. ⚪ means that you don't. So you can set Slack to notify you of mentions only, and read the rest when you like. It tells you of PRs that
+open, fail, conflict or are ready for you; of batches that close, can be merged, get stuck or went live; of a live site that may be broken; and of a
+decision, a spec without tickets or a finished release ([all of it, and how to set it up](agents/batches.md)).
+
+Or start on the [board](https://github.com/users/mhussain101/projects/1): its "Needs me" tab, beside "Board", lists what waits on you.
 
 1. **High-risk tickets**: test and merge them as they come.
 2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. A new session shows what waits for you and the
