@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNotNull, isNull, notExists, sql } from "drizzle-orm";
 import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { isId } from "@/features/customers/customers";
+import { hasEmail, isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { countEmails } from "@/features/email-counts/email-counts";
 import { parseSender } from "@/lib/email-address";
@@ -52,7 +52,7 @@ const newMailMessageId = () => `<${randomUUID()}@${MESSAGE_ID_DOMAIN}>`;
 /** Why this address is emailed nothing, or null when it can be. */
 async function refusalOf(db: Pick<WorkspaceDb, "select">, address: string): Promise<"sample" | "suspended" | null> {
   if (isSampleCustomer(address)) return "sample";
-  const [found] = await db.select({ suspendedAt: customer.suspendedAt }).from(customer).where(eq(sql`lower(${customer.email})`, address.toLowerCase()));
+  const [found] = await db.select({ suspendedAt: customer.suspendedAt }).from(customer).where(hasEmail(address));
   return found?.suspendedAt ? "suspended" : null;
 }
 
@@ -204,7 +204,7 @@ export async function lateConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ c
   const suspended = db
     .select({ id: customer.id })
     .from(customer)
-    .where(and(eq(sql`lower(${customer.email})`, outgoingEmail.to), isNotNull(customer.suspendedAt)));
+    .where(and(hasEmail(outgoingEmail.to), isNotNull(customer.suspendedAt)));
   return db
     .select({ confirm: heldMessage.id })
     .from(outgoingEmail)

@@ -9,7 +9,7 @@ import { customer, heldMessage, message, ticket, ticketCc, ticketFile, user, typ
 import type { WorkspaceDb } from "@/db/workspaces";
 import { senderNameOf } from "@/features/customer-email/sender";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
-import { customerName, isId } from "@/features/customers/customers";
+import { customerName, emailOf, isId } from "@/features/customers/customers";
 import { fileLink, filesOn, type FileDeps, type ShownFile } from "@/features/files/files";
 import { heldAsSuspended } from "@/features/held-messages/held-messages";
 import { hasWord, numberIn } from "@/features/search/search";
@@ -17,7 +17,7 @@ import { searchWords } from "@/features/search/search-text";
 import type { TicketStatus } from "@/features/tickets/labels";
 import { place, type Placed } from "@/features/tickets/place";
 import { openForChange, solvedByItsCustomer, statusMovedAt } from "@/features/tickets/ticket-change";
-import { emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
+import { messageInput, subjectInput } from "@/features/tickets/tickets";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";

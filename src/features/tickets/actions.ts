@@ -5,6 +5,7 @@ import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/fi
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { recordAgain } from "@/features/customer-email/customer-email";
 import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
+import { knownCustomer, type KnownCustomer } from "@/features/customers/customers";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { getMainDb } from "@/db/client";
 import { createFileStore } from "@/lib/file-store";
@@ -16,13 +17,11 @@ import {
   changeTicket,
   createTicket,
   deleteTicket,
-  knownCustomer,
   restoreTicket,
   workspaceStaff,
   type ChosenCustomer,
   type CustomerErrors,
   type DeleteResult,
-  type KnownCustomer,
   type NewMessage,
   type NewTicketInput,
   type TicketChange,
