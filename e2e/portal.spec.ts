@@ -3,7 +3,8 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
-import { expectBadge, expectFits, openHere, otherBrowser, site, typeInTicket } from "./helpers";
+import { expectBadge, expectFits, openHere, otherBrowser, site } from "./helpers";
+import { typeInTicket } from "./new-ticket-sheet";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
@@ -33,8 +34,8 @@ test("a customer finds their request in My requests and reads it", { tag: "@TC-5
   await expect(customer.getByText("You haven't sent a request yet.")).toBeVisible();
 
   // Two that staff typed in: #2 and #3, as the sample is #1. A reply on the older one puts it first; a note doesn't show.
-  const parcel = await typeInTicket(page, email, { subject: "Where is my parcel" });
-  await typeInTicket(page, email, { subject: "Wrong size" });
+  const parcel = await typeInTicket(page, { email, nameIfNew: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday." });
+  await typeInTicket(page, { email, nameIfNew: "Tom Baker", subject: "Wrong size", message: "It was due on Monday." });
   await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /Where is my parcel/ }).click();
   await parcel.send("It is on its way.\nWhat is your postcode?");
   await parcel.composer.getByRole("radio", { name: "Internal note" }).check();
@@ -87,7 +88,7 @@ test("a customer who opens another customer's request by its address can't find 
   await expect(menuOf(ann, "Ann Other")).toBeVisible();
   await tom.goto(await askForLogin(tom, subdomain, people[1]));
   await expect(menuOf(tom, "Tom Baker")).toBeVisible();
-  await typeInTicket(page, people[0].email, { subject: "My invoice is wrong", name: "Ann Other" });
+  await typeInTicket(page, { email: people[0].email, nameIfNew: "Ann Other", subject: "My invoice is wrong", message: "It was due on Monday." });
 
   await openHere(ann, "/portal/2");
   await expect(heading(ann, "My invoice is wrong")).toBeVisible();

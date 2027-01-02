@@ -5,11 +5,14 @@ import { readCapturedEmails } from "../src/lib/captured-emails";
 import { startHelpdesk } from "./fresh-helpdesk";
 import {
   anotherOwner, changeEmailOf, colours, darkColours, emailsTo, expectFits, expectNoLightBox, expectOneFocusOutline, holdBack, linkFor, mailServiceOf, openHere, openTicketOn, otherBrowser, password, sampleSubject, signIn,
-  signOutFromInbox, signUp, site, tabTo, toastsOn, typeInTicket, verify, whileMailIsDown,
+  signOutFromInbox, signUp, site, tabTo, toastsOn, verify, whileMailIsDown,
 } from "./helpers";
+import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
 // Area 14 of the test pack: docs/test-scripts/area-14-emails-out.md. Its Email page and emails to staff are in settings.spec.ts, and what bounces is in receiving-email.spec.ts.
 
+/** A ticket about a late parcel, for this customer. */
+const aboutParcel = (email: string, nameIfNew = "Tom Baker"): NewTicket => ({ subject: "Where is my parcel", message: "It was due on Monday.", email, nameIfNew });
 const openSample = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
 
 test("a public reply is emailed to the customer as it was typed, and its mark and a toast say so", {
@@ -18,7 +21,7 @@ test("a public reply is emailed to the customer as it was typed, and its mark an
   test.setTimeout(90_000);
   const { email, subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
   const tom = `tom-${Date.now()}@example.com`;
-  const { ticket, composer, lines, reply, status, mark, send } = await typeInTicket(page, tom);
+  const { ticket, composer, lines, reply, status, mark, send } = await typeInTicket(page, aboutParcel(tom));
 
   // Nothing under the button. Sent, the reply is there at once, and its toast and mark come without a reload.
   await expect(composer.getByRole("radio", { name: "Reply", exact: true })).toBeChecked();
@@ -96,7 +99,7 @@ test("a reply that can't be sent says so and stays, and Send again sends it once
   test.setTimeout(120_000);
   await startHelpdesk(page, { owner: "emails", width: 1280 });
   const tom = `tom-${Date.now()}@example.com`;
-  const { lines, status, mark, details, send, sendAgain } = await typeInTicket(page, tom);
+  const { lines, status, mark, details, send, sendAgain } = await typeInTicket(page, aboutParcel(tom));
   const notSent = lines.nth(2).getByRole("paragraph").filter({ hasText: "Not sent" });
 
   await whileMailIsDown(async () => {
@@ -185,7 +188,7 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
   test.setTimeout(240_000);
   await startHelpdesk(page, { owner: "emails", width: 1280 });
   const tom = `tom-${Date.now()}@example.com`;
-  const { composer, lines, mark, send, sendAgain } = await typeInTicket(page, tom);
+  const { composer, lines, mark, send, sendAgain } = await typeInTicket(page, aboutParcel(tom));
   const warning = composer.getByText("Today's limit of 100 emails is used up. Your reply is saved, and you can send it again tomorrow.");
 
   // The first 99 leave no warning; the 100th is emailed too, and then the warning shows.
@@ -247,7 +250,7 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
 
   // Another helpdesk has a hundred of its own.
   const other = await anotherOwner(browser);
-  const theirs = await typeInTicket(other.page, tom);
+  const theirs = await typeInTicket(other.page, aboutParcel(tom));
   await theirs.send("Hello");
   await expect(toastsOn(other.page)).toHaveText(`Emailed to ${tom}`);
   await expect(theirs.mark(`Emailed to ${tom}`)).toBeVisible();
@@ -309,7 +312,7 @@ test("a reply's mark goes from emailed to delivered to undelivered without a rel
   test.setTimeout(150_000);
   const { subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
   const tom = `tom-${Date.now()}@example.com`;
-  const { ticket, lines, status, mark, details, send, sendAgain } = await typeInTicket(page, tom);
+  const { ticket, lines, status, mark, details, send, sendAgain } = await typeInTicket(page, aboutParcel(tom));
   const toasts = toastsOn(page);
 
   // A toast goes with the ticket when you leave it, and isn't there when you come back.
@@ -377,7 +380,7 @@ test("marks, their details and toasts fit a small phone with a long address, and
   test.setTimeout(120_000);
   const { email, subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
   const lena = `lena-with-a-very-long-address-that-does-not-fit-${Date.now()}@a-long-domain-name.example.com`;
-  const onComputer = await typeInTicket(page, lena, { name: "Lena Long" });
+  const onComputer = await typeInTicket(page, aboutParcel(lena, "Lena Long"));
   const mail = await mailServiceOf(browser, subdomain);
   // The first reply comes back, and the second is delivered.
   await onComputer.send("Hello Lena.");
@@ -450,7 +453,7 @@ test("signing in again from the page an open ticket or a waiting inbox turned in
   test.setTimeout(90_000);
   const { email, subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
   const tom = `tom-${Date.now()}@example.com`;
-  const { ticket, mark, send } = await typeInTicket(page, tom);
+  const { ticket, mark, send } = await typeInTicket(page, aboutParcel(tom));
   await send("It's on its way.");
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
   const parcel = page.url();
