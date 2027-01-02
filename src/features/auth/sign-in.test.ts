@@ -5,15 +5,14 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import type { WorkspaceDirectory } from "@/db/workspaces";
-import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { type Auth } from "@/lib/auth";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { signedUpOwner, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset } from "./password-reset";
 import { signIn } from "./sign-in";
 import { recentSignIns } from "./sign-in-audit";
-import { signUpOwner, type SignUpInput } from "./sign-up";
+import type { SignUpInput } from "./sign-up";
 import { signUpOfBrowser } from "./unfinished-sign-ups";
 
 // Only watched: the real hashing still runs.
@@ -26,7 +25,6 @@ let auth: Auth;
 let workspaces: WorkspaceDirectory;
 /** What every ChatNow email here is sent with. */
 let chat: TestChatNowMail;
-let chatNow: ChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -36,7 +34,6 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs, workspaces } = await testDatabases());
   chat = testChatNowMail(regionDbs);
-  ({ chatNow } = chat);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -66,8 +63,7 @@ describe("wrong passwords", () => {
   });
 });
 
-const lockEmails = () =>
-  chat.mails.filter((m) => m.to === email && m.subject === "Your account was locked");
+const lockEmails = () => chat.mailsTo(email, "Your account was locked");
 
 describe("a lock", () => {
   it("sends one email, which links to password reset", async () => {
@@ -212,11 +208,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
   const at = (pw: string, who = email, headers = new Headers({ "x-forwarded-for": "198.18.0.2" })) =>
     signIn({ regionDbs, main, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
   beforeEach(async () => {
-    const result = await signUpOwner(
-      { regionDbs, main, chatNow },
-      { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
-    );
-    if (!result.ok) throw new Error("sign-up failed");
+    await signedUpOwner({ regionDbs, main, chat }, { email, password, workspaceAddress: "acme" });
   });
 
   it("gives the holding page only to that sign-up's email and password (#216)", async () => {
@@ -229,10 +221,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
   });
 
   it("gives another unfinished sign-up, with its right password, the same answer after the same password work", async () => {
-    await signUpOwner(
-      { regionDbs, main, chatNow },
-      { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
-    );
+    await signedUpOwner({ regionDbs, main, chat }, { email: "tom@example.com", password, workspaceAddress: "beta" });
     for (const [pw, who] of [[password, "tom@example.com"], [password, "nobody@example.com"], [wrong, email]]) {
       vi.mocked(hashPassword).mockClear();
       vi.mocked(verifyPassword).mockClear();
@@ -258,10 +247,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
   });
 
   it("opens the sign-up at that subdomain, of two with one email (#216)", async () => {
-    const beta = await signUpOwner(
-      { regionDbs, main, chatNow },
-      { email, password: "battery-staple-2", workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
-    );
+    const beta = await signedUpOwner({ regionDbs, main, chat }, { email, password: "battery-staple-2", workspaceAddress: "beta" });
     expect(await at("battery-staple-2")).toEqual({ ok: false, error: "wrong" });
     const result = await signIn({ regionDbs, main, staffAuth: null, subdomain: "beta" }, { email, password: "battery-staple-2" });
     expect(await signUpOfBrowser(regionDbs, result.ok && !result.verified ? result.pendingCookie : "")).toMatchObject({ id: beta.ok && beta.workspaceId });

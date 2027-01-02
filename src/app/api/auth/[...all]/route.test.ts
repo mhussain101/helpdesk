@@ -1,15 +1,13 @@
 // /api/auth/* (#215): the logins of the workspace at the request's subdomain, and nothing on the root site. The handler is
 // called directly, on a real Postgres (PGlite, in memory).
 import { beforeEach, expect, it, vi } from "vitest";
-import { signUpOwner } from "@/features/auth/sign-up";
 import { createCustomerAuth } from "@/features/customer-logins/auth";
 import { emailSignUpLink, openSignUpLink, signIn as signInCustomer, signUp as signUpCustomer } from "@/features/customer-logins/customer-logins";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { testBrowser } from "@/test/browser";
 import { testSender } from "@/test/customer-emails";
-import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { signedUpOwner, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { GET, POST } from "./route";
 
 let request: Request;
@@ -25,10 +23,7 @@ beforeEach(async () => {
   await dbs.asTheApps();
   acme = await verifiedOwner(dbs, { email, workspaceAddress: "acme", password: "acme-password-1" });
   await verifiedOwner(dbs, { email, workspaceAddress: "beta", password: "beta-password-1" });
-  await signUpOwner(
-    { ...dbs, chatNow: testChatNowMail(dbs.regionDbs).chatNow },
-    { email: "tom@example.com", password: "toms-password-1", workspaceName: "New", workspaceAddress: "unfinished", timezone: "Europe/London", dataRegion: "eu" },
-  );
+  await signedUpOwner(dbs, { email: "tom@example.com", password: "toms-password-1", workspaceAddress: "unfinished" });
 });
 
 async function call(host: string, path: string, { body, cookie = "" }: { body?: object; cookie?: string } = {}) {

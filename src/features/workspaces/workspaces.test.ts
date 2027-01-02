@@ -8,13 +8,12 @@ import { user, workspaceIdentity } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
 import { databaseNameFor, type WorkspaceDirectory } from "@/db/workspaces";
 import { cleanUpRegions } from "@/features/auth/daily-cleanup";
-import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { saveEmailSettings } from "@/features/settings/email-settings";
 import { saveWorkspaceSettings } from "@/features/settings/workspace-settings";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
-import { moveTo } from "@/test/workspaces";
+import { moveTo, signedUpOwner } from "@/test/workspaces";
 import { findPublicWorkspace, findWorkspace, openStaffWorkspace, settingsOf } from "./workspaces";
 
 let regionDbs: RegionDbs;
@@ -26,7 +25,6 @@ let workspaces: WorkspaceDirectory;
 
 const start = new Date("2026-12-22T09:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
-const password = "correct-horse-1";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
@@ -39,14 +37,8 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 async function signUp(email: string, workspaceAddress: string, dataRegion = "eu", { name = workspaceAddress, timezone = "Europe/London" } = {}) {
-  const result = await signUpOwner(
-    { regionDbs, main, chatNow: by.chatNow },
-    { email, password, workspaceName: name, workspaceAddress, timezone, dataRegion },
-  );
-  if (!result.ok) throw new Error("sign-up failed");
-  const mail = by.mails.filter((m) => m.to === email).at(-1)!;
-  const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-  return { ...result, token };
+  const result = await signedUpOwner({ regionDbs, main, chat: by }, { email, workspaceName: name, workspaceAddress, timezone, dataRegion });
+  return { ...result, token: result.link.token };
 }
 
 /** The staff member with this email, at this subdomain, as requireWorkspace() gives them. */

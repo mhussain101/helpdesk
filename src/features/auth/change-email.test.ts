@@ -11,10 +11,10 @@ import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { createAuth } from "@/lib/auth";
-import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
+import { confirmLinkIn, testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
+import { signedUpOwner, type OwnerValues } from "@/test/workspaces";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
-import { signUpOwner, type SignUpInput } from "./sign-up";
 import { getResendStatus } from "./verification-email";
 import { findSignUp, signUpOfBrowser } from "./unfinished-sign-ups";
 import { verifyLink } from "./verification";
@@ -52,20 +52,18 @@ afterEach(() => {
 const typo = "priya@exmaple.com";
 const fixed = "priya@example.com";
 const password = "correct-horse-1";
-const owner: SignUpInput = { email: typo, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/Berlin", dataRegion: "eu" };
+const owner = { email: typo, password, workspaceAddress: "acme", timezone: "Europe/Berlin" };
 
-async function signUp(input: SignUpInput = owner) {
-  const result = await signUpOwner({ regionDbs, main, chatNow }, input);
-  if (!result.ok) throw new Error("sign-up failed");
+async function signUp(values: OwnerValues = owner) {
+  const result = await signedUpOwner({ regionDbs, main, chat }, values);
   // The owner's login gets the sign-up's ID.
   return { ...result, userId: result.workspaceId };
 }
 const deps = () => ({ db, region: "eu", chatNow });
 const change = (userId: string, email: string) => changeEmail(deps(), userId, { email });
 const resend = (userId: string) => resendFromHoldingPage(deps(), userId);
-const emailsTo = (to: string) => chat.mails.filter((m) => m.to === to);
-const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-const latestTokenTo = async (to: string) => tokenIn(emailsTo(to).at(-1)!.text);
+const emailsTo = (to: string) => chat.mailsTo(to);
+const latestTokenTo = async (to: string) => chat.confirmLinkTo(to).token;
 const emailOf = async (signUpId: string) => (await findSignUp(db, signUpId))?.email;
 
 /** The workspace an email's verified login is in, read from its own database (#214, #215), with that login's id and role. */
@@ -96,7 +94,7 @@ describe("who is offered Change email address", () => {
     expect(changeEmailOffer(null)).toBeNull();
 
     const { userId, pendingCookie } = await signUp({ ...owner, email: fixed });
-    await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: tokenIn(emailsTo(fixed)[0].text), cookie: pendingCookie });
+    await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: await latestTokenTo(fixed), cookie: pendingCookie });
     expect(changeEmailOffer(await findSignUp(db, userId))).toBeNull();
     expect(await change(userId, "new@example.com")).toEqual({ ok: false, reason: "not-offered" });
   });
@@ -186,7 +184,7 @@ describe("changing the address", () => {
     await change(userId, fixed);
     arrive();
     await resending;
-    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: tokenIn(slow.mails[0].text) })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: confirmLinkIn(slow.mails[0]).token })).toEqual({ status: "invalid" });
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: await latestTokenTo(fixed) })).toMatchObject({ status: "verified", email: fixed });
   });
 });
@@ -205,7 +203,7 @@ it("tries the email to the new address three times, and the change stands when i
   by.failNext(2);
   expect(await changeTo(userId, fixed)).toEqual({ ok: true, email: fixed });
   expect(by.mails.map((mail) => mail.to)).toEqual([fixed]);
-  expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: tokenIn(by.mails[0].text) })).toMatchObject({ status: "verified", email: fixed });
+  expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: confirmLinkIn(by.mails[0]).token })).toMatchObject({ status: "verified", email: fixed });
 });
 
 describe("3 emails a day, counted per address", () => {
@@ -258,7 +256,7 @@ describe("3 emails a day, counted per address", () => {
 
 describe("changing to an address that is already known (#216)", () => {
   const theirs = "tom@example.com";
-  const tom: SignUpInput = { email: theirs, password: "toms-password-1", workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London", dataRegion: "eu" };
+  const tom = { email: theirs, password: "toms-password-1", workspaceName: "Tom Co", workspaceAddress: "tom-co" };
 
   it.each(["an unfinished sign-up", "a workspace"])("by %s is an ordinary change: a link to it, and its own workspace", async (known) => {
     const toms = await signUp(tom);

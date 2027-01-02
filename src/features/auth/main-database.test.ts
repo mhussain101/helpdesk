@@ -12,10 +12,10 @@ import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { changeSubdomain } from "@/features/settings/change-subdomain";
 import { createAuth } from "@/lib/auth";
 import type { Mail } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
+import { signedUpOwner } from "@/test/workspaces";
 import { signIn } from "./sign-in";
-import { signUpOwner } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 import { verifyLink } from "./verification";
 
@@ -24,13 +24,15 @@ let regionDbs: RegionDbs;
 let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
+let chat: TestChatNowMail;
 let mails: Mail[];
 let chatNow: ChatNowMail;
 
 beforeEach(async () => {
   ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
   db = await regionDbs("uk");
-  ({ chatNow, mails } = testChatNowMail(regionDbs));
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow, mails } = chat);
 });
 
 const email = "priya@example.com";
@@ -39,9 +41,8 @@ const input = { email, password, workspaceName: "Shah Lamps", workspaceAddress: 
 const IP = "203.0.113.7";
 
 async function signUp() {
-  const made = await signUpOwner({ regionDbs, main, chatNow }, input);
-  if (!made.ok) throw new Error("sign-up failed");
-  return { id: made.workspaceId, token: decodeURIComponent(mails.at(-1)!.text.match(/token=(\S+)/)![1]) };
+  const { workspaceId: id, link } = await signedUpOwner({ regionDbs, main, chat }, input);
+  return { id, token: link.token };
 }
 
 /** Every row of every table the main database really has, whether the schema names it or not. */
