@@ -116,7 +116,7 @@ export const writeLoginExists = (by: Sender, email: ToSend, { link, passwordLink
     parts: [
       `Someone, probably you, tried to sign up with this email address. It already has a login for ${business}, so nothing has changed.`,
       { button: "Sign in", link },
-      { text: "Forgotten your password? Choose a new one.", linked: "Choose a new one", link: passwordLink },
+      { before: "Forgotten your password? ", linked: "Choose a new one", after: ".", link: passwordLink },
       "If this wasn't you, you can ignore this email.",
     ],
   }));

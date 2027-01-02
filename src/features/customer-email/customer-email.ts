@@ -123,7 +123,7 @@ export async function recordDetails(tx: Tx, { customerId, tokenHash }: { custome
 
 /**
  * Records an email about a customer's login (#481). to: in lower case. One that is refused keeps no row. The daily job never sends it
- * again: nobody has its link by then, or what it tells of is over.
+ * again: nobody has its link by then, or the lock or the sign-up it tells of is over.
  */
 async function recordLoginEmail<K extends (typeof LOGIN_EMAIL_KINDS)[number]>(tx: Tx, kind: K, to: string, now: Date): Promise<CustomerEmail<K>> {
   const refused = (await refusalOf(tx, to)) ?? ((await lockAndCheckLoginRoom(tx, now)) ? null : "limit");

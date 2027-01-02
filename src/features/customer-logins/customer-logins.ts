@@ -106,8 +106,8 @@ async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise
   return found.length > 0;
 }
 
-/** Whether whoever has this address (in lower case) may be told that it has a login. */
-async function mayBeTold(tx: Pick<WorkspaceDb, "select">, email: string): Promise<boolean> {
+/** Whether this address (in lower case) has a login that may be emailed about: ./may-be-emailed. */
+async function loginMayBeEmailed(tx: Pick<WorkspaceDb, "select">, email: string): Promise<boolean> {
   const found = await tx.select({ id: customerLogin.id }).from(customerLogin).innerJoin(customer, customerToEmail).where(eq(customerLogin.email, email));
   return found.length > 0;
 }
@@ -127,7 +127,7 @@ export async function emailSignUpLink(by: Sender, signUpId: string): Promise<voi
       .where(eq(customerSignUp.id, signUpId))
       .for("update");
     if (!signUp) return null;
-    if (await hasLogin(tx, signUp.email)) return (await mayBeTold(tx, signUp.email)) ? { exists: await recordLoginExists(tx, signUp.email, new Date()) } : null;
+    if (await hasLogin(tx, signUp.email)) return (await loginMayBeEmailed(tx, signUp.email)) ? { exists: await recordLoginExists(tx, signUp.email, new Date()) } : null;
     const email = await recordLoginConfirm(tx, signUp.email, new Date());
     if (email.refused) return null;
     await tx

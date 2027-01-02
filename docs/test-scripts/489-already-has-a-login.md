@@ -14,12 +14,13 @@ Type: Playwright
 Playwright: signing up with an address that has a login shows the same page, and the email leads to the sign-in page
 
 Preconditions: A verified account with workspace name and subdomain qa-r{N}-tc48901, on a preview. A customer's login there (steps 1
-to 4 of TC-479-01) whose email you can read, still signed in. A private window about 390 px wide, or a phone.
+to 4 of TC-479-01) whose email you can read, still signed in. A private window about 390 px wide, or a phone. On a preview, which has one address for every workspace, first click "Sign in"
+there and type the subdomain, so that it remembers the workspace.
 
 Steps:
 1. In the private window, open the preview's address with /portal/sign-up at the end. Sign up as `Mallory` `Moss` with the customer's
    address and the password `another-horse-2`.
-2. Look in the customer's mailbox. Open the newest email and press "Sign in".
+2. Look in the customer's mailbox. Open the link of the newest email's "Sign in" button in the private window.
 3. Type the customer's address and `another-horse-2`, and click "Sign in". Then do it with `customers-horse-1`.
 4. Reload the page in the browser where the customer was signed in.
 
@@ -32,11 +33,11 @@ business's page, signed in, with the round button "TB". Step 4: still signed in,
 Type: Manual only
 
 Preconditions: A preview (previews send through Amazon), with a verified account with workspace name and subdomain qa-r{N}-tc48902. A
-customer's login there for a Gmail address and one for an ordinary iCloud address you can read: not a Hide My Email address. Try the
-iCloud one before this ticket's PR merges (#274).
+customer's login there for a Gmail address and one for an ordinary iCloud address you can read: not a Hide My Email address. Both signed
+out, in the browser where you signed in as the owner, so that the preview remembers the workspace. Try the iCloud one before this ticket's PR merges (#274).
 
 Steps:
-1. In a private window, open the preview's address with /portal/sign-up at the end, and sign up with the iCloud address.
+1. In that browser, open the preview's address with /portal/sign-up at the end, and sign up with the iCloud address.
 2. Look in the iCloud inbox, then in Junk, for up to 5 minutes. Open the email and press "Sign in". Then go back to the email and press "Choose
    a new one".
 3. Do the same with the Gmail address.
