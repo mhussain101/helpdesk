@@ -64,6 +64,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. An email about a customer's login is recorded and sent after the response, by `customer-logins/actions.ts`. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
+  A ticket with a reply sent: `repliedTicket()` (`src/test/replied-ticket.ts`), and the test says what is different about it. A test that does something
+  in between uses its steps, `tomsTicket()`, `sendReply()` and `saveReply()`. Only a reply with a need of its own, such as files, is
+  added by the test itself, on `tomsTicket()`.
 - `src/features/upload-links/upload-links.ts`: an upload link (#505), which an agent sends with a reply. It owns the link's table and every rule about when
   one works: `makeUploadLink()` as the reply's email is written, `openUploadLink()` for its page (`/send-files`), `canBeSentUploadLink()`. The reply box, the email
   and the page call only that, and take its words from `upload-link-words.ts`. That a reply asked for one is on its message, as the link's row goes.
@@ -71,6 +74,22 @@ Read this before changing the database, sign-in, workspaces or files.
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
   Tests of receiving: `emailArrives()` hands Tom Baker's email to `receiveEmail()`, and the test says what is different about it and whether its receipt is sent.
   `emailFromTom()` is that email alone, for `handleCall()` (both `src/test/incoming-email.ts`). Never an incoming email written out by hand.
+- `src/features/customers/customers.ts`: customers, and the only place where one is found by their email (#496). `customerWithEmail()` finds them, `customerFor()`
+  finds or makes them, `fillName()` gives a name to one who has none, and `emailInput` and `emailOf()` are the rule for an address and the way to tidy it.
+  A bigger query takes the condition `hasEmail(address)`. **That comparison, ignoring case, is never written anywhere else**: `email-comparison.test.ts` there
+  reads the source and refuses it (`email-comparison.wrong.ts` has some on purpose, and fails `npm run check` if the check stops working).
+- `src/features/tickets/`: one file for each subject (#497), its tests beside it unless this says where. No file is "everything about tickets", and none
+  re-exports another: import the subject you need. Every function takes one workspace's database, so another workspace's ticket can't be reached: an ID from there isn't found.
+  `new-ticket.ts`: making a ticket, the rules for a subject and a message, and `insertTicket()`, which gives the next number.
+  `staff-changes.ts`: what staff change: the header's fields, the customer (tests: `ticket-customer.test.ts`), a reply and a note.
+  `deleted-tickets.ts`: deleting, restoring, a deleted ticket's page, and what the daily job erases. `spam.ts`: "Mark as spam" and its Undo.
+  `inbox-list.ts`: the inbox's list. `open-ticket.ts`: `getTicket()`, the open ticket's conversation with its files.
+  `sample-ticket.ts`: making the sample ticket, and what a sample can't have; `sample-to-reply.ts`: what its sheet shows.
+  `email-answers.ts`: the ticket an email answers, the customer's reply on it, and reopening when an email couldn't be delivered (tests: `place.test.ts`, and those
+  of `src/features/receiving/`).
+  `ccs.ts`: a ticket's CCs. `customer-tickets.ts`: a customer's tickets (tests: `ticket-customer.test.ts`). `staff.ts`: staff by name. `ticket-times.ts`: dates and times.
+  **A new subject** gets a file of its own, with its tests. Two files never import each other, directly or through a third, not even for a type: what both need
+  goes in the one that needs nothing of the other, as what a sample can't have does. What one neighbour needs is exported from its subject's file, for it to import there.
 - `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
   receipt and who gets one, and the news for staff. A new way in (a chat) is one more kind of `Message`, and decides for itself first
   whether to hold it. A held message goes through `placeHeld()` (`held-messages.ts`). Then send what is left with `sendPlaced()` (`send-placed.ts`).

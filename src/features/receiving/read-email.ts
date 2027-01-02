@@ -3,9 +3,10 @@
 // comes and on the day it leaves the Held list.
 import { createHash } from "node:crypto";
 import type { HeldEmail } from "@/db/workspace-schema";
-import { NAME_MAX } from "@/features/customers/customers";
+import { emailOf, NAME_MAX } from "@/features/customers/customers";
 import type { EmailMessage, TicketText } from "@/features/tickets/place";
-import { emailOf, SUBJECT_MAX, type Answering } from "@/features/tickets/tickets";
+import type { Answering } from "@/features/tickets/email-answers";
+import { SUBJECT_MAX } from "@/features/tickets/new-ticket";
 import type { Person } from "@/lib/mailer";
 import { textOfHtml } from "./html-text";
 import { withoutQuotes } from "./quotes";

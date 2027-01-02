@@ -3,7 +3,9 @@
 import { describe, expect, it } from "vitest";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
-import { addMessage, changeTicket, createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
+import { deleteTicket, restoreTicket } from "@/features/tickets/deleted-tickets";
+import { createTicket } from "@/features/tickets/new-ticket";
+import { addMessage, changeTicket } from "@/features/tickets/staff-changes";
 import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
 import { search } from "./search";
 

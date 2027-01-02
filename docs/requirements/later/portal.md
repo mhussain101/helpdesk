@@ -360,7 +360,8 @@ own.
   nothing will be opened in your name."
 - **Already has a login**: subject "You already have a login for Acme Support"; "Someone, probably you, tried to sign up
   with this email address. It already has a login for Acme Support, so nothing has changed."; the button "Sign in";
-  "Forgotten your password? Choose a new one." (a link); "If this wasn't you, you can ignore this email."
+  "Forgotten your password? Choose a new one." (a link); "If this wasn't you, you can ignore this email." In the
+  plain-text version that link stands bare on the line under its sentence. [#489, decision 489.1]
 - **Forgot password**: subject "Choose a new password for Acme Support"; "You asked to choose a new password for your
   login to Acme Support."; the button "Choose a new password"; "The link works for 60 minutes, once. If you didn't ask,
   you can ignore this email: your password stays as it is."

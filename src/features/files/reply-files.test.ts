@@ -5,12 +5,15 @@ import { outgoingEmail, settings, ticketFile } from "@/db/workspace-schema";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspendCustomer } from "@/features/customers/customers";
 import { addCc } from "@/features/tickets/ccs";
-import { addMessage, createTicket, deleteTicket, getTicket, restoreTicket, workspaceStaff } from "@/features/tickets/tickets";
+import { deleteTicket, restoreTicket } from "@/features/tickets/deleted-tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
+import { addMessage } from "@/features/tickets/staff-changes";
 import { recordAgain, send } from "@/features/customer-email/customer-email";
 import { readLocalFile } from "@/lib/local-file-store";
 import { acme, AISHA, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { bytes, CONTENT, testFiles, upload, type TestFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { tomsTicket } from "@/test/replied-ticket";
 import { openSharedFile, sharedFilePath, type Chosen } from "./files";
 
 const MB = 1024 * 1024;
@@ -29,12 +32,7 @@ beforeEach(async () => {
   by = testSender(acme, { store: files.store });
 });
 
-async function newTicket(): Promise<string> {
-  const values = { email: "tom@example.com", name: "Tom Baker", subject: "Where is my lid", message: "It came broken.", priority: "normal", assignee: "" };
-  const made = await createTicket(acme, { staffId: "u-aisha", staff: await workspaceStaff(acme) }, values);
-  if (!made.ok) throw new Error("refused");
-  return made.id;
-}
+const newTicket = () => tomsTicket(acme, { staffId: "u-aisha" });
 
 /** A PDF of exactly this many bytes. */
 const pdf = (name: string, size: number) => upload(files, name, Buffer.concat([bytes(CONTENT.pdf), Buffer.alloc(size - CONTENT.pdf.length)]));

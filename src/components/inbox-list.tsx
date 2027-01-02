@@ -4,7 +4,7 @@ import { customerName } from "@/features/customers/customers";
 import type { HeldList } from "@/features/held-messages/held-messages";
 import type { InboxLinks, Names } from "@/features/tickets/inbox-page";
 import type { InboxSearch } from "@/features/tickets/inbox-view";
-import type { InboxList } from "@/features/tickets/tickets";
+import type { InboxList } from "@/features/tickets/inbox-list";
 import { ListFooter } from "./app-frame";
 import { DeletedRow, HeldMessageRow, TicketRow } from "./list-rows";
 

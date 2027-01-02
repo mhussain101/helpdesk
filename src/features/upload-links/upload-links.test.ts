@@ -2,7 +2,7 @@
 // carries one, and its email, are in reply-upload-link.test.ts.
 import { beforeEach, describe, expect, it } from "vitest";
 import { message, uploadLink } from "@/db/workspace-schema";
-import { addMessage } from "@/features/tickets/tickets";
+import { addMessage } from "@/features/tickets/staff-changes";
 import { acme, AISHA, bolt, cleanAcmeEachTest } from "@/test/acme";
 import { create } from "@/test/tickets";
 import { makeUploadLink, openUploadLink } from "./upload-links";

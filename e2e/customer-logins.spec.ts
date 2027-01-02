@@ -206,6 +206,44 @@ test("a fourth sign-up for one address in a day sends nothing, and the page says
   await expect(customer.getByRole("button", { name: "Send the email again" })).toHaveCount(0);
 });
 
+test("signing up with an address that has a login shows the same page, and the email leads to the sign-in page", { tag: "@TC-489-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-exists", width: 1440 });
+  const customer = await otherBrowser(browser, phone);
+  const email = `tom-${Date.now()}@example.com`;
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+
+  const other = await otherBrowser(browser, phone);
+  await other.goto(`${site(subdomain)}/portal/sign-up`);
+  await fillInSignUp(other, { firstName: "Mallory", surname: "Moss", email, password: "another-horse-2" });
+  await submitSignUp(other);
+  await expect(other).toHaveURL(`${site(subdomain)}/portal/check-email`);
+  await expect(other.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+  await expect(other.getByText(`We sent a link to ${email}. Open it to finish signing up.`)).toBeVisible();
+  await expect(other.getByText("The link works for 24 hours.")).toBeVisible();
+  await expectFits(other);
+
+  // One email each time, the second without a link that makes a login.
+  await expect.poll(async () => (await emailsTo(email)).map(({ subject }) => subject)).toEqual([
+    "Confirm your email address for Smoke Test Co Support",
+    "You already have a login for Smoke Test Co Support",
+  ]);
+  const mail = (await emailsTo(email))[1];
+  expect(mail.text).toContain(`\n${site(subdomain)}/portal/forgot-password\n`);
+  await other.goto(linkIn(mail));
+  await expect(other).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+  await expect(other.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+
+  // The login is as it was: its own password signs in, the one just typed doesn't, and the first browser still is.
+  await signIn(other, email, "another-horse-2");
+  await expectRefused(other, "Password", "Email or password is wrong");
+  await signIn(other, email, customerPassword);
+  await expect(menuOf(other, "Tom Baker")).toBeVisible();
+  await customer.reload();
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+});
+
 test("twenty failed customer sign-ins from one IP address refuse the next, but not other addresses", { tag: "@TC-484-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   // Twenty sign-ins, one after another.
   test.setTimeout(90_000);

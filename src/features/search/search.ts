@@ -6,7 +6,7 @@ import { and, count, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzl
 import { customer, message, ticket, wordsOf } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerOrder, type CustomerRow } from "@/features/customers/customers";
-import type { InboxRow } from "@/features/tickets/tickets";
+import type { InboxRow } from "@/features/tickets/inbox-list";
 import { excerpt, hasEveryWord, searchText, searchWords, type ExcerptPart } from "./search-text";
 
 /** Each group shows its first 50, and how many there are (owner, 24 Dec 2026). */

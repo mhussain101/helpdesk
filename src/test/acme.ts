@@ -8,7 +8,7 @@ import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import * as regionSchema from "@/db/schema";
 import * as workspaceSchema from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
-import { workspaceStaff, type StaffMember } from "@/features/tickets/tickets";
+import { workspaceStaff, type StaffMember } from "@/features/tickets/staff";
 import { REGIONS } from "@/lib/regions";
 import { DEFAULT_REGION, testDatabases, type TestDatabases } from "./databases";
 import { makeWorkspace, type Staff } from "./workspaces";

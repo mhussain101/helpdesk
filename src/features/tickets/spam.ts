@@ -10,7 +10,8 @@ import { storingFiles } from "@/features/files/incoming-files";
 import { letThroughFrom } from "@/features/held-messages/held-messages";
 import { may } from "@/features/workspaces/permissions";
 import type { Placed } from "./place";
-import { canBeSpam, setDeletedIn, suspendedWith, type DeleteResult } from "./tickets";
+import { setDeletedIn, suspendedWith, type DeleteResult } from "./deleted-tickets";
+import { canBeSpam } from "./sample-ticket";
 
 type By = { staffId: string; role: string };
 type Refused = Extract<DeleteResult, { ok: false }>;

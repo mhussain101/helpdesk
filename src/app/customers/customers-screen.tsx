@@ -16,7 +16,7 @@ import { customerList, customerName, customersHref, getCustomer, type CustomerLi
 import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
 import { DEFAULT_VIEW, inboxHref } from "@/features/tickets/inbox-view";
-import { staffNames, workspaceStaff } from "@/features/tickets/tickets";
+import { staffNames, workspaceStaff } from "@/features/tickets/staff";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { countryFromHeaders, phoneCountries } from "@/lib/phone";
 import { CustomerPage } from "./customer-page";

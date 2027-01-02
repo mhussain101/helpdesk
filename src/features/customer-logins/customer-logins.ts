@@ -3,7 +3,7 @@
 // so a login works only there. A page or action calls ./current-customer or ./actions.
 //
 // A sign-up stands alone (decision 151): it looks no email up, so nothing tells whether an address has a login, or who is a customer.
-// Whether its email goes is decided by emailSignUpLink, once the page has answered.
+// Which email goes, if any, is decided by emailSignUpLink, once the page has answered.
 import { createHash, randomBytes } from "node:crypto";
 import { isAPIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
@@ -12,17 +12,17 @@ import { customer, customerAccount, customerLogin, customerSignUp, customerSignU
 import type { WorkspaceDb } from "@/db/workspaces";
 import { loginEmail } from "@/features/auth/login-email";
 import { leakedPasswordError, newPassword } from "@/features/auth/password-rule";
-import { recordLoginConfirm, send, type Sender } from "@/features/customer-email/customer-email";
-import { customerName, isId, rememberAddress } from "@/features/customers/customers";
+import { recordLoginConfirm, recordLoginExists, send, type Sender } from "@/features/customer-email/customer-email";
+import { customerFor, customerName, fillName, hasEmail, isId, rememberAddress } from "@/features/customers/customers";
 import { parseNames } from "@/features/onboarding/onboarding";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { customerFor, fillName } from "@/features/tickets/tickets";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
 import { isPasswordStill, requestIp } from "@/lib/auth-parts";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import type { CustomerAuth } from "./auth";
 import { customerResendPresses, failedCustomerSignIns } from "./ip-limit";
 import { clearWrongPasswords, countWrongPassword, isLocked } from "./lockout";
+import { customerToEmail } from "./may-be-emailed";
 import { countSignUpEmail, nextSignUpEmail, type NextSignUpEmail } from "./sign-up-emails";
 
 /** How long a sign-up's link works, and a browser waits for it, from when its email was asked for. */
@@ -100,14 +100,21 @@ async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise
     .select({ id: customerLogin.id })
     .from(customerLogin)
     .innerJoin(customer, eq(customer.id, customerLogin.customerId))
-    .where(or(eq(customerLogin.email, email), eq(sql`lower(${customer.email})`, email)))
+    .where(or(eq(customerLogin.email, email), hasEmail(email)))
     .limit(1);
   return found.length > 0;
 }
 
+/** Whether this address (in lower case) has a login that may be emailed about: ./may-be-emailed. */
+async function loginMayBeEmailed(tx: Pick<WorkspaceDb, "select">, email: string): Promise<boolean> {
+  const found = await tx.select({ id: customerLogin.id }).from(customerLogin).innerJoin(customer, customerToEmail).where(eq(customerLogin.email, email));
+  return found.length > 0;
+}
+
 /**
- * Emails a sign-up its link, which works from now and is then its only one. Nothing goes to an address that has a login, a suspended customer
- * or the sample customer, nor past the day's limit (#481). When nothing goes, or the email can't be handed over, its last link still works.
+ * Emails a sign-up its link, which works from now and is then its only one; or, when its address has a login, that it has one (#489), which
+ * changes nothing. Nothing goes to a suspended customer or the sample customer, nor past the day's limit (#481). When no link goes, or the
+ * email can't be handed over, its last link still works.
  * Call it once the page has answered, as how long it takes would tell which, and only for an email that was counted (signUp, sendAgain).
  */
 export async function emailSignUpLink(by: Sender, signUpId: string): Promise<void> {
@@ -118,7 +125,8 @@ export async function emailSignUpLink(by: Sender, signUpId: string): Promise<voi
       .from(customerSignUp)
       .where(eq(customerSignUp.id, signUpId))
       .for("update");
-    if (!signUp || (await hasLogin(tx, signUp.email))) return null;
+    if (!signUp) return null;
+    if (await hasLogin(tx, signUp.email)) return (await loginMayBeEmailed(tx, signUp.email)) ? { exists: await recordLoginExists(tx, signUp.email, new Date()) } : null;
     const email = await recordLoginConfirm(tx, signUp.email, new Date());
     if (email.refused) return null;
     await tx
@@ -128,7 +136,12 @@ export async function emailSignUpLink(by: Sender, signUpId: string): Promise<voi
     return { email, lastLink: { linkHash: signUp.linkHash, linkExpiresAt: signUp.linkExpiresAt } };
   });
   if (!due) return;
-  const sent = await send(by, due.email, { link: `${workspaceOrigin(by.workspace.slug, deployment())}/portal/confirm?token=${token}` });
+  const portal = `${workspaceOrigin(by.workspace.slug, deployment())}/portal`;
+  if (due.exists) {
+    await send(by, due.exists, { link: `${portal}/sign-in`, passwordLink: `${portal}/forgot-password` });
+    return;
+  }
+  const sent = await send(by, due.email, { link: `${portal}/confirm?token=${token}` });
   // Unless a later email has replaced the link meanwhile.
   if (!sent) await by.db.update(customerSignUp).set(due.lastLink).where(and(eq(customerSignUp.id, signUpId), eq(customerSignUp.linkHash, hashOf(token))));
 }

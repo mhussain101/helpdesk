@@ -23,7 +23,7 @@ import { deleteExpiredHeldMessages } from "@/features/held-messages/held-message
 import { forgetOldForwardingTests } from "@/features/settings/support-addresses";
 import type { FileStore } from "@/lib/file-store";
 import { REGIONS } from "@/lib/regions";
-import { eraseDeletedTickets } from "@/features/tickets/tickets";
+import { eraseDeletedTickets } from "@/features/tickets/deleted-tickets";
 import { closeEveryExpiredSession } from "./sign-in-audit";
 import { forgetOldPresses, forgetQuietReminders } from "./subdomain-reminder";
 import { forgetQuietAddresses } from "./verification-email";

@@ -1,7 +1,7 @@
 // "Reply to a sample ticket" opens once, straight after the owner's onboarding (#90). Finishing onboarding leaves a
 // short-lived cookie naming the sample ticket; the inbox draws the sheet while the cookie is there, and the browser
 // takes the cookie as the sheet opens. So a refresh, a later sign-in, or a copy of the inbox the browser kept doesn't
-// open it again. Kept apart from tickets.ts so the browser's sheet can use it without the database code.
+// open it again. Kept apart from sample-to-reply.ts so the browser's sheet can use it without the database code.
 
 export const SAMPLE_SHEET_COOKIE = "sample-sheet";
 

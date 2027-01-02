@@ -2,7 +2,7 @@
 // then signs out. Real Postgres (PGlite, in memory), captured emails and a clock the test moves.
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { customer, customerLogin, customerSession, customerSignUp, customerSignUpBrowser, emailCount, outgoingEmail } from "@/db/workspace-schema";
+import { customer, customerAccount, customerLogin, customerSession, customerSignUp, customerSignUpBrowser, emailCount, outgoingEmail } from "@/db/workspace-schema";
 import { STAND_IN_PASS, type BotCheckResult } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { acme, cleanAcmeEachTest, dbs } from "@/test/acme";
@@ -111,8 +111,9 @@ describe("signing up", () => {
     expect(await acme.$count(customerSignUp)).toBe(0);
   });
 
-  it("answers the same for an address with a login, a suspended customer's and the sample customer's, and sends them nothing", async () => {
+  it("answers the same for a suspended customer's address, with a login or without, and the sample customer's, and sends them nothing", async () => {
     await tomWithLogin();
+    await acme.update(customer).set({ suspendedAt: start });
     await acme.insert(customer).values({ email: "Sue@Example.com", suspendedAt: start });
     const [before, counted] = [by.tries.length, await acme.$count(outgoingEmail)];
     for (const email of ["tom@example.com", "sue@example.com", "sample.customer@example.com"]) {
@@ -123,11 +124,61 @@ describe("signing up", () => {
     expect(by.tries).toHaveLength(before);
     expect(await acme.$count(outgoingEmail)).toBe(counted);
   });
+});
 
-  it("sends nothing to the new address of a customer who has a login from before it changed", async () => {
+describe("signing up with an address that already has a login (#489)", () => {
+  const again = { firstName: "Mallory", surname: "Moss", password: "another-horse-2" };
+
+  it("ends as any sign-up does, and tells the owner of the address, with no link that signs anyone in", async () => {
+    await tomWithLogin();
+    const result = await signedUp({ ...again, email: " Tom@Example.com " });
+    expect(result).toMatchObject({ ok: true, signUpId: expect.any(String), emailDue: true, waiting: expect.any(String), token: null });
+    expect(await waitingSignUp(acme, result.waiting)).toMatchObject({ email: "tom@example.com" });
+    expect(by.mails.map(({ subject }) => subject)).toEqual(["Confirm your email address for Acme Support", "You already have a login for Acme Support"]);
+    expect(result.mail).toMatchObject({ to: "tom@example.com", from: "Acme Support <acme@mail.chatnow.help>", headers: { "Auto-Submitted": "auto-generated" } });
+    expect(result.mail!.text).toBe(
+      [
+        "Someone, probably you, tried to sign up with this email address. It already has a login for Acme Support, so nothing has changed.",
+        "http://acme.localhost:3000/portal/sign-in",
+        "Forgotten your password? Choose a new one.\nhttp://acme.localhost:3000/portal/forgot-password",
+        "If this wasn't you, you can ignore this email.",
+        "Powered by ChatNow: https://chatnow.help",
+      ].join("\n\n"),
+    );
+    expect(result.mail!.html).toMatch(/<a href="http:\/\/acme\.localhost:3000\/portal\/sign-in" style="[^"]+">Sign in<\/a>/);
+    expect(result.mail!.html).toContain('Forgotten your password? <a href="http://acme.localhost:3000/portal/forgot-password">Choose a new one</a>.');
+    expect(await acme.select().from(emailCount).where(eq(emailCount.kind, "login_exists"))).toEqual([{ day: "2027-01-04", kind: "login_exists", emails: 1 }]);
+  });
+
+  it("leaves the password, the open sessions and the customer's record as they were", async () => {
+    await tomWithLogin();
+    const browser = testBrowser();
+    expect(await signIn({ db: acme, auth: browser.at(auth), headers: browser.headers() }, tom)).toEqual({ ok: true });
+    const kept = async () => [await acme.select().from(customer), await acme.select().from(customerLogin), await acme.select().from(customerAccount), await acme.select().from(customerSession)];
+    const before = await kept();
+    at(HOUR);
+    const { signUpId, waiting } = await signedUp(again);
+    // Nothing that looks like its link works either.
+    expect(await open(`${signUpId}.made-up`, { waiting })).toEqual(gone);
+    expect(await kept()).toEqual(before);
+    expect(await whoIsIn(browser)).toMatchObject(names);
+    expect(await signIn({ db: acme, auth }, { email: tom.email, password: again.password })).toEqual({ ok: false, error: "wrong" });
+    expect(await signIn({ db: acme, auth }, tom)).toEqual({ ok: true });
+  });
+
+  it("is tried three times, and no more", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await tomWithLogin();
+    by.failNext(Infinity);
+    await signedUp(again);
+    expect(by.tries.slice(1).map(({ subject }) => subject)).toEqual(Array(3).fill("You already have a login for Acme Support"));
+  });
+
+  // Who is emailed about their login: ./may-be-emailed.
+  it("sends nothing to the old or the new address of a customer whose login is from before it changed", async () => {
     await tomWithLogin();
     await acme.update(customer).set({ email: "tom@new.example" });
-    expect((await signedUp({ email: "tom@new.example" })).mail).toBeNull();
+    for (const email of ["tom@example.com", "tom@new.example"]) expect((await signedUp({ email })).mail, email).toBeNull();
   });
 });
 

@@ -5,17 +5,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
 import { emailCount } from "@/db/workspace-schema";
 import { signUpOwner } from "@/features/auth/sign-up";
-import { send } from "@/features/customer-email/customer-email";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { addCc } from "@/features/tickets/ccs";
-import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { acme, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
+import { repliedTicket } from "@/test/replied-ticket";
 import { handleCall } from "./handle-call";
 
 const from = "acme@mail.chatnow.help";
-const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
 let by: TestSender;
 
@@ -25,15 +23,7 @@ beforeEach(async () => {
 });
 
 /** Ticket #1, with Sam copied in, left Pending by Priya's reply to both, which the mail service took as "service-1". */
-async function replied(): Promise<string> {
-  const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "u-priya" });
-  if (!made.ok) throw new Error("refused");
-  await addCc({ main, db: acme, workspace: by.workspace }, priya, made.id, "sam@example.com");
-  const added = await addMessage(acme, priya, made.id, { kind: "reply", body: "It's on its way.", status: "pending" });
-  if (!added.ok || !added.email) throw new Error("not emailed");
-  await send(by, added.email);
-  return made.id;
-}
+const replied = async () => (await repliedTicket(by, { copiedIn: ["sam@example.com"] })).id;
 const statusOf = async (id: string) => (await getTicket(acme, id))!.status;
 
 describe("an email of ours that couldn't be delivered", () => {

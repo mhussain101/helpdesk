@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireVerifiedUser, type CurrentUser } from "@/features/auth/current-user";
 import { SAMPLE_SHEET_COOKIE, sampleSheetCookie } from "@/features/tickets/sample-sheet";
-import { sampleTicketAfterOnboarding } from "@/features/tickets/tickets";
+import { sampleTicketAfterOnboarding } from "@/features/tickets/sample-ticket";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { getOnboarding, onboardingPath, saveName, savePhone, saveTeamSize, type NameErrors, type Step } from "./onboarding";
 

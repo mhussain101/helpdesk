@@ -11,7 +11,8 @@ import { acme, AISHA, cleanAcmeEachTest, main } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { create, rows } from "@/test/tickets";
 import { addCc } from "./ccs";
-import { addMessage, getTicket, type NewMessage } from "./tickets";
+import { getTicket } from "./open-ticket";
+import { addMessage, type NewMessage } from "./staff-changes";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SENT = new Date("2026-12-31T09:14:00Z");

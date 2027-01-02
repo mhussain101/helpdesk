@@ -5,29 +5,16 @@ import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/fi
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { recordAgain } from "@/features/customer-email/customer-email";
 import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
+import { knownCustomer, type KnownCustomer } from "@/features/customers/customers";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { getMainDb } from "@/db/client";
 import { createFileStore } from "@/lib/file-store";
 import { addCc, removeCc } from "./ccs";
 import { newTicketValues } from "./new-ticket-values";
-import {
-  addMessage,
-  changeCustomer,
-  changeTicket,
-  createTicket,
-  deleteTicket,
-  knownCustomer,
-  restoreTicket,
-  workspaceStaff,
-  type ChosenCustomer,
-  type CustomerErrors,
-  type DeleteResult,
-  type KnownCustomer,
-  type NewMessage,
-  type NewTicketInput,
-  type TicketChange,
-  type TicketErrors,
-} from "./tickets";
+import { deleteTicket, restoreTicket, type DeleteResult } from "./deleted-tickets";
+import { createTicket, type NewTicketInput, type TicketErrors } from "./new-ticket";
+import { workspaceStaff } from "./staff";
+import { addMessage, changeCustomer, changeTicket, type ChosenCustomer, type CustomerErrors, type NewMessage, type TicketChange } from "./staff-changes";
 import { sendPlaced } from "./send-placed";
 import { markAsSpam, undoDelete } from "./spam";
 

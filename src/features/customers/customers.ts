@@ -1,7 +1,8 @@
-// Customers (#82, baseline §1d, §1j): adding one, the Customers list and a customer's page. Every function takes the
-// signed-in staff member's own workspace database (requireWorkspace), so another workspace's customers can't be
-// reached: an ID from there simply isn't found.
-import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
+// Customers (#82, baseline §1d, §1j): adding one, the Customers list and a customer's page. Every function takes one
+// workspace's own database: the signed-in staff member's (requireWorkspace), or the one that a customer's page or email is for. So another
+// workspace's customers can't be reached: an ID from there simply isn't found. A customer is also found by their email here, and nowhere else (#496, §1d): the same email in
+// another case is the same customer.
+import { and, asc, count, eq, isNull, sql, type Column, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -25,7 +26,11 @@ export function customerName({ name, email }: { name: string | null; email: stri
 /** The web form's longest first name and surname, joined (#144). The error keeps the round number (owner, 25 Dec 2026). */
 export const NAME_MAX = 101;
 
-const emailInput = z.email({ error: "Enter a valid email address" });
+/** The rule for a valid address, once emailOf() has tidied it. */
+export const emailInput = z.email({ error: "Enter a valid email address" });
+/** An address as it was typed or written, tidied: trimmed, in lower case. */
+export const emailOf = (raw: string) => raw.trim().toLowerCase();
+
 const nameInput = z.string().min(1, { error: "Enter a name" }).max(NAME_MAX, { error: "Use 100 characters or fewer" });
 
 export type CustomerErrors = Partial<Record<"email" | "name" | "number", string>>;
@@ -35,14 +40,55 @@ export type AddResult =
   /** sameEmail: the customer who already has that email, for the error's link. */
   | { ok: false; fieldErrors: CustomerErrors; sameEmail?: string };
 
+/**
+ * "This customer's email is this address, ignoring case", as a condition in any query. address: one in any case, or another table's column that is in
+ * lower case, as an email waiting to be sent has it. Written here only (email-comparison.test.ts checks it), in the form of the table's unique index.
+ */
+export const hasEmail = (address: string | Column): SQL => eq(sql`lower(${customer.email})`, typeof address === "string" ? address.toLowerCase() : address);
+
 /** The customer with this email, ignoring case, if there is one. */
-async function withEmail(db: WorkspaceDb, email: string) {
+export async function customerWithEmail(db: Pick<WorkspaceDb, "select">, email: string) {
   const [found] = await db
-    .select({ id: customer.id })
+    .select({ id: customer.id, name: customer.name, email: customer.email, suspendedAt: customer.suspendedAt })
     .from(customer)
-    .where(sql`lower(${customer.email}) = lower(${email})`)
+    .where(hasEmail(email))
     .limit(1);
-  return found?.id;
+  return found ?? null;
+}
+
+/** A customer already in the workspace, as a form that asks for an email names them. */
+export type KnownCustomer = { id: string; name: string };
+
+/** "Known customer: Priya Shah" as the email is typed: the customer this email belongs to, or null for a new one. */
+export async function knownCustomer(db: WorkspaceDb, raw: string): Promise<KnownCustomer | null> {
+  const email = emailInput.safeParse(emailOf(raw));
+  if (!email.success) return null;
+  const found = await customerWithEmail(db, email.data);
+  return found ? { id: found.id, name: customerName(found) } : null;
+}
+
+/** A new customer needs a name (owner, 23 Dec 2026). A known one doesn't: the form doesn't ask for it. What a form then says is its own. */
+export async function missingName(db: WorkspaceDb, email: string, name: string): Promise<boolean> {
+  return !name && !(await customerWithEmail(db, email));
+}
+
+/** The ID of the customer with this email (in lower case, as a new one is saved with it): a new one, unless one has it; if another request adds them first, theirs. */
+export async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: string, name: string): Promise<string> {
+  const [added] = await tx
+    .insert(customer)
+    .values({ email, name: name || null })
+    .onConflictDoNothing()
+    .returning({ id: customer.id });
+  return added?.id ?? (await customerWithEmail(tx, email))!.id;
+}
+
+/** Gives the customer with this address this name, if one is given and they have none: a saved name is never replaced (#144, #193). */
+export async function fillName(tx: Pick<WorkspaceDb, "update">, address: string, name: string | null): Promise<void> {
+  if (!name) return;
+  await tx
+    .update(customer)
+    .set({ name, updatedAt: sql`now()` })
+    .where(and(hasEmail(address), isNull(customer.name)));
 }
 
 export type CustomerInput = { email: string; name: string; country: string; number: string };
@@ -52,7 +98,7 @@ export type CustomerInput = { email: string; name: string; country: string; numb
  * for its country. Every bad field gets its message.
  */
 function parseCustomer(raw: CustomerInput) {
-  const email = emailInput.safeParse(raw.email.trim().toLowerCase());
+  const email = emailInput.safeParse(emailOf(raw.email));
   const name = nameInput.safeParse(raw.name.trim());
   const phone = parsePhone(raw.country, raw.number);
   if (email.success && name.success && phone.ok) {
@@ -67,8 +113,8 @@ function parseCustomer(raw: CustomerInput) {
 
 /** A used email, refused by the database's unique index: the error, with the customer who has it for its link. */
 async function sameEmailRefusal(db: WorkspaceDb, email: string) {
-  const sameEmail = await withEmail(db, email);
-  return { ok: false as const, fieldErrors: { email: SAME_EMAIL }, ...(sameEmail ? { sameEmail } : {}) };
+  const other = await customerWithEmail(db, email);
+  return { ok: false as const, fieldErrors: { email: SAME_EMAIL }, ...(other ? { sameEmail: other.id } : {}) };
 }
 
 /**
@@ -138,7 +184,7 @@ export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id:
   if (!found) return { ok: false, status: 404 };
   if (isSampleCustomer(found.email)) return { ok: false, status: 400 };
   // Later than when any of their tickets was deleted, even in this same millisecond: the same time would mean that marking
-  // that ticket as spam suspended them (suspendedWith, src/features/tickets/tickets.ts), and its Undo would lift this.
+  // that ticket as spam suspended them (suspendedWith, src/features/tickets/deleted-tickets.ts), and its Undo would lift this.
   const lastDeleted = sql`(select max(${ticket.deletedAt}) from ${ticket} where ${ticket.customerId} = ${id})`;
   await db
     .update(customer)
@@ -148,7 +194,7 @@ export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id:
 }
 
 /**
- * The ID of the suspended customer with this address (in lower case), or null when they aren't suspended or aren't a
+ * The ID of the suspended customer with this address, or null when they aren't suspended or aren't a
  * customer. Their row stays locked until the transaction ends, so what they send is either held before a suspension is
  * lifted, which then lets it through, or handled after. Take it before a held message's lock, as liftSuspension does.
  */
@@ -156,7 +202,7 @@ export async function suspendedSender(tx: Pick<WorkspaceDb, "select">, address: 
   const [found] = await tx
     .select({ id: customer.id, suspendedAt: customer.suspendedAt })
     .from(customer)
-    .where(eq(sql`lower(${customer.email})`, address))
+    .where(hasEmail(address))
     .for("no key update");
   return found?.suspendedAt ? found.id : null;
 }
@@ -166,7 +212,7 @@ export async function suspendedSender(tx: Pick<WorkspaceDb, "select">, address: 
  * Whether a customer has it.
  */
 export async function rememberAddress(tx: Pick<WorkspaceDb, "update">, address: string): Promise<boolean> {
-  const known = await tx.update(customer).set({ knownEmail: address }).where(eq(sql`lower(${customer.email})`, address)).returning({ id: customer.id });
+  const known = await tx.update(customer).set({ knownEmail: address }).where(hasEmail(address)).returning({ id: customer.id });
   return known.length > 0;
 }
 

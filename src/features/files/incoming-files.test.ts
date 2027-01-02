@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { customer, heldFile, heldMessage, message, ticket } from "@/db/workspace-schema";
 import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import type { IncomingEmail, IncomingFile } from "@/lib/mailer";
 import { readRawEmail } from "@/lib/raw-email";
 import { acme, cleanAcmeEachTest, main, PRIYA, regionDbs } from "@/test/acme";

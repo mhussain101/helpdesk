@@ -9,7 +9,7 @@ import { testBrowser } from "@/test/browser";
 import { testCustomerLogins } from "@/test/customer-logins";
 import { testFiles } from "@/test/files";
 import { loginSince } from "@/features/customer-logins/customer-logins";
-import { createTicket } from "@/features/tickets/tickets";
+import { createTicket } from "@/features/tickets/new-ticket";
 import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspensionLifted } from "./suspension-lifted";

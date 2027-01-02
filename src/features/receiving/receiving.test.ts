@@ -6,24 +6,18 @@ import { customer, heldMessage, message, outgoingEmail, settings, ticket, ticket
 import * as list from "@/db/workspace-list";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
-import {
-  addMessage,
-  changeCustomer,
-  changeTicket,
-  createTicket,
-  deleteTicket,
-  eraseDeletedTickets,
-  getTicket,
-  inboxList,
-  type OpenTicket,
-} from "@/features/tickets/tickets";
-import { send } from "@/features/customer-email/customer-email";
+import { deleteTicket, eraseDeletedTickets } from "@/features/tickets/deleted-tickets";
+import { inboxList } from "@/features/tickets/inbox-list";
+import { createTicket } from "@/features/tickets/new-ticket";
+import { getTicket, type OpenTicket } from "@/features/tickets/open-ticket";
+import { changeCustomer, changeTicket } from "@/features/tickets/staff-changes";
 import type { IncomingEmail } from "@/lib/mailer";
 import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailArrives } from "@/test/incoming-email";
+import { sendReply } from "@/test/replied-ticket";
 
 const files = testFiles("w-acme");
 
@@ -265,10 +259,8 @@ const setStatus = async (number: number, status: string) =>
 
 /** Priya's public reply, emailed to the ticket's customer: the email's Message-ID. */
 async function priyaReplies(number: number, status = "pending"): Promise<string> {
-  const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, { now: start });
-  if (!result.ok || !result.email) throw new Error("not emailed");
-  await send(by, result.email);
-  return by.mails.at(-1)!.headers!["Message-ID"];
+  const { email } = await sendReply(by, (await open(number)).id, { body: "Is this the right address?", status, now: start });
+  return email.mailMessageId;
 }
 
 describe("a reply from the ticket's customer", () => {

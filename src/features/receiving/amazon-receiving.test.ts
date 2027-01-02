@@ -5,8 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { heldList } from "@/features/held-messages/held-messages";
-import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
-import { send } from "@/features/customer-email/customer-email";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import { readWebhook } from "@/lib/mail-service";
 import { acme, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
@@ -14,6 +13,7 @@ import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmai
 import { emailsIn, testSender } from "@/test/customer-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
+import { repliedTicket, sendReply } from "@/test/replied-ticket";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
 
@@ -41,6 +41,13 @@ async function comesIn(values: Parameters<typeof received>[0] = {}, raw = sample
   return receiveEmail({ main, regionDbs, workspaces, store: files.store }, call.email);
 }
 const tickets = (db: WorkspaceDb) => db.select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status }).from(ticket).orderBy(ticket.number);
+/** The ID that Amazon gives our email. */
+const ID = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000";
+/** What sends Acme's emails, as Amazon takes them. */
+async function byAmazon() {
+  const { workspace } = (await findPublicWorkspace({ main, workspaces }, "acme"))!;
+  return testSender(acme, { workspace, serviceId: () => ID });
+}
 const UK = "uk.mail.chatnow.help";
 const EU = "eu.mail.chatnow.help";
 
@@ -60,10 +67,7 @@ it("an ordinary email becomes a ticket in its own workspace, once, however often
 it("a reply joins its ticket and reopens it by the ID Amazon gave our email, with no number in its subject", async () => {
   await comesIn({}, "From: Tom Baker <tom@icloud.com>\r\nMessage-ID: <new@icloud.com>\r\nSubject: Where is my parcel\r\n\r\nHello");
   const [{ id }] = await tickets(acme);
-  const added = await addMessage(acme, { staffId: "u-acme" }, id, { kind: "reply", body: "Is this the right address?", status: "pending" });
-  if (!added.ok || !added.email) throw new Error("not emailed");
-  const { workspace } = (await findPublicWorkspace({ main, workspaces }, "acme"))!;
-  await send(testSender(acme, { workspace, serviceId: () => "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000" }), added.email);
+  await sendReply(await byAmazon(), id, { staffId: "u-acme", body: "Is this the right address?" });
 
   const answer = sampleEmail("apple-mail").replace("Subject: Re: Where is my parcel [#1]", "Subject: Hello again").replace("References: <first@icloud.com>", "References: <unknown@icloud.com>");
   expect(await comesIn({}, answer)).toMatchObject([{ number: 1, joined: true, receipt: null }]);
@@ -112,19 +116,8 @@ it.each([
 });
 
 describe("a bounce that Amazon tells of", () => {
-  const ID = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000";
-
   /** Ticket #1 in Acme, left Pending by a reply that Amazon took. */
-  async function replied(): Promise<string> {
-    const made = await createTicket(acme, { staffId: "u-acme", staff: [{ id: "u-acme", name: "Priya Shah" }] }, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "Hello", priority: "normal", assignee: "u-acme" });
-    if (!made.ok) throw new Error("refused");
-    const { id } = made;
-    const added = await addMessage(acme, { staffId: "u-acme" }, id, { kind: "reply", body: "It's on its way.", status: "pending" });
-    if (!added.ok || !added.email) throw new Error("not emailed");
-    const { workspace } = (await findPublicWorkspace({ main, workspaces }, "acme"))!;
-    await send(testSender(acme, { workspace, serviceId: () => ID }), added.email);
-    return id;
-  }
+  const replied = async () => (await repliedTicket(await byAmazon(), { staffId: "u-acme" })).id;
   const comesBack = (values: Parameters<typeof bounced>[0] = {}) =>
     readWebhook(amazonCall(bounced(values), { values: { TopicArn: bounceTopicIn("uk") } }), amazonNetwork("").options);
 

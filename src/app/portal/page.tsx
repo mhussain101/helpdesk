@@ -9,7 +9,7 @@ import { ButtonLink, Card } from "@/components/ui";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { myRequests, type RequestRow } from "@/features/portal/requests";
 import { AT_A_TIME, nothingIn, requestsFoundLine, requestsHref, requestsView } from "@/features/portal/requests-view";
-import { ticketTime } from "@/features/tickets/tickets";
+import { ticketTime } from "@/features/tickets/ticket-times";
 import { publicWorkspace } from "@/features/workspaces/public-workspace";
 import { RequestSent } from "./request-sent";
 

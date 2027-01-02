@@ -2,7 +2,7 @@
 import { eq } from "drizzle-orm";
 import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { createTicket, type NewTicketInput } from "@/features/tickets/tickets";
+import { createTicket, type NewTicketInput } from "@/features/tickets/new-ticket";
 import { AISHA, staff } from "./acme";
 
 /** For cleanAcmeEachTest(): Acme with Aisha and Ben, and Bolt with Bo. */

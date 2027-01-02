@@ -20,12 +20,19 @@ const SMALL_MUTED_STYLE = "font-size: 13px; color: rgb(75, 67, 99)";
 /** Files as links (#197). until: the sentence that says how long they work. */
 export type FileLinks = { files: { name: string; size: string; link: string }[]; until: string };
 
-/** A part of an email's body: a paragraph, one in small muted words, a button, which the plain-text version writes as its bare link, or files as links. */
-export type Part = string | { small: string } | { button: string; link: string } | FileLinks;
+/** A paragraph in which some words, linked, are a link. The plain-text version has the bare link on the line under it. */
+export type Linked = { before: string; linked: string; after: string; link: string };
+
+/**
+ * A part of an email's body: a paragraph, one in small muted words, one with a link in it, a button, which the plain-text version writes as its
+ * bare link, or files as links.
+ */
+export type Part = string | { small: string } | Linked | { button: string; link: string } | FileLinks;
 
 function partText(part: Part): string {
   if (typeof part === "string") return part;
   if ("small" in part) return part.small;
+  if ("linked" in part) return `${part.before}${part.linked}${part.after}\n${part.link}`;
   if ("button" in part) return part.link;
   return ["Files", ...part.files.map(({ name, size, link }) => `${name} (${size})\n${link}`), part.until].join("\n\n");
 }
@@ -35,6 +42,7 @@ function partHtml(part: Part): string {
   const small = (text: string) => `<p style="margin: 0 0 24px; ${SMALL_MUTED_STYLE}">${escapeHtml(text)}</p>`;
   if (typeof part === "string") return paragraph(htmlLines(part));
   if ("small" in part) return small(part.small);
+  if ("linked" in part) return paragraph(`${htmlLines(part.before)}<a href="${escapeHtml(part.link)}">${escapeHtml(part.linked)}</a>${htmlLines(part.after)}`);
   if ("button" in part) return paragraph(`<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`);
   const files = part.files.map(({ name, size, link }) => `<a href="${escapeHtml(link)}">${escapeHtml(name)}</a> (${size})`);
   return paragraph(['<span style="font-weight: 600">Files</span>', ...files].join("<br>")) + small(part.until);

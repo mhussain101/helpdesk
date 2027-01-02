@@ -4,7 +4,7 @@
 // first, then shuts the sheet. Each address leads to the store by one that works for 5 minutes, made as it is opened.
 import { useRef, useState, type ReactNode } from "react";
 import { fileSize, shownAs, typeOf } from "@/features/files/file-rules";
-import type { TicketFile } from "@/features/tickets/tickets";
+import type { TicketFile } from "@/features/tickets/open-ticket";
 import { FileName } from "./file-chip";
 import { backIcon, fileIcon, Icon, paperclipIcon } from "./icon";
 import { SideSheet } from "./side-sheet";

@@ -11,15 +11,15 @@
 // lint refuses it (#465).
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNotNull, isNull, notExists, sql } from "drizzle-orm";
-import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { customer, heldMessage, LOGIN_EMAIL_KINDS, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { isId } from "@/features/customers/customers";
+import { hasEmail, isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { countEmails } from "@/features/email-counts/email-counts";
 import { parseSender } from "@/lib/email-address";
 import { handOver, UnverifiedSender } from "@/lib/hand-over";
 import type { Mail } from "@/lib/mailer";
-import { writeConfirm, writeDetails, writeLoginConfirm, writeLoginLocked, writeLoginReset, writeReceipt } from "./automatic-emails";
+import { writeConfirm, writeDetails, writeLoginConfirm, writeLoginExists, writeLoginLocked, writeLoginReset, writeReceipt } from "./automatic-emails";
 import { ccAddresses } from "./ccs";
 import { lockAndCheckAutomaticRoom, lockAndCheckLoginRoom, lockAndCheckRoom } from "./limits";
 import { writeReply } from "./reply-email";
@@ -52,7 +52,7 @@ const newMailMessageId = () => `<${randomUUID()}@${MESSAGE_ID_DOMAIN}>`;
 /** Why this address is emailed nothing, or null when it can be. */
 async function refusalOf(db: Pick<WorkspaceDb, "select">, address: string): Promise<"sample" | "suspended" | null> {
   if (isSampleCustomer(address)) return "sample";
-  const [found] = await db.select({ suspendedAt: customer.suspendedAt }).from(customer).where(eq(sql`lower(${customer.email})`, address.toLowerCase()));
+  const [found] = await db.select({ suspendedAt: customer.suspendedAt }).from(customer).where(hasEmail(address));
   return found?.suspendedAt ? "suspended" : null;
 }
 
@@ -123,15 +123,18 @@ export async function recordDetails(tx: Tx, { customerId, tokenHash }: { custome
 
 /**
  * Records an email about a customer's login (#481). to: in lower case. One that is refused keeps no row. The daily job never sends it
- * again: nobody has its link by then, or the lock it tells of is over.
+ * again: nobody has its link by then, or the lock or the sign-up it tells of is over.
  */
-async function recordLoginEmail<K extends "login_confirm" | "login_reset" | "login_locked">(tx: Tx, kind: K, to: string, now: Date): Promise<CustomerEmail<K>> {
+async function recordLoginEmail<K extends (typeof LOGIN_EMAIL_KINDS)[number]>(tx: Tx, kind: K, to: string, now: Date): Promise<CustomerEmail<K>> {
   const refused = (await refusalOf(tx, to)) ?? ((await lockAndCheckLoginRoom(tx, now)) ? null : "limit");
   return refused ? { kind, refused } : { kind, ...(await insert(tx, { kind, to }, now)) };
 }
 
 /** Records the email that confirms the address of a customer's sign-up (#479), as recordLoginEmail does. */
 export const recordLoginConfirm = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_confirm">> => recordLoginEmail(tx, "login_confirm", to, now);
+
+/** Records the email that tells an address of a sign-up that it already has a login (#489), as recordLoginEmail does. */
+export const recordLoginExists = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_exists">> => recordLoginEmail(tx, "login_exists", to, now);
 
 /** Records the email with which a customer chooses a new password (#483), as recordLoginEmail does. */
 export const recordLoginReset = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_reset">> => recordLoginEmail(tx, "login_reset", to, now);
@@ -204,7 +207,7 @@ export async function lateConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ c
   const suspended = db
     .select({ id: customer.id })
     .from(customer)
-    .where(and(eq(sql`lower(${customer.email})`, outgoingEmail.to), isNotNull(customer.suspendedAt)));
+    .where(and(hasEmail(outgoingEmail.to), isNotNull(customer.suspendedAt)));
   return db
     .select({ confirm: heldMessage.id })
     .from(outgoingEmail)
@@ -226,10 +229,11 @@ export async function lateConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ c
  * Sends a recorded email, with at most three tries within a few seconds, and records whether the mail service took it, which it
  * also returns. Nothing goes for one that was refused, was sent already, or has a later attempt. Never throws for a mail problem.
  * now: from when the links to a reply's files work. link: the email's own, only known now, as its secret is never stored.
- * asksName: whether "Ask for details" asks for their name too.
+ * passwordLink: the second one of the email that says there is a login already. asksName: whether "Ask for details" asks for their name too.
  */
 export function send(by: Sender, email: CustomerEmail<"reply" | "receipt">, told?: { now?: Date }): Promise<boolean>;
 export function send(by: Sender, email: CustomerEmail<"confirm" | "login_confirm" | "login_reset" | "login_locked">, told: { link: string }): Promise<boolean>;
+export function send(by: Sender, email: CustomerEmail<"login_exists">, told: { link: string; passwordLink: string }): Promise<boolean>;
 export function send(by: Sender, email: CustomerEmail<"details">, told: { link: string; asksName: boolean }): Promise<boolean>;
 export async function send(by: Sender, email: CustomerEmail, told: Told = {}): Promise<boolean> {
   if (email.refused) return false;
@@ -276,9 +280,9 @@ async function handOverFromEither(by: Sender, write: () => Promise<Mail>, key: s
 }
 
 /** What any kind is told as it is sent: send's own types say which must be. */
-type Told = { now?: Date; link?: string; asksName?: boolean };
+type Told = { now?: Date; link?: string; passwordLink?: string; asksName?: boolean };
 
-function writing(by: Sender, email: { kind: Kind } & ToSend, { now = new Date(), link = "", asksName = false }: Told): Written {
+function writing(by: Sender, email: { kind: Kind } & ToSend, { now = new Date(), link = "", passwordLink = "", asksName = false }: Told): Written {
   switch (email.kind) {
     case "reply":
       return writeReply(by, email, now);
@@ -290,12 +294,11 @@ function writing(by: Sender, email: { kind: Kind } & ToSend, { now = new Date(),
       return writeDetails(by, email, { link, asksName });
     case "login_confirm":
       return writeLoginConfirm(by, email, { link });
+    case "login_exists":
+      return writeLoginExists(by, email, { link, passwordLink });
     case "login_reset":
       return writeLoginReset(by, email, { link });
     case "login_locked":
       return writeLoginLocked(by, email, { link });
-    // Nothing records this one yet: its words come with the ticket that sends it.
-    case "login_exists":
-      throw new Error(`No words for an email of the kind ${email.kind}.`);
   }
 }

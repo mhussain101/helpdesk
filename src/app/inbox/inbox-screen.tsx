@@ -30,7 +30,7 @@ import { loginLine } from "@/features/customer-logins/customer-logins";
 import { inboxPage, type InboxAsked } from "@/features/tickets/inbox-page";
 import type { InboxSearch } from "@/features/tickets/inbox-view";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
-import { ticketTime } from "@/features/tickets/tickets";
+import { ticketTime } from "@/features/tickets/ticket-times";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { CustomerPage } from "../customers/customer-page";
 

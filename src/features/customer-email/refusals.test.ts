@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { acme, cleanAcmeEachTest } from "@/test/acme";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { emailsToday, lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordLoginConfirm, recordLoginLocked, recordLoginReset, recordReceipt, send, type CustomerEmail } from "./customer-email";
+import { emailsToday, lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordLoginConfirm, recordLoginExists, recordLoginLocked, recordLoginReset, recordReceipt, send, type CustomerEmail } from "./customer-email";
 
 const now = new Date("2026-12-24T09:00:00Z");
 const nextDay = new Date("2026-12-25T09:00:00Z");
@@ -37,6 +37,7 @@ const KINDS: [string, (about: Known, to: string) => Promise<CustomerEmail>][] = 
   ["confirm", ({ heldId }) => recordConfirm(acme, heldId, now)],
   ["details", ({ customerId }) => recordDetails(acme, { customerId, tokenHash: "hash" }, now)],
   ["login_confirm", (_, to) => recordLoginConfirm(acme, to, now)],
+  ["login_exists", (_, to) => recordLoginExists(acme, to, now)],
   ["login_reset", (_, to) => recordLoginReset(acme, to, now)],
   ["login_locked", (_, to) => recordLoginLocked(acme, to, now)],
 ];

@@ -2,7 +2,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ticket } from "@/db/workspace-schema";
-import { inboxList } from "./tickets";
+import { inboxList } from "./inbox-list";
 import { inboxHref, inboxView } from "./inbox-view";
 import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
 import { addNameless, AISHA_BEN_AND_BOLT, backdate, create } from "@/test/tickets";

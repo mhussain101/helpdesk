@@ -4,10 +4,10 @@
 // The staff side takes the signed-in staff member's own workspace database (requireWorkspace), the customer's that of
 // the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { customer, outgoingEmail } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { isId, NAME_MAX, type Customer } from "@/features/customers/customers";
+import { hasEmail, isId, NAME_MAX, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { withCommas } from "@/features/customer-email/daily-limit";
@@ -87,7 +87,7 @@ async function askedBy(db: Pick<WorkspaceDb, "select">, token: string, now: Date
       and(
         eq(outgoingEmail.detailsTokenHash, hashOf(token)),
         gt(outgoingEmail.attemptedAt, lastAsksFrom(now)),
-        eq(outgoingEmail.to, sql`lower(${customer.email})`),
+        hasEmail(outgoingEmail.to),
         isNull(customer.phone),
       ),
     );

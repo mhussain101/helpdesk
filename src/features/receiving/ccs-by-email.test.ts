@@ -7,14 +7,16 @@ import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc, removeCc } from "@/features/tickets/ccs";
-import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket } from "@/features/tickets/tickets";
-import { send } from "@/features/customer-email/customer-email";
+import { getTicket } from "@/features/tickets/open-ticket";
+import { makeSampleTicket } from "@/features/tickets/sample-ticket";
+import { changeCustomer, changeTicket } from "@/features/tickets/staff-changes";
 import type { IncomingEmail, Person } from "@/lib/mailer";
 import { acme, cleanAcmeEachTest, main, regionDbs } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { testFiles } from "@/test/files";
 import { emailArrives } from "@/test/incoming-email";
+import { sendReply } from "@/test/replied-ticket";
 
 const files = testFiles("w-acme");
 
@@ -215,9 +217,7 @@ describe("a CC's reply", () => {
     await receive({ messageId: "<toms@example.com>", ccList: [sam, ana] });
     await reply(1, { from: sam, messageId: "<sams@example.com>" });
     by.mails.length = 0;
-    const added = await addMessage(acme, priya, (await open()).id, { kind: "reply", body: "It's on its way.", status: "pending" }, { now: start });
-    if (!added.ok || !added.email) throw new Error("not to be sent");
-    await send(by, added.email);
+    await sendReply(by, (await open()).id, { now: start });
     expect(by.mails).toMatchObject([
       { to: "tom@example.com", cc: ["sam@example.com", "ana@example.com"], headers: { "In-Reply-To": "<sams@example.com>", References: "<toms@example.com> <sams@example.com>" } },
     ]);

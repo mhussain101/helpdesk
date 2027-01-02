@@ -6,7 +6,7 @@ email. Only the newest link of a sign-up works. An address is sent at most 3 ema
 press the button 5 times an hour.
 
 The integration tests cover the rest, with the clock moved: the emails go again 24 hours after the first; the page says the same for an address
-with a login, a suspended customer's and one past the 200 login emails a day, and nothing is sent; the sixth press in an hour from one IP
+with a login, which is sent "You already have a login" (#489), and for a suspended customer's and one past the 200 login emails a day, which are sent nothing; the sixth press in an hour from one IP
 address is refused, a press that can't send an email doesn't count, and another business counts by itself; two presses at once send one email; a
 browser that doesn't wait on a sign-up can't press; and the last link still works when a new email can't be sent.
 

@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
-import { addCc } from "@/features/tickets/ccs";
-import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features/tickets/tickets";
+import { deleteTicket } from "@/features/tickets/deleted-tickets";
+import { changeTicket } from "@/features/tickets/staff-changes";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
-import { emailsToday, send } from "@/features/customer-email/customer-email";
+import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { acme, cleanAcmeEachTest, main, regionDb, regionDbs, workspaces } from "@/test/acme";
 import { emailsAre, testSender, type TestSender } from "@/test/customer-emails";
@@ -17,6 +17,7 @@ import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailArrives } from "@/test/incoming-email";
+import { repliedTicket, tomsTicket } from "@/test/replied-ticket";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
 const files = testFiles("w-acme");
@@ -77,21 +78,14 @@ async function requestIn(): Promise<string> {
 }
 
 /** Ticket #1, typed in by Priya. */
-async function typedIn(assignee = ""): Promise<string> {
-  const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee });
-  if (!made.ok) throw new Error("refused");
-  return made.id;
-}
+const typedIn = (assignee = "") => tomsTicket(acme, { assignee });
 const assign = (id: string, staffId: string) => changeTicket(acme, priya, id, { field: "assignee", value: staffId });
 
-/** Priya's reply on the ticket, emailed, which then bounces: the news of it. */
-async function bouncedReply(id: string, status = "pending", deleted = false) {
-  const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status });
-  if (!added.ok || !added.email || added.email.refused) throw new Error("not emailed");
-  await send(by, added.email);
+/** Priya's reply on a ticket, emailed, which then bounces: the news of it. */
+async function bouncedReply({ assignee = "", status = "pending", deleted = false } = {}) {
+  const { id, email, serviceId } = await repliedTicket(by, { assignee, status });
   if (deleted) await deleteTicket(acme, priya, id);
-  const [email] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
-  const bounce = () => receiveBounce({ main, regionDbs, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help", failed: [email.to] });
+  const bounce = () => receiveBounce({ main, regionDbs, workspaces }, { serviceId, from: "acme@mail.chatnow.help", failed: [email.to] });
   return { news: (await bounce())!.news, again: bounce };
 }
 
@@ -189,7 +183,7 @@ describe("a held message", () => {
 
 describe("a reply that couldn't be delivered", () => {
   it("tells the assignee, also when the reply was their own, and that the ticket is Open again", async () => {
-    const { news, again } = await bouncedReply(await typedIn("u-priya"));
+    const { news, again } = await bouncedReply({ assignee: "u-priya" });
     const sent = await tell(news);
     expect(to(sent)).toEqual(["priya@example.com"]);
     const [{ id }] = await acme.select().from(ticket);
@@ -203,25 +197,21 @@ describe("a reply that couldn't be delivered", () => {
   });
 
   it("names the CCs' addresses that failed, not the customer's (#192)", async () => {
-    const id = await typedIn("u-priya");
-    for (const email of ["lee@example.com", "ana@example.com"]) await addCc({ main, db: acme, workspace: by.workspace }, priya, id, email);
-    const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
-    if (!added.ok || !added.email || added.email.refused) throw new Error("not emailed");
-    await send(by, added.email);
-    const bounced = await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
+    const { serviceId } = await repliedTicket(by, { copiedIn: ["lee@example.com", "ana@example.com"] });
+    const bounced = await receiveBounce({ main, regionDbs, workspaces }, { serviceId, from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
     const [mail] = await tell(bounced!.news);
     expect(mail.text).toContain("couldn't be delivered to lee@example.com and ana@example.com. Check the address is right. The ticket is Open again.");
   });
 
   it.each(["new", "open"])("doesn't say the ticket is Open again when it was %s (owner, 26 Dec 2026)", async (status) => {
-    const [mail] = await tell((await bouncedReply(await typedIn(), status)).news);
+    const [mail] = await tell((await bouncedReply({ status })).news);
     expect(mail.text).toContain("Check the address is right.\n\n");
     expect(mail.text).not.toContain("Open again");
   });
 
   it("tells everyone when the ticket is unassigned, and nobody when it is deleted", async () => {
-    expect(to(await tell((await bouncedReply(await typedIn())).news))).toEqual(everyone);
-    expect((await bouncedReply(await typedIn(), "pending", true)).news).toBeNull();
+    expect(to(await tell((await bouncedReply()).news))).toEqual(everyone);
+    expect((await bouncedReply({ deleted: true })).news).toBeNull();
   });
 
   it("tells nobody about a receipt's bounce", async () => {

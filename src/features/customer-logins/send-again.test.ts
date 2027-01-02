@@ -12,6 +12,7 @@ import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { createCustomerAuth } from "./auth";
 import { emailSignUpLink, openSignUpLink, sendAgain, signedInCustomer, signUp, waitingSignUp } from "./customer-logins";
+import { endLogin } from "./end-login";
 import { nextSignUpEmail } from "./sign-up-emails";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -23,6 +24,8 @@ const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
 const HOME = "203.0.113.7";
 const OTHER = "198.51.100.20";
 const TOM = "tom@example.com";
+const CONFIRM = "Confirm your email address for Acme Support";
+const EXISTS = "You already have a login for Acme Support";
 
 const ready = { state: "ready" };
 const limit = { state: "limit" };
@@ -83,8 +86,20 @@ describe("the button", () => {
     at(MINUTE);
     expect(await nextSignUpEmail(acme.db, TOM)).toEqual(ready);
     expect(await press(waiting)).toEqual(sent);
-    expect(acme.mails.map(({ to, subject }) => [to, subject])).toEqual(Array(2).fill([TOM, "Confirm your email address for Acme Support"]));
+    expect(acme.mails.map(({ to, subject }) => [to, subject])).toEqual(Array(2).fill([TOM, CONFIRM]));
     expect(await nextSignUpEmail(acme.db, TOM)).toEqual({ state: "wait", ms: MINUTE });
+  });
+
+  it("sends the link to an address whose login has ended since its sign-up (#489)", async () => {
+    await signsUp();
+    await open(tokens()[0]);
+    const waiting = await signsUp();
+    const [{ customerId }] = await acme.db.select().from(customerLogin);
+    await endLogin(acme.db, customerId);
+    at(MINUTE);
+    await press(waiting);
+    expect(acme.mails.map(({ subject }) => subject)).toEqual([CONFIRM, EXISTS, CONFIRM]);
+    expect(await open(tokenIn(acme.mails[2]), waiting)).toEqual({ outcome: "signed-in" });
   });
 
   it("sends one email when it is pressed twice at the same moment", async () => {
@@ -202,11 +217,23 @@ describe("3 emails to one address in 24 hours", () => {
     expect(acme.mails).toHaveLength(3);
   });
 
-  it("are counted alike for an address with a login, a suspended customer's, and one past the day's 200, who are sent nothing", async () => {
+  it("are confirm emails and those that say there is a login already, together", async () => {
+    await signsUp();
+    await open(tokens()[0]);
+    const waiting = await signsUp();
+    at(MINUTE);
+    expect(await press(waiting)).toEqual(sentTheLast);
+    await signsUp();
+    at(2 * MINUTE);
+    expect(await press(waiting)).toEqual(limit);
+    expect(acme.mails.map(({ subject }) => subject)).toEqual([CONFIRM, EXISTS, EXISTS]);
+  });
+
+  it("are counted alike for an address with a login, a suspended customer's, and one past the day's 200, and the page is the same", async () => {
     await open((await signsUp(), tokens()[0]));
     await addSuspended(acme.db, "Sue@Example.com");
     at(DAY);
-    await emailsIn(acme.db, "sent", 199, { kind: "login_confirm" });
+    await emailsIn(acme.db, "sent", 196, { kind: "login_confirm" });
     const course = async (email: string) => {
       const waiting = await signsUp(email);
       const answers: string[] = [(await nextSignUpEmail(acme.db, email)).state];
@@ -219,11 +246,11 @@ describe("3 emails to one address in 24 hours", () => {
       return answers;
     };
     const before = acme.mails.length;
-    // Ann gets the last of the 200, and Bob none.
+    // Tom gets three of the last four of the 200, Ann the last, and Bob none.
     for (const email of [TOM, "sue@example.com", "ann@example.com", "bob@example.com"]) {
       expect(await course(email), email).toEqual(["wait", "wait", "sent", "sent", "limit", "limit"]);
     }
-    expect(acme.mails.slice(before).map(({ to }) => to)).toEqual(["ann@example.com"]);
+    expect(acme.mails.slice(before).map(({ to, subject }) => [to, subject])).toEqual([...Array(3).fill([TOM, EXISTS]), ["ann@example.com", CONFIRM]]);
   });
 
   it("are forgotten, with the address, by the next email once 24 hours have passed", async () => {
