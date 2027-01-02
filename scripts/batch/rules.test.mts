@@ -199,7 +199,7 @@ describe("a ticket PR's \"Decisions logged\"", () => {
     expect(wrong("## Decisions for the owner\n\n- 189: A\n- 190: B", two)).toContain('no section "Decisions logged"');
   });
 
-  it.each(["", "## Decisions logged\n\nNone.", "## Decisions logged\n\nNone: D103 and #558 say how.", "## Decisions\r\n\r\nNone logged. TC-143-02 is gone.", "## Decisions logged\n\n**None.** One that failed counts towards the 200."])("is right in %j when no rows were added", (section) => {
+  it.each(["", "## Decisions logged\n\nNone.", "## Decisions logged\n\nNone: D103, TC-143-02 and #558 say how.", "## Decisions\r\n\r\nNone logged. TC-143-02 is gone.", "## Decisions logged\n\n**None.** One that failed counts towards the 200."])("is right in %j when no rows were added", (section) => {
     expect(wrong(section, log(177, 178, 179))).toBeNull();
   });
 
@@ -213,8 +213,18 @@ describe("a ticket PR's \"Decisions logged\"", () => {
     for (const right of ["219.", "- 219 (#558): A", "- [x] **219** (Owner's request): the first 20, which decision 49 took away", "* Row 219: A", "- `219`: A at 10:30"]) {
       expect(wrong(`## Decisions logged\n\n${right}`, one), right).toBeNull();
     }
-    // Each row has a line of its own.
-    expect(wrong("## Decisions logged\n\n189–190: A", two)).toContain("doesn't name 189 and 190");
+    for (const line of ["**Decisions logged:** 219 (218 is used by #558).", "## Decisions logged: 219 and 218"]) expect(wrong(line, one)).toContain("names 218");
+    expect(wrong("**Decisions logged:** 219", one)).toBeNull();
+    // Each row has a number of its own.
+    expect(wrong("## Decisions logged\n\n189 to 191: A", log(177, 178, 179, 189, 190, 191))).toContain("doesn't name 190");
+  });
+
+  it.each([
+    "189: A\n190: B", "189. A\n190. B", "1. 189: A\n2. 190: B", "- In `docs/decisions.md`:\n  - 189: A\n  - 190: B", "**189: A**\n\n**190: B**",
+    "- 189: a line that is cut\n  20 words in\n- 190: B\n20 more", "- 189, 190 (the owner's): A\n\n**Look at**\n\n- 5 things",
+  ])("finds each decision in %j", (section) => {
+    expect(wrong(`## Decisions logged\n\n${section}`, two)).toBeNull();
+    expect(wrong(`## Decisions logged\n\n${section}`, log(177, 178, 179, 189))).toContain("names 190");
   });
 
   it("may name a row that the PR changes, but needn't", () => {

@@ -105,7 +105,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     doneSince: async () => done,
     closedIssues: async (label) => [...closedIssues].filter(([, labels]) => labels.includes(label)).map(toIssue),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
-    decisionsMatch: async (sha) => pulls.find((p) => p.sha === sha)?.decisions ?? "none",
+    decisionsCheck: async (sha) => pulls.find((p) => p.sha === sha)?.decisions ?? "none",
     verdict: async (sha) => (verdicts.get(sha)?.passed ? "passed" : (pulls.find((p) => p.sha === sha)?.review ?? "none")),
     async setVerdict(sha, passed, says) {
       if (!world.verdicts) throw new Error("GitHub answered 403");
@@ -267,6 +267,9 @@ describe("a ticket PR", () => {
     await w.tick();
     expect(pull.open).toBe(true);
     expect(w.said(pull)).toContain('"Decisions logged"');
+    pull.decisions = "none";
+    await w.tick();
+    expect(w.said(pull)).toContain("edit the description to start it");
     pull.decisions = "passed";
     await w.tick();
     expect(pull.open).toBe(false);

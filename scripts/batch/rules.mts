@@ -60,9 +60,9 @@ export function mayMerge(pr: Gate): { merge: true } | { merge: false; waitsFor: 
   if (pr.risk === "high" && !pr.revert) return wait("you to test it on its preview and merge it");
   if (pr.conflicts) return wait("its conflicts with the batch to be fixed");
   if (pr.ci !== "passed") return wait(pr.ci === "failed" ? "CI, which failed" : "CI");
-  if (pr.decisions !== "passed") {
-    return wait(pr.decisions === "failed" ? '"Decisions logged" in its description to match the rows it adds to `docs/decisions.md`' : 'the check of "Decisions logged" in its description');
-  }
+  if (pr.decisions === "failed") return wait('"Decisions logged" in its description to match the rows it adds to `docs/decisions.md`');
+  if (pr.decisions === "none") return wait('the check of "Decisions logged" in its description: edit the description to start it');
+  if (pr.decisions !== "passed") return wait('the check of "Decisions logged" in its description');
   if (pr.openComments && !pr.revert) return wait("open comments to be resolved");
   if (pr.review === "failed") return wait("the review's findings to be fixed");
   if (pr.review !== "passed") return wait("the review to say pass for the newest commit");
@@ -203,14 +203,13 @@ const SECTION_ENDS = /^(?:#{1,6} |-{3,} *$|\*\*[^*]+\*\*:? *$|🤖|_Generated )/
 const NOTHING = /^[*_`]*(?:(?:none|n\/a)[*_`]*(?:$|[.,:;(])|nothing[*_`]*(?:$|[.,:;(]| (?:to|for|here|only|that)\b| [–—-]))/i;
 
 /**
- * The points of a section in a PR's description, each on one line: a list item with all that is indented under it, or a paragraph.
- * Null when there is no such section. `title`: a regular expression.
+ * The points under "Look at" in a ticket PR's description, each on one line: a list item with all that is indented under it, or a
+ * paragraph. None when it says "Nothing", or isn't there.
  */
-function pointsUnder(title: string, body: string): string[] | null {
+export function pointsToLookAt(body: string): string[] {
   const lines = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "").split("\n");
-  const isHeading = new RegExp(`^(?:#{1,6} +|\\*\\*)${title}:?(?:\\*\\*:?)? *$`, "i");
-  const heading = lines.findIndex((line) => isHeading.test(line));
-  if (heading < 0) return null;
+  const heading = lines.findIndex((line) => /^(?:#{1,6} +|\*\*)Look at:?(?:\*\*:?)? *$/i.test(line));
+  if (heading < 0) return [];
   const points: { text: string; listed: boolean }[] = [];
   let afterBlank = true;
   for (const line of lines.slice(heading + 1)) {
@@ -229,15 +228,34 @@ function pointsUnder(title: string, body: string): string[] | null {
     } else last.text += (POINT.test(line.trim()) && !/[.,:;]$/.test(last.text) ? "; " : " ") + text;
     afterBlank = false;
   }
-  return points.map(({ text }) => text);
+  return points.map(({ text }) => text).filter((text) => !NOTHING.test(text));
 }
 
-/** The points under "Look at" in a ticket PR's description. None when it says "Nothing", or isn't there. */
-export const pointsToLookAt = (body: string): string[] => (pointsUnder("Look at", body) ?? []).filter((text) => !NOTHING.test(text));
+/** "Decisions logged", or "Decisions", as a heading or in bold, and what follows it on that line. */
+const DECISIONS = /^(?:#{1,6} +|\*\*)Decisions(?: logged)?(?: *$|(?::\*\*|\*\*:?|:)(.*)$)/i;
+/** As SECTION_ENDS, but for a decision in bold. */
+const DECISIONS_END = /^(?:#{1,6} |-{3,} *$|\*\*(?!\d)[^*]+\*\*:? *$|🤖|_Generated )/u;
 
-/** The numbers a point of "Decisions logged" is about: those before its colon. "#558", "TC-143" and "D103" aren't decisions. */
-const numbersIn = (point: string): string[] =>
-  /^[*_`]*none\b/i.test(point) ? [] : point.split(":")[0].match(/(?<![^\s([*_`,;])\d+(?=\.?(?:$|[\s)\]*_`,;]))/g) ?? [];
+/**
+ * The numbers that "Decisions logged" in a PR's description names, or null without that section. Each list item, paragraph and line that
+ * starts with a number is about the numbers before its colon: none if it starts with "None". "#558", "TC-143-02" and "D103" aren't decisions.
+ */
+function decisionsNamed(body: string): string[] | null {
+  const lines = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "").split("\n");
+  const heading = lines.findIndex((line) => DECISIONS.test(line));
+  if (heading < 0) return null;
+  const section = [lines[heading].match(DECISIONS)![1] ?? "", ...lines.slice(heading + 1)];
+  const end = section.findIndex((line, i) => i > 0 && DECISIONS_END.test(line));
+  const numbers = (text: string) => text.split(":")[0].replace(/#\d+|[a-z][\w.-]*/gi, " ").match(/\d+/g) ?? [];
+  return section.slice(0, end < 0 ? undefined : end).flatMap((line, i, all) => {
+    const text = line.trim().replace(/^[-*+] +(?:\[[ xX]\] +)?/, "");
+    const starts = text !== line.trim() || !all[i - 1]?.trim() || /^[*_`]*\d+[*_`]*[:.)]/.test(text);
+    if (!starts || /^[*_`]*none\b/i.test(text)) return [];
+    // "1. 189: A" is the first item of a list, and "189. A" is a decision.
+    const [, marker, rest] = text.match(/^(\d+)[.)] +(.*)$/) ?? [];
+    return marker && numbers(rest).length > 0 ? numbers(rest) : numbers(text);
+  });
+}
 
 /**
  * What is wrong with "Decisions logged" in a ticket PR's description, or null: it names every row that the PR adds to
@@ -246,20 +264,20 @@ const numbersIn = (point: string): string[] =>
 export function wrongDecisions(body: string, now: string, before: string): string | null {
   const numbers = (decisions: Decision[]) => decisions.map(({ number }) => number);
   const touched = numbers(newDecisions(now, before));
-  const replaced = numbers(newDecisions(before, now));
-  const added = touched.filter((number) => !replaced.includes(number));
-  const points = pointsUnder("Decisions(?: logged)?", body);
-  const named = new Set((points ?? []).flatMap(numbersIn));
+  const gone = numbers(newDecisions(before, now));
+  const added = touched.filter((number) => !gone.includes(number));
+  const section = decisionsNamed(body);
+  const named = new Set(section);
   const missing = added.filter((number) => !named.has(number));
   const others = [...named].filter((number) => !touched.includes(number));
   if (missing.length === 0 && others.length === 0) return null;
 
   const list = (some: string[]) => [some.slice(0, -1).join(", "), some.at(-1)].filter(Boolean).join(" and ");
   const wrong = [
-    ...(missing.length > 0 ? [`${points ? "it" : 'there is no section "Decisions logged", so it'} doesn't name ${list(missing)}, which this PR adds to docs/decisions.md`] : []),
+    ...(missing.length > 0 ? [`${section ? "it" : 'there is no section "Decisions logged", so it'} doesn't name ${list(missing)}, which this PR adds to docs/decisions.md`] : []),
     ...(others.length > 0 ? [`it names ${list(others)}, which this PR doesn't add`] : []),
   ];
-  return `The PR's description is wrong: ${wrong.join("; and ")}. Write a line for each row the PR adds, its number first and then a colon: "- 12: what was chosen". Numbers after the colon aren't read. With no rows, write "None".`;
+  return `The PR's description is wrong: ${wrong.join("; and ")}. Write a line for each row the PR adds, its number first and then a colon: "- 12: what was chosen". Numbers after the colon aren't read. With no rows, write "None". To check it again, edit the description.`;
 }
 
 /** What only a person can judge in a batch, high risk first: as many as are shown, and how many are left out. */

@@ -48,7 +48,7 @@ it("goes by the newest check of a PR's decisions that ran, as none runs while th
   const run = (id: number, conclusion: string | null, status = "completed") => ({ id, app, status, conclusion });
   const decisions = async (...runs: unknown[]) => {
     const { github, asked } = answering({ "GET commits/abc/check-runs": { check_runs: runs } });
-    const result = await github.decisionsMatch("abc");
+    const result = await github.decisionsCheck("abc");
     expect(asked[0].query).toMatchObject({ check_name: "decisions logged", filter: "all" });
     return result;
   };

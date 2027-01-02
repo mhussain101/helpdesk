@@ -33,7 +33,7 @@ script, so a PR can't loosen its own rules. Claude or the owner can raise a leve
   automation (with the settings files in the top folder, `CLAUDE.md`, `HOW-WE-WORK.md`, and `batches.md` and `aws.md` in `docs/agents/`), and anything raised by hand, always while a
   ticket's setup isn't finished. The owner tests it on its own preview and merges it.
 - **Low**: everything else, including new tables and optional columns, the forms on sign-in pages (`*-form.tsx`), product rules,
-  `DESIGN.md`, ADRs and the other guides in `docs/agents/`. It merges into the batch by itself once CI and the review pass. The batch PR lists the rules
+  `DESIGN.md`, ADRs and the other guides in `docs/agents/`. It merges into the batch by itself once CI and the review pass, and its "Decisions logged" is right (#542). The batch PR lists the rules
   that changed, so the owner reads them before merging.
 
 Shortened by the owner on 29 Dec 2026. The first list also had any database change, deletion, privacy, every product rule and

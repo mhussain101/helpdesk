@@ -24,12 +24,14 @@ jobs:
     steps:
       - run: echo "Batch looks at the PRs next."
 
-  # Batch looks for this name (scripts/batch/github.mts). Not for a PR into main, as a batch is, nor for one that mends a batch.
+  # Batch looks for this name (scripts/batch/github.mts). Not for a PR into main, as a batch is, nor for one that mends a batch ("mends" in
+  # scripts/batch/tick.mts). A run started again reads the old description: edit the description instead.
   decisions:
     name: decisions logged
     if: >-
       ${{ github.event.action != 'closed' && startsWith(github.base_ref, 'batch/') &&
-      !startsWith(github.head_ref, 'batch-fix/') && !startsWith(github.head_ref, 'batch-revert/') }}
+      !(github.event.pull_request.user.login == 'github-actions[bot]' &&
+      (startsWith(github.head_ref, 'batch-fix/') || startsWith(github.head_ref, 'batch-revert/'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

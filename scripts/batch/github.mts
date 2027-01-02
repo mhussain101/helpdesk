@@ -68,7 +68,7 @@ export interface GitHub {
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
   /** The check of "Decisions logged" on this commit (.github/workflows/pr-changed.yml). */
-  decisionsMatch(sha: string): Promise<Result>;
+  decisionsCheck(sha: string): Promise<Result>;
   /** The "review verdict" status on this commit. */
   verdict(sha: string): Promise<Result>;
   setVerdict(sha: string, passed: boolean, description: string, url: string): Promise<void>;
@@ -274,7 +274,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     assign: async (number, login) => void (await call("POST", `issues/${number}/assignees`, { assignees: [login] })),
     checks: async (sha) => toResult((await checkRuns(sha, "checks"))[0]),
     // Skipped when the PR closes, or is pointed at main because its batch merged: that says nothing about its decisions.
-    decisionsMatch: async (sha) => toResult((await checkRuns(sha, "decisions logged")).find((run) => run.conclusion !== "skipped")),
+    decisionsCheck: async (sha) => toResult((await checkRuns(sha, "decisions logged")).find((run) => run.conclusion !== "skipped")),
     async verdict(sha) {
       // Newest first.
       const status = (await all(`commits/${sha}/statuses`)).find((s) => s.context === "review verdict" && s.creator?.login === BOT);

@@ -64,15 +64,18 @@ describe("workflows on a public repository", () => {
     // The name that github.mts looks for.
     expect(job).toMatch(/^ {4}name: decisions logged$/m);
     expect(job.match(/\$\{\{/g)).toHaveLength(1);
-    const runs = (base_ref: string, head_ref: string, action = "edited") =>
+    const runs = (base_ref: string, head_ref: string, action = "edited", login = "mhussain101") =>
       new Function("github", "startsWith", `return ${condition(job).replace(/^(>- )?\$\{\{ | \}\}$/g, "")}`)(
-        { base_ref, head_ref, event: { action } }, (text: string, start: string) => text.startsWith(start));
+        { base_ref, head_ref, event: { action, pull_request: { user: { login } } } }, (text: string, start: string) => text.startsWith(start));
     expect(runs("batch/2027-01-02", "ticket/542")).toBe(true);
     expect(runs("batch/2027-01-02", "again/7-2027-01-02")).toBe(true);
     expect(runs("main", "batch/2027-01-02")).toBe(false);
     expect(runs("main", "ticket/542")).toBe(false);
-    expect(runs("batch/2027-01-02", "batch-fix/2027-01-02")).toBe(false);
-    expect(runs("batch/2027-01-02", "batch-revert/2027-01-02")).toBe(false);
+    // As "mends" in tick.mts: a person's PR from a branch named so waits for the check, so it has to run.
+    for (const head of ["batch-fix/2027-01-02", "batch-revert/2027-01-02"]) {
+      expect(runs("batch/2027-01-02", head, "edited", "github-actions[bot]")).toBe(false);
+      expect(runs("batch/2027-01-02", head)).toBe(true);
+    }
     expect(runs("batch/2027-01-02", "ticket/542", "closed")).toBe(false);
   });
 
