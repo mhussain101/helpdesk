@@ -97,11 +97,11 @@ const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", ty
 const WHY_LEFT_OUT_TO_CUSTOMER: typeof WHY_LEFT_OUT = { ...WHY_LEFT_OUT, storage: "it couldn't be attached" };
 
 /** Who reads about a message's files: staff in the app, or a customer in the portal. */
-export type FilesReader = "staff" | "customer";
+export type FilesAudience = "staff" | "customer";
 
 /** The line under a customer's message about its files that weren't kept (#198). */
-export function leftOutLine(leftOut: LeftOut[], reader: FilesReader = "staff"): string {
-  const why = reader === "staff" ? WHY_LEFT_OUT : WHY_LEFT_OUT_TO_CUSTOMER;
+export function leftOutLine(leftOut: LeftOut[], audience: FilesAudience = "staff"): string {
+  const why = audience === "staff" ? WHY_LEFT_OUT : WHY_LEFT_OUT_TO_CUSTOMER;
   return `Left out: ${leftOut.map(({ name, reason }) => `${name} (${why[reason]})`).join(", ")}`;
 }
 

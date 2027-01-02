@@ -127,10 +127,10 @@ export async function openRequest(reader: PortalCustomer, reference: string): Pr
   ]);
   const messages = written.map(({ kind, writer, agent, leftOut, ...shown }): RequestMessage => {
     // By its message, so a file on an internal note is never among them.
-    const rest = { ...shown, files: files.get(shown.id) ?? [], leftOut: leftOut ?? [] };
+    const common = { ...shown, files: files.get(shown.id) ?? [], leftOut: leftOut ?? [] };
     // As their emails are signed: the first name alone, and only the business for someone who has left.
-    if (kind === "reply" || !writer) return { ...rest, by: "staff", name: [agent?.firstName, senderNameOf(settings)].filter(Boolean).join(" · ") };
-    return writer.id === reader.customer.id ? { ...rest, by: "you", name: "You" } : { ...rest, by: "cc", name: customerName(writer) };
+    if (kind === "reply" || !writer) return { ...common, by: "staff", name: [agent?.firstName, senderNameOf(settings)].filter(Boolean).join(" · ") };
+    return writer.id === reader.customer.id ? { ...common, by: "you", name: "You" } : { ...common, by: "cc", name: customerName(writer) };
   });
   return { ...request, status: REQUEST_STATUS[request.status], copiedIn: ccs.map(({ email }) => email), messages };
 }

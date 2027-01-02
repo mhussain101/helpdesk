@@ -66,7 +66,7 @@ function Message({ message: { by, name, body, at, files, leftOut }, timezone }: 
       </p>
       <MessageBody text={body} size="page" />
       <RequestFiles files={files} />
-      <LeftOutLine leftOut={leftOut} reader="customer" />
+      <LeftOutLine leftOut={leftOut} audience="customer" />
     </li>
   );
 }
