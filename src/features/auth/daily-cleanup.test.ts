@@ -506,9 +506,11 @@ describe("customers' logins (#488)", () => {
     const acme = pagesOf(owner.db);
     await acme.open(await acme.signUp("tom@example.com"));
     await acme.signUp("unfinished@example.com");
+    // The staff reset link is too old by the time of the job, which leaves it all the same.
+    at(31 * DAY - 2 * HOUR);
+    await requestStaffReset({ workspace: { auth: owner.auth, db: owner.db }, ip: null }, { email: "priya@example.com" });
     at(31 * DAY);
     await owner.auth.api.signInEmail({ body: { email: "priya@example.com", password } });
-    await requestStaffReset({ workspace: { auth: owner.auth, db: owner.db }, ip: null }, { email: "priya@example.com" });
     const kept = () => Promise.all([customerLogin, customerAccount, customer, staffLogin, account, session, verification, signInEvent, outgoingEmail].map(async (table) => [getTableName(table), await owner.db.select().from(table)]));
     const before = await kept();
     const mails = [acme.by.tries.length, owner.chat.mails.length];
