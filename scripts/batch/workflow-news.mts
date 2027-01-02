@@ -20,8 +20,8 @@ export const WATCHED: Record<string, { file: string; mendsItself?: true; afterMi
   Batch: { file: "batch.yml", mendsItself: true, afterMinutes: 60 },
 };
 /**
- * tick.mts and issue-news.mts tell of a PR, a batch and the live site. Nothing tells of a failed review, which its PR shows (#559), and
- * "PR changed" does nothing that could fail.
+ * tick.mts and issue-news.mts tell of a PR, a batch and the live site. Nothing tells of a failed review (#559), or of a description that
+ * "PR changed" finds wrong: the PR shows both.
  */
 export const TOLD_OTHERWISE = ["Batch fix", "CI", "Claude Code Review", "PR changed", "Production smoke test"];
 

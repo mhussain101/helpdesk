@@ -52,7 +52,7 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
   with: commit first, and run it once. Fix the findings that are right, then open the PR. How: `docs/agents/batches.md`,
   "Review it first".
 - PR description: what a user can now do, how to check it (on the preview if it is high risk: a low-risk PR has none),
-  the requirement IDs, the decisions logged, "Look at" (one or two lines on what only a person can judge, or "Nothing": `batches.md`, "Your ticket PR"),
+  the requirement IDs, "Decisions logged" (`- <number>: …` for each row added, or "None": a check reads it), "Look at" (one or two lines on what only a person can judge, or "Nothing": `batches.md`, "Your ticket PR"),
   "Review" (as `batches.md` says), and "Test cases": the pasted output of
   `npm run -s test-scripts:pr -- TC-<issue> …`, never written by hand (or "No test cases" and why).
 - After opening a PR, turn on Auto-fix for it (`ccd_pr` `set_monitor`, `auto_fix` and `address_comments` on), without

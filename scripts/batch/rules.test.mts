@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, pointsToLookAt, mayMerge, type Gate, type Merged, newDecisions, nextBatch, PREVIEW, readRepeated, readVerdict, ticketsOf, whatToLookAt } from "./rules.mts";
+import { batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, pointsToLookAt, mayMerge, type Gate, type Merged, newDecisions, nextBatch, PREVIEW, readRepeated, readVerdict, ticketsOf, whatToLookAt, wrongDecisions } from "./rules.mts";
 
-const ready: Gate = { risk: "low", draft: false, ci: "passed", review: "passed", openComments: false, conflicts: false, missedBatch: false, revert: false };
+const ready: Gate = { risk: "low", draft: false, ci: "passed", decisions: "passed", review: "passed", openComments: false, conflicts: false, missedBatch: false, revert: false };
 
 describe("mayMerge", () => {
   it("merges a low-risk PR once CI and the review pass", () => {
@@ -16,6 +16,9 @@ describe("mayMerge", () => {
     ["CI is running", { ci: "running" }],
     ["CI failed", { ci: "failed" }],
     ["CI never ran", { ci: "none" }],
+    ["its description doesn't match its decisions", { decisions: "failed" }],
+    ["its decisions are being checked", { decisions: "running" }],
+    ["its decisions were never checked", { decisions: "none" }],
     ["the review said nothing", { review: "none" }],
     ["the review found something", { review: "failed" }],
     ["a person's comment is open", { openComments: true }],
@@ -170,6 +173,58 @@ it("finds the decisions a batch adds", () => {
   expect(newDecisions(`${before}\n| 2 | 29 Dec 2026 | #199 | Sort by \\| name | By date | D |`, before)).toEqual([
     { number: "2", ticket: "#199", chosen: "Sort by \\| name", insteadOf: "By date" },
   ]);
+});
+
+describe("a ticket PR's \"Decisions logged\"", () => {
+  const log = (...rows: (number | string)[]) =>
+    ["| No. | Date | Ticket | Chosen | Instead of | Looked in |", "| --- | --- | --- | --- | --- | --- |", ...rows.map((row) => `| ${row} | 2 Jan 2027 | #1 | A | B | C |`)].join("\n");
+  const wrong = (section: string, now: string, before = log(177, 178, 179)) => wrongDecisions(`Closes #1\n\n${section}\n\n## Look at\n\n- 5 things`, now, before);
+  const two = log(177, 178, 179, 189, 190);
+
+  it("is wrong when it cites another PR's numbers, as in #503, and right once corrected", () => {
+    const says = wrong("## Decisions\n\n- 178: `parcel` joins the list.\n- 179: the driver adds the letters.", two);
+    expect(says).toContain("doesn't name 189 and 190");
+    expect(says).toContain("names 178 and 179");
+    expect(wrong("## Decisions\n\n- 189: `parcel` joins the list.\n- 190: the driver adds the letters.", two)).toBeNull();
+  });
+
+  it("is wrong when it says \"None\" but rows were added, as in #499, and right once corrected", () => {
+    const three = log(177, 178, 179, 189, 190, 191);
+    expect(wrong("## Decisions logged\n\nNone logged.", three)).toContain("doesn't name 189, 190 and 191");
+    expect(wrong("## Decisions logged\n\nIn `docs/decisions.md`:\n- **189**: Sign in keeps\n  20 letters.\n- **190**: the cursor.\n- **191**: Add CC.\n\n`route.ts` keeps its plain forms: it is a page for tests.", three)).toBeNull();
+  });
+
+  it("is wrong when it isn't there but rows were added", () => {
+    expect(wrong("", two)).toContain('no section "Decisions logged"');
+    expect(wrong("## Decisions for the owner\n\n- 189: A\n- 190: B", two)).toContain('no section "Decisions logged"');
+  });
+
+  it.each(["", "## Decisions logged\n\nNone.", "## Decisions logged\n\nNone: D103 and #558 say how.", "## Decisions\r\n\r\nNone logged. TC-143-02 is gone.", "## Decisions logged\n\n**None.** One that failed counts towards the 200."])("is right in %j when no rows were added", (section) => {
+    expect(wrong(section, log(177, 178, 179))).toBeNull();
+  });
+
+  it("is wrong when it cites a decision but no rows were added", () => {
+    expect(wrong("## Decisions logged\n\n- 178: A", log(177, 178, 179))).toContain("names 178");
+  });
+
+  it("reads the numbers before the colon, or all of them without one, as in #553", () => {
+    const one = log(177, 178, 179, 219);
+    expect(wrong("## Decisions logged\n\n219 (218 is used by #558).", one)).toContain("names 218");
+    for (const right of ["219.", "- 219 (#558): A", "- [x] **219** (Owner's request): the first 20, which decision 49 took away", "* Row 219: A", "- `219`: A at 10:30"]) {
+      expect(wrong(`## Decisions logged\n\n${right}`, one), right).toBeNull();
+    }
+    // Each row has a line of its own.
+    expect(wrong("## Decisions logged\n\n189–190: A", two)).toContain("doesn't name 189 and 190");
+  });
+
+  it("may name a row that the PR changes, but needn't", () => {
+    const now = log(177, 178, 179).replace("| 178 | 2 Jan 2027 | #1 | A", "| 178 | 2 Jan 2027 | #1 | **Confirmed by the owner**: A");
+    expect(wrong("## Decisions logged\n\n- 178: confirmed", now)).toBeNull();
+    expect(wrong("## Decisions logged\n\nNone.", now)).toBeNull();
+    expect(wrong("## Decisions logged\n\n- 177: A", now)).toContain("names 177");
+    // Not changed but added: the row that had the number first is still there.
+    expect(wrong("## Decisions logged\n\nNone.", `${log(177, 178, 179)}\n| 179 | 2 Jan 2027 | #2 | D | E | F |`)).toContain("doesn't name 179");
+  });
 });
 
 describe("what to look at", () => {

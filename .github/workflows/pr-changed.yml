@@ -1,13 +1,19 @@
-# Tells the "Batch" workflow that a PR changed, by finishing: Batch starts when this does (workflow_run). It can do nothing
-# else, as a PR runs its own copy of this file. Batch can't listen to PRs itself: that takes pull_request_target, which GitHub
-# blocks on public repositories (docs/adr/0012-production-needs-less-watching.md, "What strangers can start").
+# Tells the "Batch" workflow that a PR changed, by finishing: Batch starts when this does (workflow_run). Batch can't listen to PRs
+# itself: that takes pull_request_target, which GitHub blocks on public repositories
+# (docs/adr/0012-production-needs-less-watching.md, "What strangers can start").
+#
+# On the way it checks that "Decisions logged" in a ticket PR's description matches the rows the PR adds to docs/decisions.md
+# (docs/agents/batches.md, "Your ticket PR"). It is here because an edited description has to start the check, and then Batch, which may
+# have waited for it, but not CI or the review.
+#
+# A PR runs its own copy of this file, so it has no secret, and can at most read the code, which is public.
 #
 # GitHub starts nothing here on a PR with conflicts, except when it closes. Batch's own schedule sees those.
 name: PR changed
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, closed]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, closed]
 
 permissions: {}
 
@@ -17,3 +23,25 @@ jobs:
     timeout-minutes: 2
     steps:
       - run: echo "Batch looks at the PRs next."
+
+  # Batch looks for this name (scripts/batch/github.mts). Not for a PR into main, as a batch is, nor for one that mends a batch.
+  decisions:
+    name: decisions logged
+    if: >-
+      ${{ github.event.action != 'closed' && startsWith(github.base_ref, 'batch/') &&
+      !startsWith(github.head_ref, 'batch-fix/') && !startsWith(github.head_ref, 'batch-revert/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # GitHub's test merge of the PR into its batch, and the batch it was made from.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # The description is read from the event's file: put in a command, it could be run.
+      - run: node scripts/batch/check-decisions.mts
