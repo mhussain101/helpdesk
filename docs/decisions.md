@@ -1,11 +1,24 @@
 # Decision log
 
 Choices Claude made while building, where no rule existed and the choice is easy to undo (what counts: `CLAUDE.md`,
-"Decisions"). The owner reads a batch's entries on its batch PR and replies "change 14 to …"; merging the batch accepts
-the rest. An accepted entry that is really a product rule is moved into its file in `docs/requirements/`, and its line
-here then says where.
+"Decisions"). The owner reads a batch's entries on its batch PR and replies "change 467.1 to …"; merging the batch accepts
+the rest. An accepted entry that is really a product rule is moved into its file in `docs/requirements/`, and its row
+in the log then says where.
 
-Newest last. Numbers are never reused.
+**Log a new decision in your ticket's own file**, `docs/decisions/<ticket>.md`, never in the table below: PRs built side by side then never add to
+the same lines or take the same number. Ticket 467's rows are 467.1, 467.2 and so on, newest last, and a number is never reused. Work without a
+ticket goes by its PR's number, so its rows are added once the PR is open. GitHub gives issues and PRs their numbers from one
+list, so the two never clash. The file, which `scripts/decision-log.test.mts` checks:
+
+```markdown
+# Decisions of #<ticket>
+
+| No. | Date | Ticket | Chosen | Instead of | Looked in |
+| --- | --- | --- | --- | --- | --- |
+| <ticket>.1 | <date> | #<ticket> | What you chose | What you could have chosen, and why not | Where you looked for a rule |
+```
+
+To search all of it: `grep -rn "<word>" docs/decisions.md docs/decisions`. The table below holds what was logged before, and keeps its numbers.
 
 | No. | Date | Ticket | Chosen | Instead of | Looked in |
 | --- | --- | --- | --- | --- | --- |

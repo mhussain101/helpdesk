@@ -49,7 +49,7 @@ automation records it on a PR that only takes a ticket out, and starts a review 
 the review can't run, nothing merges into a batch (`docs/agents/batches.md`, "The review verdict").
 
 **Decisions.** Claude searches the rules and cites the one it follows. If there is none and the choice is easy to undo,
-it takes its own recommendation, logs it in `docs/decisions.md` and carries on. The owner reads the batch's entries once,
+it takes its own recommendation, logs it in the ticket's own file in `docs/decisions/` and carries on. The owner reads the batch's entries once,
 on the batch PR. What must still be asked is listed in `CLAUDE.md`.
 
 **A batch closes itself** at 12 merged tickets, or at 18:00 London time with at least one, or when the owner says "close

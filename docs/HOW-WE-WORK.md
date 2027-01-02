@@ -41,7 +41,7 @@ After each release: `/improve-codebase-architecture`.
 A script in CI decides from the files changed. You or Claude can raise a level, never lower it.
 
 **Questions.** Claude follows a written rule if there is one. If not, and the choice is easy to undo (wording on a screen,
-layout, sort order), it decides and writes a line in [the decision log](decisions.md). It still asks about email wording,
+layout, sort order), it decides and logs it in a file of the ticket's own ([the decision log](decisions.md)). It still asks about email wording,
 limits, what is stored or deleted, who can see what, security and money.
 
 ## Your day
@@ -57,7 +57,7 @@ Or start on the [board](https://github.com/users/mhussain101/projects/1): its "N
 2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. A new session shows what waits for you and the
    command to paste, and when its PR is open, it gives you the prompt for the next one. If a ticket can't start yet, `/implement` refuses it, and
    says why and which one to take instead. `/implement #<n> anyway` starts it all the same.
-3. **Once per batch**, when a comment on the batch PR calls you: read the decisions and reply "change 14 to …" for any
+3. **Once per batch**, when a comment on the batch PR calls you: read the decisions and reply "change 467.1 to …" for any
    you want different; then press **Merge** (a merge commit). Once it is live, look at the things it lists. A problem is fixed
    in the next batch; if it can't wait, [roll back](runbooks/rollback.md). Then `/tidy-issues`, in a new session.
 

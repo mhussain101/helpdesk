@@ -203,7 +203,7 @@ from and what it replaced: `docs/requirements/archive/`.
 
 Approved by the owner on 1 Jan 2027 (#168), as drawn on https://claude.ai/artifact/XFoVuSSAx3nm223bEb9C44. "Acme
 Support" stands for the business's sender name and "Acme" for its workspace name. Where they go: `docs/DESIGN.md`,
-"Release 3c screens". A decision tag here is about the one thing its row of `docs/decisions.md` decides, not the rest
+"Release 3c screens". A decision tag here is about the one thing its row of the decision log decides, not the rest
 of the wording before it, and that thing is the owner's only if the row says so.
 
 ### Customer logins

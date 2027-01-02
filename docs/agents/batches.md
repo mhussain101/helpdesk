@@ -44,10 +44,10 @@ standards in step 2, and say so under "Review".
 - **"Look at"** in its description: one or two lines on what only a person can judge, such as an email's wording or a new screen, each with
   where to click and what should happen. Or "Nothing". The batch PR gathers them under that heading, so spell it like that.
   The owner looks on the live site, after the batch merges. If it can't be seen there (`/components` and `/test-email` are off), label the PR `risk: high`, so that they look on its own preview.
-- **"Decisions logged"** in its description: a line for each row the PR adds to `docs/decisions.md`, its number first and then a colon, as in
-  `- 189: the cursor moves when a form is answered`. Or "None". The check `decisions logged` fails when a new row's number is missing or another
+- **"Decisions logged"** in its description: a line for each row the PR adds to `docs/decisions/<ticket>.md`, its number first and then a colon, as in
+  `- 467.1: the cursor moves when a form is answered`. Or "None". The check `decisions logged` fails when a new row's number is missing or another
   decision's is there, and its error names them. Numbers after the colon aren't read, nor is a line that starts with "None"; a list item or paragraph without a colon is read
-  whole, so "219 (218 is used by #558)" fails. Each row has its own number there: "189 to 191" fails. A row that the PR only changes may be named. Rows that only the batch
+  whole, so "219 (218 is used by #558)" fails. Each row has its own number there: "467.1 to 467.3" fails. A row that the PR only changes may be named. Rows that only the batch
   has aren't the PR's. It runs on each push and each edit of the description (`.github/workflows/pr-changed.yml`), so a corrected description needs no push. Edit it rather than
   run the check again, which reads the old one; an edit also starts a check that never ran, as when the PR was opened between two batches. Not on a
   batch PR, nor on one that mends a batch. GitHub doesn't require it: a high-risk PR shows it in red, and can still be merged.
@@ -105,8 +105,8 @@ own way:
   still have your first version: delete the Neon branch `preview/pr-preview/<PR number>` and redeploy, which empties the preview of its test data. For the main
   schema, delete it in the project `helpdesk-main` only. For a region or workspace schema, delete it in all three projects, as
   `scripts/neon-preview-cleanup.sh` does: the list of workspaces is in `helpdesk-main`, and a list without its databases fails every build.
-- **`docs/decisions.md`**: keep both rows. The batch's keep their numbers, yours take the next free ones, and so do the PR's description and any
-  comment, test or rule that cites them.
+- **`docs/decisions.md`**, in a PR that still adds rows to its table: take the batch's table as it is, and move your rows to your ticket's own file
+  (the top of `docs/decisions.md` says how). Give the new numbers to the PR's description and any comment, test or rule that cites them.
 
 Then run the checks (`CLAUDE.md`, "Commands"), with the tests of every file that had a conflict, and push with `--force-with-lease`. The conflict is settled when
 CI passes, and the PR's diff against the batch shows only your ticket.
