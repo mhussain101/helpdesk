@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { FAILED } from "./batch/github.mts";
 import { TOLD_OTHERWISE, WATCHED } from "./batch/workflow-news.mts";
 
 const folder = path.join(import.meta.dirname, "../.github/workflows");
@@ -59,12 +60,19 @@ describe("workflows on a public repository", () => {
   });
 
   it("starts the batch automation after a workflow that it only watches when that failed, and after the others each time", () => {
-    const text = condition(jobs("batch.yml")[0].job).replace(/^(>- )?\$\{\{ | \}\}$/g, "");
-    const starts = (name: string, conclusion: string, from = "o/r") =>
-      new Function("github", "inputs", "contains", "fromJSON", `return ${text}`)(
-        { event_name: "workflow_run", repository: "o/r", event: { workflow_run: { name, conclusion, head_repository: { full_name: from } } } },
-        {}, (list: string[], one: string) => list.includes(one), JSON.parse,
-      );
+    const bare = (text: string) => text.replace(/\s+/g, " ").replace(/^\s*(>- )?\$\{\{ | \}\}\s*$/g, "");
+    const group = code("batch.yml").match(/^concurrency:\n {2}group: ([\s\S]*?)\n {2}cancel-in-progress: false$/m)![1];
+    const starts = (name: string, conclusion: string, from = "o/r"): boolean => {
+      const [runs, runsIn] = [condition(jobs("batch.yml")[0].job), group].map((text) =>
+        new Function("github", "inputs", "contains", "fromJSON", `return ${bare(text)}`)(
+          { event_name: "workflow_run", repository: "o/r", run_id: "its own", event: { workflow_run: { name, conclusion, head_repository: { full_name: from } } } },
+          {}, (list: string[], one: string) => list.includes(one), JSON.parse,
+        ));
+      // One that does nothing would otherwise cancel one that waits: GitHub puts a run in its group before it reads the job's "if".
+      expect(runsIn).toBe(runs ? "batch" : "its own");
+      return runs;
+    };
+    expect(FAILED).toEqual(["failure", "timed_out", "startup_failure"]);
     for (const name of Object.keys(WATCHED)) {
       expect(["failure", "timed_out", "startup_failure", "success", "skipped", "cancelled"].map((conclusion) => starts(name, conclusion)), name).toEqual([true, true, true, false, false, false]);
       expect(starts(name, "failure", "stranger/r")).toBe(false);

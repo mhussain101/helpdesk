@@ -170,7 +170,7 @@ The Action also tells the owner in Slack what happened and the one thing to do n
   delete it: without it, Slack starts afresh and isn't told of what there is by then. What Slack didn't take is tried again on
   each run, for as long as it is still so: what is over by then isn't sent.
 - **A new workflow** goes in one of the two lists in `scripts/batch/workflow-news.mts`, and in `batch.yml` if it is watched: a test checks it. A failed
-  workflow is told once, until it has worked again.
+  workflow is told once, until it has worked again, and not if that began over a day ago. Nothing tells when "Batch" itself can't get as far as its script.
 - **Nothing waits for it.** With Slack down, or `SLACK_WEBHOOK_URL` missing, the batches carry on.
 - GitHub doesn't say when a PR gets a conflict, so that can come half an hour late, as can "still fails" and what is about planning.
 

@@ -67,18 +67,16 @@ it("knows a run by the commit it is on, or by how its name ends", async () => {
   expect(await running({ head_sha: "abc", status: "action_required" })).toBe(false);
 });
 
-it("goes by a workflow's newest run that ended with an answer, and never by a fork's", async () => {
-  const ended = (conclusion: string, more: object = {}) => ({
-    conclusion, html_url: `https://github.test/${conclusion}`, updated_at: "2027-01-02T01:18:12Z", head_repository: { full_name: "o/r" }, ...more,
-  });
-  const last = (...list: object[]) => answering({ "GET actions/workflows/a.yml/runs": { workflow_runs: list } }).github.lastRun("a.yml");
-  const failed = { failed: true, url: "https://github.test/failure", at: new Date("2027-01-02T01:18:12Z") };
-  expect(await last()).toBeNull();
-  expect(await last(ended("skipped"), ended("cancelled"), ended("action_required"), ended("failure"), ended("success"))).toEqual(failed);
-  expect(await last(ended("success"), ended("failure"))).toMatchObject({ failed: false });
-  expect(await last(ended("timed_out"))).toMatchObject({ failed: true });
-  expect(await last(ended("startup_failure"))).toMatchObject({ failed: true });
-  expect(await last(ended("success", { head_repository: { full_name: "stranger/r" } }), ended("success", { head_repository: null }), ended("failure"))).toEqual(failed);
+it("gives a workflow's runs that passed or failed, and never a fork's", async () => {
+  let id = 0;
+  const run = (conclusion: string, head_repository: object | null = { full_name: "o/r" }) => ({ id: ++id, conclusion, html_url: `https://github.test/${id}`, updated_at: "2027-01-02T01:18:12Z", head_repository });
+  const workflow_runs = [
+    ...["skipped", "cancelled", "action_required", "failure", "timed_out", "startup_failure", "success"].map((conclusion) => run(conclusion)),
+    run("failure", { full_name: "stranger/r" }), run("failure", null),
+  ];
+  const runs = await answering({ "GET actions/workflows/a.yml/runs": { workflow_runs } }).github.endedRuns("a.yml");
+  expect(runs.map(({ id, failed }) => [id, failed])).toEqual([[4, true], [5, true], [6, true], [7, false]]);
+  expect(runs[0]).toEqual({ id: 4, failed: true, url: "https://github.test/4", at: new Date("2027-01-02T01:18:12Z") });
 });
 
 it("assigns a PR to someone", async () => {

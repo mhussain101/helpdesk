@@ -27,9 +27,14 @@ on:
         type: boolean
         default: false
 
-# One at a time. GitHub keeps only the newest of those waiting, which is enough.
+# One at a time. GitHub keeps only the newest of those waiting, which is enough. A run that will do nothing, by the job's "if", has a group of
+# its own: it would cancel the one that waits. "Claude Code" ends with each comment, a stranger's too.
 concurrency:
-  group: ${{ inputs.slack_test && 'slack-test' || 'batch' }}
+  group: >-
+    ${{ inputs.slack_test && 'slack-test' || (github.event_name != 'workflow_run' ||
+    (github.event.workflow_run.head_repository.full_name == github.repository &&
+    (contains(fromJSON('["PR changed", "CI", "Claude Code Review", "Batch fix", "Production smoke test"]'), github.event.workflow_run.name) ||
+    contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)))) && 'batch' || github.run_id }}
   cancel-in-progress: false
 
 permissions: {}
