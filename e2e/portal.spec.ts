@@ -12,7 +12,8 @@ const heading = (page: Page, name: string) => page.getByRole("heading", { level:
 const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
 /** A real picture, so that the browser can draw it. */
 const onePixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-const requestMessages = (page: Page) => page.getByRole("list", { name: "Messages" }).getByRole("listitem");
+/** The messages themselves: the files under one are list items too. */
+const requestMessages = (page: Page) => page.getByRole("list", { name: "Messages" }).locator(":scope > li");
 
 /** A request that staff type in for this customer. */
 const requestOf = (email: string, subject: string, nameIfNew = "Tom Baker"): NewTicket => ({ subject, message: "It was due on Monday.", email, nameIfNew });
