@@ -17,7 +17,7 @@ import { searchWords } from "@/features/search/search-text";
 import type { TicketStatus } from "@/features/tickets/labels";
 import { place, type Placed } from "@/features/tickets/place";
 import { openForChange, solvedByItsCustomer, statusMovedAt } from "@/features/tickets/ticket-change";
-import { messageInput, subjectInput } from "@/features/tickets/tickets";
+import { messageInput, subjectInput } from "@/features/tickets/new-ticket";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";

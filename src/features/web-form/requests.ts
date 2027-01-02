@@ -18,7 +18,7 @@ import { heldAsSuspended, lockHeld, placeHeld } from "@/features/held-messages/h
 import { parseNames } from "@/features/onboarding/onboarding";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { messageInput, subjectInput } from "@/features/tickets/tickets";
+import { messageInput, subjectInput } from "@/features/tickets/new-ticket";
 import { lateConfirmEmails, recordAgain, recordConfirm, send, type CustomerEmail, type MailService, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "./bot-check";

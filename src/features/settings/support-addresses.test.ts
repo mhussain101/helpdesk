@@ -5,7 +5,7 @@ import type { RegionDbs } from "@/db/client";
 import { customer, emailCount, forwardingTest, heldMessage, message, settings, supportAddress, ticket } from "@/db/workspace-schema";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { addCc, removeCc } from "@/features/tickets/ccs";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { acme as acmeDb, bolt as boltDb, cleanAcmeEachTest, main, regionDbs } from "@/test/acme";

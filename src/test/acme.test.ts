@@ -8,7 +8,7 @@ import { claimedDomain, webFormSendByIp } from "@/db/schema";
 import * as workspaceSchema from "@/db/workspace-schema";
 import { customer, emailCount, session, settings, ticket, ticketEvent, unprovenDomain, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { createTicket } from "@/features/tickets/tickets";
+import { createTicket } from "@/features/tickets/new-ticket";
 import { ACME, acme, bolt, cleanAcme, cleanAcmeEachTest, regionDbs, staff, workspaces } from "./acme";
 
 const at = new Date("2027-01-02T09:00:00Z");

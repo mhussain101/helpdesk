@@ -18,24 +18,14 @@ import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { fullPhone } from "@/lib/phone";
 import { asksForHeld, INBOX_SORTS, INBOX_STATUSES, inboxHref, inboxView, statusName, type InboxSearch, type InboxSort, type InboxStatus, type InboxView } from "./inbox-view";
 import { CAME, STATUS_LABELS, type CameBy } from "./labels";
-import {
-  canBeSpam,
-  canHaveCcs,
-  canStayAsCc,
-  deletedTicket,
-  getTicket,
-  inboxList,
-  otherTickets,
-  sampleToReply,
-  staffNames,
-  workspaceStaff,
-  type CustomerTicket,
-  type DeletedTicket,
-  type InboxList,
-  type OpenTicket,
-  type SampleToReply,
-  type StaffMember,
-} from "./tickets";
+import { canStayAsCc } from "./ccs";
+import { otherTickets, type CustomerTicket } from "./customer-tickets";
+import { deletedTicket, type DeletedTicket } from "./deleted-tickets";
+import { inboxList, type InboxList } from "./inbox-list";
+import { getTicket, type OpenTicket } from "./open-ticket";
+import { canBeSpam, canHaveCcs } from "./sample-ticket";
+import { sampleToReply, type SampleToReply } from "./sample-to-reply";
+import { staffNames, workspaceStaff, type StaffMember } from "./staff";
 
 /**
  * What the address asks for. id: the open ticket, if any; or customerId: the open customer; or heldId: the open held message.

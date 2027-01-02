@@ -8,7 +8,8 @@ import { HELD_REASON_LABELS, type OpenHeldMessage } from "@/features/held-messag
 import { historyWords, type HistoryEntry } from "@/features/tickets/history-words";
 import type { Names, TicketPageData } from "@/features/tickets/inbox-page";
 import { CAME, goneIn, type CameBy } from "@/features/tickets/labels";
-import { messageSender, ticketDate, ticketFiles, ticketTime, type ThreadMessage } from "@/features/tickets/tickets";
+import { messageSender, ticketFiles, type ThreadMessage } from "@/features/tickets/open-ticket";
+import { ticketDate, ticketTime } from "@/features/tickets/ticket-times";
 import { Composer } from "./composer";
 import { CustomerButton, type CustomerPanelProps } from "./customer-panel";
 import { DeliveryMark } from "./delivery-mark";

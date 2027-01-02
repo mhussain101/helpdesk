@@ -1,5 +1,5 @@
 // How the inbox's list is filtered and sorted (#89, baseline §1d, docs/DESIGN.md "The list pane"), and how that is
-// written in the URL, so a refresh or a copied link shows the same list. Kept apart from tickets.ts so the browser's
+// written in the URL, so a refresh or a copied link shows the same list. Kept apart from inbox-list.ts so the browser's
 // menus can use it without the database code.
 import { STATUS_LABELS } from "./labels";
 

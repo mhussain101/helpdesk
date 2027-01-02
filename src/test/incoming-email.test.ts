@@ -1,7 +1,7 @@
 // An email arriving, as tests have it (#473): the plain email becomes Tom Baker's ticket in Acme, and a test says only what is different.
 import { beforeEach, describe, expect, it } from "vitest";
 import { heldMessage, ticket } from "@/db/workspace-schema";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { acme, bolt, cleanAcmeEachTest } from "./acme";
 import { testSender, type TestSender } from "./customer-emails";
 import { testFileStore } from "./files";

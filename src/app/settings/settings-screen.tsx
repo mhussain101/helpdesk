@@ -22,7 +22,7 @@ import { ownDomain } from "@/features/settings/own-domain";
 import { supportAddresses } from "@/features/settings/support-addresses";
 import { workspaceSettings } from "@/features/settings/workspace-settings";
 import { addressDomain } from "@/features/tenancy/site";
-import { ticketTime } from "@/features/tickets/tickets";
+import { ticketTime } from "@/features/tickets/ticket-times";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { createDomainService } from "@/lib/domain-service";

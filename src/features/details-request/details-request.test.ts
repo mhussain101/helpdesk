@@ -8,7 +8,8 @@ import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer }
 import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
 import { addCc } from "@/features/tickets/ccs";
-import { changeCustomer, makeSampleTicket } from "@/features/tickets/tickets";
+import { makeSampleTicket } from "@/features/tickets/sample-ticket";
+import { changeCustomer } from "@/features/tickets/staff-changes";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";

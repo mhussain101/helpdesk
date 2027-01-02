@@ -5,8 +5,13 @@ import { customer, outgoingEmail, ticketCc } from "@/db/workspace-schema";
 import { suspendCustomer } from "@/features/customers/customers";
 import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { saveReply } from "@/test/replied-ticket";
-import { addCc, removeCc } from "./ccs";
-import { canStayAsCc, changeCustomer, createTicket, customerTickets, deleteTicket, getTicket, makeSampleTicket, otherTickets, type ChosenCustomer } from "./tickets";
+import { addCc, canStayAsCc, removeCc } from "./ccs";
+import { customerTickets, otherTickets } from "./customer-tickets";
+import { deleteTicket } from "./deleted-tickets";
+import { createTicket } from "./new-ticket";
+import { getTicket } from "./open-ticket";
+import { makeSampleTicket } from "./sample-ticket";
+import { changeCustomer, type ChosenCustomer } from "./staff-changes";
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 

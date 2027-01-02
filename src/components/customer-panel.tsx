@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type
 import { changeCustomerAction } from "@/features/tickets/actions";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import type { DetailsAsk } from "@/features/details-request/details-request";
-import type { CustomerErrors } from "@/features/tickets/tickets";
+import type { CustomerErrors } from "@/features/tickets/staff-changes";
 import { AskForDetails } from "./ask-for-details";
 import { SuspendedPill } from "./customer-suspension";
 import { TicketList, type ShownTicket } from "./customer-tickets";

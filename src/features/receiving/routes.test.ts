@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emailCount, heldMessage, message, outgoingEmail, supportAddress, ticket, user } from "@/db/workspace-schema";
 import { addSupportAddress, sendForwardingTest, supportAddresses } from "@/features/settings/support-addresses";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";

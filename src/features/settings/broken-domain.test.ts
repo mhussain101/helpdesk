@@ -8,7 +8,7 @@ import { emailCount, supportAddress, user } from "@/db/workspace-schema";
 import { emailsToday, recordReceipt, send, type Sender } from "@/features/customer-email/customer-email";
 import { handleCall } from "@/features/receiving/handle-call";
 import { forwardedTest } from "@/features/receiving/test-notices";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { UnverifiedSender } from "@/lib/hand-over";
 import type { Mail } from "@/lib/mailer";
 import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";

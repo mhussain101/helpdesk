@@ -9,7 +9,8 @@ import { storeHeldFiles, storingFiles, type NewFile } from "@/features/files/inc
 import { acme, cleanAcmeEachTest } from "@/test/acme";
 import { bytes, CONTENT, testFiles } from "@/test/files";
 import { place, type EmailMessage, type Message, type MessageFiles } from "./place";
-import { deleteTicket, getTicket } from "./tickets";
+import { deleteTicket } from "./deleted-tickets";
+import { getTicket } from "./open-ticket";
 
 const files = testFiles("w-acme");
 const priya = { staffId: "u-priya", role: "owner" };

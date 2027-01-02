@@ -6,7 +6,7 @@
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { changeTicketAction } from "@/features/tickets/actions";
 import { PRIORITY_LABELS, STATUS_LABELS, statusChoices, type TicketPriority, type TicketStatus } from "@/features/tickets/labels";
-import type { HeaderField } from "@/features/tickets/tickets";
+import type { HeaderField } from "@/features/tickets/ticket-change";
 import { DeleteButton, SpamButton } from "./deleted-ticket";
 import { Field, SelectField } from "./fields";
 import { Form } from "./form";

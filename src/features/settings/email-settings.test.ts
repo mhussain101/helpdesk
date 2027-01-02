@@ -1,7 +1,7 @@
 // Settings, Email (#153, baseline §1k) against real Postgres (PGlite, in memory): Acme's own database, and Bolt's, which must not change.
 import { describe, expect, it } from "vitest";
 import { settings } from "@/db/workspace-schema";
-import { createTicket } from "@/features/tickets/tickets";
+import { createTicket } from "@/features/tickets/new-ticket";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
 import { emailsIn } from "@/test/customer-emails";

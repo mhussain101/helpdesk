@@ -3,7 +3,10 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { outgoingEmail } from "@/db/workspace-schema";
-import { changeTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
+import { deleteTicket, restoreTicket } from "@/features/tickets/deleted-tickets";
+import { inboxList } from "@/features/tickets/inbox-list";
+import { getTicket, type OpenTicket } from "@/features/tickets/open-ticket";
+import { changeTicket } from "@/features/tickets/staff-changes";
 import { heldList } from "@/features/held-messages/held-messages";
 import { reopenItsTicket } from "@/features/receiving/bounces";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";

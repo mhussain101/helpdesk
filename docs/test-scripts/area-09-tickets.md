@@ -4,8 +4,8 @@ Release: R2 to R3b · Requirements: REQ-901 to REQ-911
 Creating a ticket, changing its status, priority, assignee and subject, and answering it with a reply or an internal note.
 The same rows are in the owner's test sheet, in the tab "Run – 09 Tickets", with the setup they start from.
 
-Integration tests check what nobody can see or make by hand. `src/features/tickets/tickets.test.ts`: numbers without gaps, also for two tickets made at once or one
-that fails part way; a create that fails leaves no customer behind; an assignee, priority or status that the page doesn't offer is refused and changes nothing;
+Integration tests check what nobody can see or make by hand. `new-ticket.test.ts` and `staff-changes.test.ts` in `src/features/tickets/`: numbers without gaps, also for two
+tickets made at once or one that fails part way; a create that fails leaves no customer behind; an assignee, priority or status that the page doesn't offer is refused and changes nothing;
 another workspace's ticket isn't found; two changes at the same moment each get their true "before"; a reply, its status and its history line are saved together or
 not at all; no change alters an earlier history line. `message-text.test.ts`: what becomes a link. `inbox-page.test.ts` (#311): what the inbox shows, what is open and
 where a held message's address goes once it is a ticket or gone.

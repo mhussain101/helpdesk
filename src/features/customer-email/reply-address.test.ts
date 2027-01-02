@@ -10,7 +10,7 @@ import { emailSettings } from "@/features/settings/email-settings";
 import { addOwnDomain, checkOwnDomain, ownDomain, removeOwnDomain } from "@/features/settings/own-domain";
 import { addSupportAddress, chooseReplyAddress, removeSupportAddress, sendForwardingTest, supportAddresses } from "@/features/settings/support-addresses";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { sendRequest } from "@/features/web-form/requests";
 import type { Mail } from "@/lib/mailer";
 import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";

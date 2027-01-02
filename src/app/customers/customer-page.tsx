@@ -13,7 +13,9 @@ import { loginLine, loginSince } from "@/features/customer-logins/customer-login
 import { customerForm, customerName, customerSince, customerTime, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { detailsAsk } from "@/features/details-request/details-request";
-import { customerTickets, ticketTime, type StaffMember } from "@/features/tickets/tickets";
+import { customerTickets } from "@/features/tickets/customer-tickets";
+import type { StaffMember } from "@/features/tickets/staff";
+import { ticketTime } from "@/features/tickets/ticket-times";
 import type { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { may } from "@/features/workspaces/permissions";
 import { countryFromHeaders, phoneCountries } from "@/lib/phone";

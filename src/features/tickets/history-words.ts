@@ -1,9 +1,9 @@
-// A history line's words (#310, TKT-02, owner 23 Dec 2026). ./ticket-change stores the lines, and getTicket (./tickets) gives them here
+// A history line's words (#310, TKT-02, owner 23 Dec 2026). ./ticket-change stores the lines, and getTicket (./open-ticket) gives them here
 // with people's names looked up. A new kind doesn't compile until it has its words here. They are words only: the inbox screen makes
 // the names and values bold and the ticket a link.
 import { CCS_MAX } from "@/db/workspace-schema";
 import { PRIORITY_LABELS, STATUS_LABELS, type CameBy } from "./labels";
-import type { ThreadEntry } from "./tickets";
+import type { ThreadEntry } from "./open-ticket";
 
 /** A history line as the ticket's thread has it: with what customers are called now, where ticket-change's HistoryLine has their IDs. */
 export type HistoryEntry = Exclude<ThreadEntry, { kind: "message" }>;

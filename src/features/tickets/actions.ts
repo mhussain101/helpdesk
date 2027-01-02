@@ -11,22 +11,10 @@ import { getMainDb } from "@/db/client";
 import { createFileStore } from "@/lib/file-store";
 import { addCc, removeCc } from "./ccs";
 import { newTicketValues } from "./new-ticket-values";
-import {
-  addMessage,
-  changeCustomer,
-  changeTicket,
-  createTicket,
-  deleteTicket,
-  restoreTicket,
-  workspaceStaff,
-  type ChosenCustomer,
-  type CustomerErrors,
-  type DeleteResult,
-  type NewMessage,
-  type NewTicketInput,
-  type TicketChange,
-  type TicketErrors,
-} from "./tickets";
+import { deleteTicket, restoreTicket, type DeleteResult } from "./deleted-tickets";
+import { createTicket, type NewTicketInput, type TicketErrors } from "./new-ticket";
+import { workspaceStaff } from "./staff";
+import { addMessage, changeCustomer, changeTicket, type ChosenCustomer, type CustomerErrors, type NewMessage, type TicketChange } from "./staff-changes";
 import { sendPlaced } from "./send-placed";
 import { markAsSpam, undoDelete } from "./spam";
 

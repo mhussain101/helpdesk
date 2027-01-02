@@ -184,7 +184,7 @@ export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id:
   if (!found) return { ok: false, status: 404 };
   if (isSampleCustomer(found.email)) return { ok: false, status: 400 };
   // Later than when any of their tickets was deleted, even in this same millisecond: the same time would mean that marking
-  // that ticket as spam suspended them (suspendedWith, src/features/tickets/tickets.ts), and its Undo would lift this.
+  // that ticket as spam suspended them (suspendedWith, src/features/tickets/deleted-tickets.ts), and its Undo would lift this.
   const lastDeleted = sql`(select max(${ticket.deletedAt}) from ${ticket} where ${ticket.customerId} = ${id})`;
   await db
     .update(customer)

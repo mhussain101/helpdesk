@@ -7,7 +7,7 @@ import { CcTag, RequestStatusBadge } from "@/components/ticket-marks";
 import { ButtonLink, Card } from "@/components/ui";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { openRequest, type RequestMessage } from "@/features/portal/requests";
-import { ticketTime } from "@/features/tickets/tickets";
+import { ticketTime } from "@/features/tickets/ticket-times";
 import { RequestSent } from "../request-sent";
 import { MarkAsSolved, SolvedLine } from "./mark-as-solved";
 import { ReplyForm } from "./reply-form";
