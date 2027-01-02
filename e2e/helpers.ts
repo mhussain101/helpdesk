@@ -38,8 +38,8 @@ export const shown = (page: Page, text: string) => page.getByText(text).filter({
 
 /** The verification link from the email captured for this address. */
 export async function linkFor(email: string): Promise<string> {
-  await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email)).toBe(true);
-  const mail = (await readCapturedEmails()).filter((m) => m.to === email).at(-1)!;
+  await expect.poll(async () => (await emailsTo(email)).length > 0).toBe(true);
+  const mail = (await emailsTo(email)).at(-1)!;
   return linkIn(mail);
 }
 

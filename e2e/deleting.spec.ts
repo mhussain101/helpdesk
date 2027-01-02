@@ -60,7 +60,6 @@ test("Delete takes a ticket away at once, and a bar says when it is gone for goo
   await expect(header.nth(0)).toHaveText("Edit");
   await expect(header.nth(1)).toHaveText("Mark as spam");
   await expect(header.nth(2)).toHaveText("Delete");
-  await page.mouse.move(0, 0);
   await expectOutlinedButton(deleteButton(page), colours.red);
   await deleteButton(page).hover();
   await expect(deleteButton(page)).toHaveCSS("background-color", "rgb(254, 226, 226)");
@@ -486,7 +485,6 @@ test("Deleted tickets lists what was deleted, the last first, and Restore brings
   expect((await when.boundingBox())!.height).toBeLessThan(24);
   await expect(inbox(page).getByText("Deleted tickets stay 30 days, then they're gone for good.")).toBeVisible();
   const restore = (subject: string, on = page) => rowOf(on, subject).getByRole("button", { name: "Restore" });
-  await page.mouse.move(0, 0);
   await expectOutlinedButton(restore("Broken lamp"), colours.violet);
   expect((await restore("Broken lamp").boundingBox())!.height).toBe(32);
 
@@ -645,7 +643,6 @@ test("the bar and Deleted tickets fit a narrow window, and follow dark mode", { 
   await expectOutlinedButton(restore, darkColours.violetText);
   await restore.click();
   await expect(title(page)).toHaveText("Broken lamp");
-  await page.mouse.move(0, 0);
   await expectOutlinedButton(deleteButton(page), "rgb(252, 165, 165)");
   await expectNothingLight(page);
   await deleteOpen(page, 2);
