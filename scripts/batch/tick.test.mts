@@ -38,7 +38,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   const slack: string[] = [];
   /** Issues the automation filed. */
   const filed: { title: string; body: string; labels: string[] }[] = [];
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, talk: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: "", slack: null as { problem: string; answered: boolean } | null };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, deletes: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: "", slack: null as { problem: string; answered: boolean } | null };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -114,7 +114,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     openComments: async (number) => at(number).asked ?? false,
     comments: async (number) => at(number)?.talk.map((c) => ({ ...c })) ?? (issueTalk.get(number) ?? []).map((body, i) => ({ id: number * 1_000_000 + i, body })),
     async deleteComment(id) {
-      if (!world.talk) throw new Error("GitHub answered 502");
+      if (!world.deletes) throw new Error("GitHub answered 502");
       issueTalk.get(Math.floor(id / 1_000_000))!.splice(id % 1_000_000, 1);
     },
     async comment(number, body) {
@@ -482,13 +482,30 @@ describe("a ticket's own labels", () => {
     w.mergeNow(w.ticket(110));
     await w.tick();
     expect(w.issueTalk.get(110)).toEqual(["Something else"]);
-    w.world.talk = false;
+    w.world.deletes = false;
     w.mergeNow(w.ticket(111));
     await w.tick();
-    w.world.talk = true;
+    w.world.deletes = true;
     await w.tick();
     expect(w.issueTalk.get(111)).toEqual([]);
     expect(w.issues.get(111)).toEqual(["merged-into-batch"]);
+  });
+
+  it("never bring a new comment about what an issue lacks, as a stranger may have opened it, and take an old one away when it is taken out", async () => {
+    const w = setUp();
+    const batch = w.openBatch();
+    const lacks = "It has 2 state labels.\n\n<!-- batch: missing -->";
+    w.issues.set(110, ["needs-info", "ready-for-agent"]).set(111, ["needs-info", "merged-into-batch"]).set(112, ["merged-into-batch"]);
+    w.issueTalk.set(111, [lacks]);
+    w.mergeNow(w.ticket(110));
+    for (const issue of [111, 112]) {
+      const out = w.ticket(issue);
+      w.mergeNow(out);
+      w.mergeNow(w.add({ head: `batch-revert/${issue}`, base: batch.head, automatic: true, body: `<!-- takes out PR ${out.number} -->` }));
+    }
+    await w.tick();
+    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["needs-info", "merged-into-batch"], 111: ["needs-info"], 112: [] });
+    expect([110, 111, 112].map((issue) => w.issueTalk.get(issue) ?? [])).toEqual([[], [], []]);
   });
 
   it("no longer say so once the ticket is taken out, or when the issue is open again after its batch", async () => {

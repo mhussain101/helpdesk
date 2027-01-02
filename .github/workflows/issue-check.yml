@@ -2,7 +2,8 @@
 # comment once nothing is missing. The rules are /tidy-issues' own (scripts/batch/issues.mts), without those about links, which
 # "Link issue relationships" makes at the same moment.
 # Only for issues that the owner, Claude or our own automation opened. It reads the issue's number here and the rest through the
-# API, never runs or quotes its text, and uses no model. What the "Batch" Action changes doesn't start it: that one sees to the comment itself.
+# API, never runs or quotes its text, and uses no model. What the "Batch" Action changes doesn't start it: that one deletes the comment itself
+# when it is no longer true.
 name: Issue check
 
 on:

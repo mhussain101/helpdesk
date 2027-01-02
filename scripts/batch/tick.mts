@@ -7,7 +7,7 @@ import { type Next, nextTicket } from "../claude-hooks/ticket-rules.mts";
 import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
 import { findIssueNews } from "./issue-news.mts";
-import { faultsOf, MERGED } from "./issues.mts";
+import { faultsOf, MERGED, missingFrom } from "./issues.mts";
 import {
   batchClosed, batchMerged, batchReady, batchStuck, called, ciFailed, ciStillFails, fixWaits, hasConflict, pullMerged, pullOpened, pullReady, suiteFailed,
   ticketTakenOut,
@@ -412,8 +412,10 @@ async function labelIssues({ github, log }: Context, { tickets }: InBatch): Prom
     const add = (merged.has(number) ? [MERGED] : []).filter((label) => !labels.includes(label));
     const remove = (merged.has(number) ? WAITING : [MERGED]).filter((label) => labels.includes(label));
     try {
-      // What this does starts no "Issue check". The comment first: once the labels are right, no later run would look at it.
-      if (merged.has(number) && add.length + remove.length > 0) await sayWhatIsMissing(github, { ...issue, labels: [...labels.filter((label) => !remove.includes(label)), ...add] });
+      // What this does starts no "Issue check", so a comment that is then no longer true goes here. A new one is never made here: a stranger
+      // may have opened the issue. The comment first: once the labels are right, no later run would look at it.
+      const after = { ...issue, labels: [...labels.filter((label) => !remove.includes(label)), ...add] };
+      if (add.length + remove.length > 0 && missingFrom(after).length === 0) await sayWhatIsMissing(github, after);
       await github.setLabels(number, add, remove);
     } catch (error) {
       log(`Couldn't label issue ${number}: ${error}`);
