@@ -529,10 +529,12 @@ Preconditions: TC-1234 done, in Window 2
 
 Steps:
 1. Click "Sign in"
-2. Sign in with you+s1 and its password
+2. Click "Sign in here", after "Agent?" near the bottom
+3. Sign in with you+s1 and its password
 
-Expected: Step 1, on screen: the page "Sign in". The address is https://qa-settings.chatnow.help/sign-in.
-Step 2, on screen: the inbox of qa-settings.
+Expected: Step 1, on screen: the customers' page "Sign in", with "QA Settings" at the top left. The address is https://qa-settings.chatnow.help/portal/sign-in.
+Step 2, on screen: the page "Sign in" for staff. The address is https://qa-settings.chatnow.help/sign-in.
+Step 3, on screen: the inbox of qa-settings.
 
 ## TC-1236 — Staff who are signed in get their inbox instead of the page
 Type: Playwright
@@ -1339,8 +1341,8 @@ Preconditions: A preview (its address is in a pull request). On it, sign up for 
 Steps:
 1. In the private window, open the preview's address
 2. Click "Sign in", type qa-one as Subdomain and click "Continue". Open the preview's address again, and click "Contact us"
-3. Click "Sign in", then "Use another subdomain". Type qa-two, click "Continue", and open the preview's address again
-4. Click "Sign in", sign in with you+s5, and open the preview's address again
+3. Click "Sign in", then "Sign in here" near the bottom, then "Use another subdomain". Type qa-two, click "Continue", and open the preview's address again
+4. Click "Sign in", then "Sign in here", sign in with you+s5, and open the preview's address again
 
 Expected: Step 1, on screen: the page "ChatNow", with "Create your helpdesk".
 Step 2, on screen: the title "QA One" with "How can we help?", then "Contact QA One".

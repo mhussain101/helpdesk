@@ -7,13 +7,13 @@ import {
   addCustomer, anotherOwner, colours, customersList, darkColours, emailsTo, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
   expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, saveChanges, shown, signIn, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
+import { signInLink } from "./customer-login";
 import { inbox, rows, sampleRowStart } from "./inbox-list";
 import { ticketOn } from "./open-ticket";
 import { phoneField } from "./phone-field";
 
 // The business's page: area 12 of the test pack, docs/test-scripts/area-12-….md. Its form is area 13's, further down.
 const contactUs = (page: Page) => page.getByRole("link", { name: "Contact us" });
-const staffSignIn = (page: Page) => page.getByRole("link", { name: "Sign in" });
 const chatNow = (page: Page) => page.getByRole("contentinfo").getByRole("link", { name: "ChatNow" });
 
 /** The page of the business with this name, which its tab gives too. */
@@ -45,10 +45,10 @@ test("a subdomain opens the business's own page for a visitor, and the inbox for
   await expect(visitor.getByRole("img", { name: "ChatNow" })).toHaveCount(0);
   await expect(visitor.getByText("How can we help?", { exact: true })).toHaveCSS("color", colours.grey);
   await expect(contactUs(visitor)).toHaveCSS("background-color", colours.violet);
-  await expect(staffSignIn(visitor)).toHaveCSS("border-top-color", colours.violet);
+  await expect(signInLink(visitor)).toHaveCSS("border-top-color", colours.violet);
   await expect(chatNow(visitor)).toHaveCSS("color", colours.violet);
   await expect(chatNow(visitor)).toHaveCSS("text-decoration-line", "underline");
-  const signInBox = (await staffSignIn(visitor).boundingBox())!;
+  const signInBox = (await signInLink(visitor).boundingBox())!;
   expect(signInBox.x + signInBox.width).toBeGreaterThan(visitor.viewportSize()!.width - 40);
   expect(signInBox.y).toBeLessThan(40);
 
@@ -59,8 +59,10 @@ test("a subdomain opens the business's own page for a visitor, and the inbox for
   await visitor.getByRole("banner").getByRole("link", { name: "Smoke Test Co" }).click();
   await expectBusinessPage(visitor, "Smoke Test Co");
 
-  // Staff sign in from it. From then on they get their inbox there, until they sign out.
-  await staffSignIn(visitor).click();
+  // Staff sign in from it, by way of the customers' sign-in page. From then on they get their inbox there, until they sign out.
+  await signInLink(visitor).click();
+  await expect(visitor).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+  await visitor.getByRole("link", { name: "Sign in here" }).click();
   await expect(visitor).toHaveURL(`${site(subdomain)}/sign-in`);
   await signIn(visitor, email);
   await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
@@ -113,7 +115,7 @@ test("the business's page shows a new name, however long, and never as HTML", { 
     const title = (await visitor.getByRole("heading", { level: 1 }).boundingBox())!;
     expect(title.x).toBeGreaterThanOrEqual(16);
     expect(title.x + title.width).toBeLessThanOrEqual(304);
-    expect((await staffSignIn(visitor).boundingBox())!.y).toBeLessThan(title.y);
+    expect((await signInLink(visitor).boundingBox())!.y).toBeLessThan(title.y);
     expect((await contactUs(visitor).boundingBox())!.y).toBeGreaterThan(title.y + title.height);
     await expectFits(visitor);
   }
@@ -150,12 +152,12 @@ test("the business's page follows the device's dark mode, fits 320 px and works 
   await expect(visitor.getByText("How can we help?", { exact: true })).toHaveCSS("color", darkColours.grey);
   await expect(contactUs(visitor)).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(contactUs(visitor)).toHaveCSS("background-color", "rgb(124, 58, 237)");
-  for (const violet of [staffSignIn(visitor), chatNow(visitor)]) await expect(violet).toHaveCSS("color", darkColours.violetText);
+  for (const violet of [signInLink(visitor), chatNow(visitor)]) await expect(violet).toHaveCSS("color", darkColours.violetText);
   await expectNoLightBox(visitor);
 
   // 320 px wide is what 200% zoom leaves of a 640 px window: all of it fits, and each link is big enough to press.
   await visitor.setViewportSize({ width: 320, height: 640 });
-  for (const link of [staffSignIn(visitor), contactUs(visitor), chatNow(visitor)]) {
+  for (const link of [signInLink(visitor), contactUs(visitor), chatNow(visitor)]) {
     await expect(link).toBeInViewport({ ratio: 1 });
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
@@ -167,7 +169,7 @@ test("the business's page follows the device's dark mode, fits 320 px and works 
   await expectBusinessPage(visitor, "Smoke Test Co");
   // Nothing else on the page can be a stop.
   await expect(visitor.locator("a, button, input").filter({ visible: true })).toHaveText(["Sign in", "Contact us", "ChatNow"]);
-  const stops = [staffSignIn(visitor), contactUs(visitor), chatNow(visitor)];
+  const stops = [signInLink(visitor), contactUs(visitor), chatNow(visitor)];
   for (const link of stops) {
     if (link === stops[0]) await tabTo(link);
     else await visitor.keyboard.press("Tab");
@@ -248,7 +250,7 @@ test("the web form asks for what the business needs, and opens for staff too, bu
   await expectWhiteCard(visitor);
   await expect(visitor.getByRole("banner").getByRole("link")).toHaveText(["Smoke Test Co", "Sign in"]);
   const choose = visitor.getByRole("button", { name: "Choose files" });
-  for (const edged of [staffSignIn(visitor), choose]) await expect(edged).toHaveCSS("border-top-color", colours.violet);
+  for (const edged of [signInLink(visitor), choose]) await expect(edged).toHaveCSS("border-top-color", colours.violet);
   await expect(sendButton(visitor)).toHaveCSS("background-color", colours.violet);
   await expect(chatNow(visitor)).toBeVisible();
   await expect(visitor.getByRole("img", { name: "ChatNow" })).toHaveCount(0);
@@ -741,7 +743,7 @@ test("the web form's pages follow the device's dark mode and fit a window 320 px
     await expect(visitor.locator("body")).toHaveCSS("background-color", darkColours.page);
     await expect(title(visitor)).toHaveCSS("color", darkColours.ink);
     await expect(visitor.getByRole("main").locator("> div").first()).toHaveCSS("background-color", darkColours.card);
-    for (const violet of [staffSignIn(visitor), chatNow(visitor)]) await expect(violet).toHaveCSS("color", darkColours.violetText);
+    for (const violet of [signInLink(visitor), chatNow(visitor)]) await expect(violet).toHaveCSS("color", darkColours.violetText);
     await expectNoLightBox(visitor);
     await visitor.setViewportSize({ width: 320, height: 640 });
     for (const part of parts) {

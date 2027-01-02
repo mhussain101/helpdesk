@@ -120,7 +120,8 @@ By hand because: <what no browser test can check>
   on chatnow.help first asks for the subdomain, then opens that workspace's sign-in page. A preview has no
   subdomains: there "Sign in" asks for the subdomain once and the browser remembers it, so the workspace opens on the
   preview's own address. To sign in to another workspace in that browser, click "Use another subdomain" on its
-  sign-in page, or use a private window. "Open sign-in" in a case means this, at the case's own workspace. While a
+  sign-in page, or use a private window. "Sign in" on a workspace's own page is for its customers (#491): staff click "Sign in here" on
+  the page it opens. "Open sign-in" in a case means this, at the case's own workspace. While a
   preview remembers a workspace, its own address opens that workspace's page (#141): use a private window for ChatNow's
   landing page.
 - **Data region** (#213): sign-up selects it from your country, which only Vercel knows. With the app running locally,

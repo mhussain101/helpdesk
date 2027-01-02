@@ -5,8 +5,7 @@ Release: R3 · Requirements: baseline §1k, portal "Customer logins", DESIGN "Re
 signed in, with a round button with their initials at the top right of every customer page. It stands apart from staff logins: one
 browser can hold both, and signing out of one leaves the other.
 
-Until later tickets: "Sign in" on the business's page is still for agents, so the customer pages are reached by typing their address.
-Signing in, and the link opened in another browser: `480-customer-sign-in.md`.
+"Sign in" on the business's page leads to these pages: `491-sign-in-for-customers.md`. Signing in, and the link opened in another browser: `480-customer-sign-in.md`.
 
 An address that already has a login: `489-already-has-a-login.md`.
 

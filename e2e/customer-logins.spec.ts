@@ -1,11 +1,9 @@
 // Customers' logins at a business's subdomain (#479), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { askForLogin, customerLinkFor, customerPassword, customerResetLinkFor, fillInSignUp, menuOf, phone, submitSignUp } from "./customer-login";
+import { askForLogin, customerLinkFor, customerPassword, customerResetLinkFor, fillInSignUp, menuOf, phone, signInLink, submitSignUp } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
 import { colours, emailsTo, expectAboveEmail, expectFits, expectRedMessage, expectRefused, linkIn, otherBrowser, signIn, signOutFromInbox, site } from "./helpers";
-
-const signInLink = (page: Page) => page.getByRole("banner").getByRole("link", { name: "Sign in" });
 
 test("a customer signs up, is signed in by the emailed link, and signs out", { tag: "@TC-479-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
@@ -75,6 +73,24 @@ async function expectVerifiedSignIn(page: Page, email: string) {
   await expect(page.getByRole("status").getByText("Email address verified")).toBeVisible();
   await expect(page.getByRole("main").getByLabel("Email")).toHaveValue(email);
 }
+
+test("Sign in on a business's pages opens the customers' sign-in page, which leads agents on to theirs", { tag: "@TC-491-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const { email, subdomain } = await startHelpdesk(page, { owner: "customer-way-in", width: 1440 });
+  const visitor = await otherBrowser(browser, phone);
+  for (const path of ["/contact", "/"]) {
+    await visitor.goto(`${site(subdomain)}${path}`);
+    await signInLink(visitor).click();
+    await expect(visitor).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+    await expect(visitor).toHaveTitle("Sign in · Smoke Test Co");
+  }
+
+  // An agent goes on to their own page from there, and into the inbox as ever.
+  await visitor.getByRole("main").getByRole("link", { name: "Sign in here" }).click();
+  await expect(visitor).toHaveURL(`${site(subdomain)}/sign-in`);
+  await expect(visitor).toHaveTitle("Sign in · ChatNow");
+  await signIn(visitor, email);
+  await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+});
 
 test("a customer signs in on a sign-in page of their own", { tag: "@TC-480-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);

@@ -9,6 +9,9 @@ export const customerPassword = "customers-horse-1";
 /** The menu of the customer who is signed in, at the top right. */
 export const menuOf = (page: Page, name: string) => page.getByRole("button", { name: `Your menu: ${name}` });
 
+/** "Sign in" at the top right of a customer page, where nobody is signed in as a customer. */
+export const signInLink = (page: Page) => page.getByRole("banner").getByRole("link", { name: "Sign in" });
+
 /** Fills in the customer sign-up that is open. */
 export async function fillInSignUp(page: Page, { firstName, surname, email, password }: { firstName: string; surname: string; email: string; password: string }) {
   const main = page.getByRole("main");
