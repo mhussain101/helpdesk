@@ -158,10 +158,10 @@ from and what it replaced: `docs/requirements/archive/`.
   page"), 5 presses an hour that would send an email, counted for each workspace by itself, then "That's too many tries
   for now. Try again in an hour." [owner, 1 Jan 2027, #458]
 - **Forgot password per IP address**: at most 5 presses an hour, counted for each workspace by itself, in its own
-  database, then "That's too many tries for now. Try again in an hour." and nothing is sent. Unlike "Send the email
-  again", every press with a valid email counts, whether or not there is a login and whether or not an email goes. The
-  staff page has the same limit and counts apart: presses on one never shut the other (`sign-in.md`, "Limits per IP
-  address"). [owner, 2 Jan 2027, #555]
+  database, then "That's too many tries for now. Try again in an hour." and nothing is sent. [owner, 2 Jan 2027, #555]
+  Unlike "Send the email again", every press with a valid email counts, whether or not there is a login and whether or
+  not an email goes. The staff page has the same limit and counts apart: presses on one never shut the other
+  (`sign-in.md`, "Limits per IP address"). [#555]
 - **A suspended customer is never emailed about their login** either: the 3b rule has no exception
   (`web-form-and-held.md`, "Suspending"). The pages look the same to them and nothing is sent. One who has a login still
   signs in with the password they have. [owner, 1 Jan 2027, #458] Nor is the sample customer, whose address gets no mail

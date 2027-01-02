@@ -57,7 +57,7 @@ export function ResendButton({ initial, bounced }: { initial: ResendState; bounc
   );
 }
 
-/** The holding page's per-IP limit (#45, D87), on this button and on the change-email page. */
+/** A limit of presses an hour per IP address: the holding page's, on this button and on the change-email page (#45, D87), and Forgot password's (#555). */
 export function TooManyTries() {
   return (
     <Notice tone="danger" role="alert">

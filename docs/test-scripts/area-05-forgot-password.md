@@ -435,7 +435,7 @@ Not there: a "New password" field.
 Type: Playwright
 Playwright: a password reset is emailed once a minute, only the newest link works, and a refused form puts the cursor in its field
 
-Preconditions: A minute or more since your last reset email
+Preconditions: A minute or more since your last reset email. At most 3 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. Ask for a link on the Forgot password page
@@ -451,7 +451,7 @@ Step 4, on screen: the title "Choose a new password" and an empty "New password"
 Type: Playwright
 Playwright: a password reset is emailed once a minute, only the newest link works, and a refused form puts the cursor in its field
 
-Preconditions: A minute or more since your last reset email. Note how many "Reset your password" emails you have
+Preconditions: A minute or more since your last reset email. Note how many "Reset your password" emails you have. At most 3 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. Ask for a link on the Forgot password page
@@ -465,7 +465,7 @@ Step 3, email: exactly one more "Reset your password" email than before. Its lin
 Type: Manual only
 By hand because: The link has to be an hour old.
 
-Preconditions: A minute or more since your last reset email
+Preconditions: A minute or more since your last reset email. At most 4 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. Ask for a new link on the Forgot password page and note the time
@@ -496,7 +496,7 @@ Step 3, on screen: the title "Forgot password", with an empty "Email" field and 
 Type: Playwright
 Playwright: five wrong passwords lock the account, even against the right password, until a password reset
 
-Preconditions: TC-530 done less than 15 minutes ago. A minute or more since your last reset email
+Preconditions: TC-530 done less than 15 minutes ago. A minute or more since your last reset email. At most 4 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. Type your email and click "Send link"
@@ -512,7 +512,7 @@ Not there: the red box about the locked account.
 Type: Manual only
 By hand because: How it looks on a real phone.
 
-Preconditions: A phone in light mode. A new reset link, asked for a minute or more after the last one
+Preconditions: A phone in light mode. A new reset link, asked for a minute or more after the last one. At most 4 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. On the phone, go to https://qa-reset.chatnow.help/forgot-password
@@ -526,7 +526,7 @@ On both: nothing is cut off, nothing overlaps and the page doesn't move sideways
 Type: Playwright
 Playwright: the keyboard alone asks for a reset link, and both pages follow the device's dark mode
 
-Preconditions: Phone or computer switched to dark mode. A new reset link, asked for a minute or more after the last one
+Preconditions: Phone or computer switched to dark mode. A new reset link, asked for a minute or more after the last one. At most 4 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. Go to https://qa-reset.chatnow.help/forgot-password
@@ -545,7 +545,7 @@ Not there: any white or light-coloured box.
 Type: Playwright
 Playwright: the keyboard alone asks for a reset link, and both pages follow the device's dark mode
 
-Preconditions: A computer. Forgot password page, freshly reloaded. A minute or more since your last reset email
+Preconditions: A computer. Forgot password page, freshly reloaded. A minute or more since your last reset email. At most 4 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. Press Tab until "Email" is outlined, and type your email
@@ -559,7 +559,7 @@ Step 3, message: "If an account exists for that email, we've sent a link.", unde
 Type: Manual only
 By hand because: A real password manager.
 
-Preconditions: A browser with a password manager, such as Safari's or 1Password. A new reset link, asked for a minute or more after the last one
+Preconditions: A browser with a password manager, such as Safari's or 1Password. A new reset link, asked for a minute or more after the last one. At most 4 links asked for from this internet connection in the last hour, as the sixth is refused: after more, use another one, such as a phone's mobile data
 
 Steps:
 1. Open the emailed link
