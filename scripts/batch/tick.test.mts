@@ -690,6 +690,36 @@ describe("a ticket's acceptance criteria", () => {
     expect(textNow()).toBe(text("x", "x"));
   });
 
+  it("stay ticked when another PR for the ticket is still in the batch, apart from those that one leaves open", async () => {
+    const { w, batch, textNow } = withIssue();
+    const first = w.ticket(110);
+    await w.tick();
+    const second = w.ticket(110, { body: "## Criteria not met\n\n- 2: later" });
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+    takeOut(w, batch, first);
+    await w.tick();
+    expect(textNow()).toBe(text("x", " "));
+    w.mergeNow(w.add({ head: "batch-revert/2", base: batch.head, automatic: true, body: `<!-- takes out PR ${second.number} -->` }));
+    await w.tick();
+    expect(textNow()).toBe(text(" ", " "));
+  });
+
+  it("stay ticked when the ticket comes back while GitHub refuses to untick them", async () => {
+    const { w, batch, textNow } = withIssue();
+    const out = w.ticket(110);
+    await w.tick();
+    takeOut(w, batch, out);
+    w.world.badIssue = 110;
+    await w.tick();
+    w.ticket(110);
+    await w.tick();
+    w.world.badIssue = 0;
+    await w.tick();
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+  });
+
   it("are left as a person puts them afterwards", async () => {
     const { w, batch, textNow } = withIssue();
     const out = w.ticket(110);
