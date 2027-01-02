@@ -5,12 +5,12 @@ import type { SourceFile } from "./test-scripts.mts";
 
 /**
  * Names that two files still define, until their ticket moves them (#459). This list only gets shorter: a helper moved to its
- * driver comes off it, and nothing goes on it. `parcel` is two different things, for which the spec has no driver: rename one (decision 192).
+ * driver comes off it, and nothing goes on it.
  */
 export const notYetMoved = [
-  "NewTicket", "bar", "box", "chooseStatus", "country", "createTicket", "emailsTo", "expectNoLightBox", "expectOutlined", "inbox", "inboxList",
-  "line", "menu", "newTicket", "nothingOpen", "number", "open", "openTicket", "parcel", "rowOf", "rows", "sampleRow", "saveChanges", "sortButton",
-  "statusButton", "suspend", "thread", "ticketOn", "time", "title", "undo",
+  "bar", "box", "chooseStatus", "country", "createTicket", "emailsTo", "expectNoLightBox", "expectOutlined", "inbox", "inboxList", "line", "menu",
+  "nothingOpen", "number", "open", "openTicket", "rowOf", "rows", "sampleRow", "saveChanges", "sortButton", "statusButton", "suspend", "thread",
+  "ticketOn", "time", "title", "undo",
 ];
 
 /** "a, b and c" */

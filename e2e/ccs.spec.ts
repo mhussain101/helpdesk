@@ -6,6 +6,7 @@ import {
   addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName,
   openAccountMenu, openHere, otherBrowser, sampleSubject, signUp, tabTo, toastsOn, verify,
 } from "./helpers";
+import { typeInTicket } from "./new-ticket-sheet";
 
 const newCustomerHint = "New customer: they're added when you add the CC.";
 const inboxList = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
@@ -63,17 +64,8 @@ type OpenTicket = ReturnType<typeof ticketOn>;
 
 /** Makes a ticket from New ticket, for someone new, and gives it, open. */
 async function createTicket(page: Page, email: string, name: string, subject: string) {
-  await inboxList(page).getByRole("button", { name: "New ticket" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await sheet.getByLabel("Customer email").fill(email);
-  await sheet.getByLabel("Customer name").fill(name);
-  await sheet.getByLabel("Subject").fill(subject);
-  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
-  await sheet.getByRole("button", { name: "Create ticket" }).click();
-  await expect(sheet).toHaveCount(0);
-  const made = ticketOn(page, subject);
-  await expect(made.ticket).toBeVisible();
-  return made;
+  await typeInTicket(page, { email, name, subject, message: "It was due on Monday." });
+  return ticketOn(page, subject);
 }
 
 /** Opens a ticket from the inbox, read again first. */
