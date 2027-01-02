@@ -1,7 +1,7 @@
 // An email that was delivered (#250, EML-03) against real Postgres: PGlite in memory, with a mail service that takes every
 // email and gives each its own ID.
 import { beforeEach, describe, expect, it } from "vitest";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { acme, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { repliedTicket } from "@/test/replied-ticket";

@@ -3,7 +3,8 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
-import { deleteTicket, getTicket } from "@/features/tickets/tickets";
+import { deleteTicket } from "@/features/tickets/deleted-tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { confirmRequest, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { send } from "@/features/customer-email/customer-email";
 import { acme, bolt, cleanAcmeEachTest, regionDb } from "@/test/acme";

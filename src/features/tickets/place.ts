@@ -13,7 +13,8 @@ import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import type { Person } from "@/lib/mailer";
 import { copyIn } from "./ccs";
 import type { MadeTicket } from "./ticket-change";
-import { addCustomerReply, answeredTicket, insertTicket, type Answering } from "./tickets";
+import { addCustomerReply, answeredTicket, type Answering } from "./email-answers";
+import { insertTicket } from "./new-ticket";
 
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
 

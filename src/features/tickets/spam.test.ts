@@ -9,7 +9,12 @@ import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
 import { testFiles } from "@/test/files";
 import { emailArrives } from "@/test/incoming-email";
 import { markAsSpam, undoDelete } from "./spam";
-import { changeCustomer, changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
+import { deletedTicket, deleteTicket, restoreTicket } from "./deleted-tickets";
+import { inboxList } from "./inbox-list";
+import { createTicket } from "./new-ticket";
+import { getTicket } from "./open-ticket";
+import { makeSampleTicket } from "./sample-ticket";
+import { changeCustomer, changeTicket } from "./staff-changes";
 
 const files = testFiles("w-acme");
 

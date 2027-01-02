@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { unfinishedSignUp } from "@/db/schema";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { signUpOwner } from "@/features/auth/sign-up";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { readWebhook, type WebhookCall } from "@/lib/mail-service";
 import { acme, cleanAcme, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, delivered } from "@/test/amazon";

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { deleteTicketAction, markAsSpamAction, restoreTicketAction, undoDeleteAction } from "@/features/tickets/actions";
 import { goneIn } from "@/features/tickets/labels";
-import type { DeletedTicket } from "@/features/tickets/tickets";
+import type { DeletedTicket } from "@/features/tickets/deleted-tickets";
 import { Button } from "./ui";
 import { useOnce } from "./use-once";
 

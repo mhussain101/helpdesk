@@ -7,7 +7,7 @@ import { heldFile, heldMessage, ticket } from "@/db/workspace-schema";
 import { suspendCustomer } from "@/features/customers/customers";
 import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import type { Mail } from "@/lib/mailer";
 import { acme, cleanAcmeEachTest, main, PRIYA, regionDb } from "@/test/acme";
 import { testChatNowMail } from "@/test/chatnow-emails";

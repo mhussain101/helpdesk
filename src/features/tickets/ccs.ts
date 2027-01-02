@@ -10,7 +10,7 @@ import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
 import type { Person } from "@/lib/mailer";
 import { keptOffCcs, openForChange, REFUSED, type MadeTicket } from "./ticket-change";
-import { canHaveCcs } from "./tickets";
+import { canHaveCcs } from "./sample-ticket";
 
 /** 400: a ticket that can't have CCs. 404: no such ticket here. 410: it is deleted. */
 type Refusal = { ok: false; status: 400 | 404 | 410 };
@@ -86,6 +86,23 @@ export async function removeCc(db: WorkspaceDb, by: { staffId: string }, id: str
     if (removed.length > 0) await (await open.change()).line({ kind: "cc_removed", cc: customerId, by });
     return { ok: true as const };
   });
+}
+
+/** Whose addresses are the helpdesk's own: the main database, and the workspace. */
+export type Helpdesk = { main: MainDb; workspace: { slug: string; region: string } };
+
+/**
+ * Whether the ticket's customer can stay on it as a CC when it moves to another one (#194), if it has room: not on a sample,
+ * nor one whom Add CC would refuse as suspended, staff or the helpdesk's own address.
+ */
+export async function canStayAsCc(
+  db: Pick<WorkspaceDb, "select">,
+  { main, workspace }: Helpdesk,
+  open: Pick<typeof ticket.$inferSelect, "source" | "createdBy">,
+  old: { email: string; suspendedAt: Date | null },
+): Promise<boolean> {
+  const address = emailOf(old.email);
+  return canHaveCcs(open, old) && old.suspendedAt === null && !(await isStaffAddress(db, address)) && !(await isOwnAddress(main, workspace, await supportAddressesOf(db), address));
 }
 
 /**

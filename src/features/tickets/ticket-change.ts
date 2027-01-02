@@ -1,5 +1,5 @@
 // How a ticket changes (#305, TKT-02): lock it, refuse one that is deleted, stamp its updated time and write its history at
-// exactly that time. Each writer (tickets.ts, ccs.ts) keeps its own rules: what it checks, when it stops, what else it saves.
+// exactly that time. Each writer (staff-changes.ts, email-answers.ts, ccs.ts) keeps its own rules: what it checks, when it stops, what else it saves.
 // What a history line stores for each kind (ticket_event) is written and read back only here; its words are in history-words.ts.
 import { and, asc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { ticket, ticketEvent, type TICKET_FIELDS } from "@/db/workspace-schema";

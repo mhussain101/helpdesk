@@ -6,7 +6,11 @@ import { customer, message, outgoingEmail, settings, ticket } from "@/db/workspa
 import { getCustomer, suspendCustomer } from "@/features/customers/customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { addCc, removeCc } from "@/features/tickets/ccs";
-import { addMessage, changeCustomer, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
+import { deleteTicket } from "@/features/tickets/deleted-tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
+import { makeSampleTicket } from "@/features/tickets/sample-ticket";
+import type { StaffMember } from "@/features/tickets/staff";
+import { addMessage, changeCustomer } from "@/features/tickets/staff-changes";
 import { acme, AISHA, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";

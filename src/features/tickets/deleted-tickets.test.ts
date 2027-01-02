@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
 import { testFiles } from "@/test/files";
-import { addMessage, changeCustomer, changeTicket, customerTickets, deletedTicket, deleteTicket, eraseDeletedTickets, type TicketChange, getTicket, inboxList, makeSampleTicket, otherTickets, restoreTicket, sampleToReply } from "./tickets";
+import { customerTickets, otherTickets } from "./customer-tickets";
+import { deletedTicket, deleteTicket, eraseDeletedTickets, restoreTicket } from "./deleted-tickets";
+import { inboxList } from "./inbox-list";
+import { getTicket } from "./open-ticket";
+import { makeSampleTicket } from "./sample-ticket";
+import { sampleToReply } from "./sample-to-reply";
+import { addMessage, changeCustomer, changeTicket, type TicketChange } from "./staff-changes";
 import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
 import { AISHA_BEN_AND_BOLT, blank, create, rows } from "@/test/tickets";
 

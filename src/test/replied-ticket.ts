@@ -5,7 +5,9 @@ import { outgoingEmail } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { send, type CustomerEmail, type Sender } from "@/features/customer-email/customer-email";
 import { addCc } from "@/features/tickets/ccs";
-import { addMessage, createTicket, workspaceStaff } from "@/features/tickets/tickets";
+import { createTicket } from "@/features/tickets/new-ticket";
+import { workspaceStaff } from "@/features/tickets/staff";
+import { addMessage } from "@/features/tickets/staff-changes";
 import { main, PRIYA } from "./acme";
 
 type TicketValues = {

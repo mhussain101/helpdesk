@@ -12,7 +12,10 @@ import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { addNameless, AISHA_BEN_AND_BOLT, create } from "@/test/tickets";
 import { addCc } from "./ccs";
 import { inboxPage, type InboxAsked, type InboxPage } from "./inbox-page";
-import { changeCustomer, changeTicket, deleteTicket, getTicket, makeSampleTicket } from "./tickets";
+import { deleteTicket } from "./deleted-tickets";
+import { getTicket } from "./open-ticket";
+import { makeSampleTicket } from "./sample-ticket";
+import { changeCustomer, changeTicket } from "./staff-changes";
 
 cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 

@@ -1,4 +1,4 @@
-// How long a deleted ticket can be restored (#92, #93). Kept apart from tickets.ts, as scripts/email-totals.mts loads this file with
+// How long a deleted ticket can be restored (#92, #93). Kept apart from deleted-tickets.ts, as scripts/email-totals.mts loads this file with
 // plain Node (#292).
 
 /** How many days a deleted ticket can be restored for, before it is deleted for good (baseline §1d). */

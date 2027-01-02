@@ -6,16 +6,11 @@ import { customer, heldMessage, message, outgoingEmail, settings, ticket, ticket
 import * as list from "@/db/workspace-list";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
-import {
-  changeCustomer,
-  changeTicket,
-  createTicket,
-  deleteTicket,
-  eraseDeletedTickets,
-  getTicket,
-  inboxList,
-  type OpenTicket,
-} from "@/features/tickets/tickets";
+import { deleteTicket, eraseDeletedTickets } from "@/features/tickets/deleted-tickets";
+import { inboxList } from "@/features/tickets/inbox-list";
+import { createTicket } from "@/features/tickets/new-ticket";
+import { getTicket, type OpenTicket } from "@/features/tickets/open-ticket";
+import { changeCustomer, changeTicket } from "@/features/tickets/staff-changes";
 import type { IncomingEmail } from "@/lib/mailer";
 import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";

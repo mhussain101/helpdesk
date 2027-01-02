@@ -4,7 +4,7 @@ Release: R2 · Requirements: REQ-1001 to REQ-1010
 The list of tickets that need work, its Status and Sort menus and its pages, the search box, and "Reply to a sample ticket", which opens once for a new owner.
 The same rows are in the owner's test sheet, in the tab "Run – 10 Inbox and search", with the setup they start from.
 
-Integration tests (`src/features/tickets/inbox.test.ts`, `inbox-page.test.ts` and `sample-ticket.test.ts`, `src/features/search/search.test.ts` and
+Integration tests (`src/features/tickets/inbox-list.test.ts`, `inbox-page.test.ts` and `sample-ticket.test.ts`, `src/features/search/search.test.ts` and
 `search-text.test.ts`) check what the rows leave to them: every sort's tie-break, also across pages, a customer without a name and a former staff
 member; the sample ticket made once, even when asked twice at the same moment, and an inbox that opens without it when it can't be made; and which message a
 search shows words from, accents, curly quotes, and deleted tickets that are never found.

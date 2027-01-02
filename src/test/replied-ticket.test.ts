@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { message, outgoingEmail } from "@/db/workspace-schema";
 import { send } from "@/features/customer-email/customer-email";
 import { suspendCustomer } from "@/features/customers/customers";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { acme, AISHA, bolt, cleanAcmeEachTest, PRIYA } from "./acme";
 import { testSender, type TestSender } from "./customer-emails";
 import { repliedTicket, saveReply, sendReply, tomsTicket } from "./replied-ticket";

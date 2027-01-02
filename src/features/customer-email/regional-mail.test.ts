@@ -6,7 +6,7 @@ import { outgoingEmail, user } from "@/db/workspace-schema";
 import { sendSubdomainChanged } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/web-form/requests";
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
 import { cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";

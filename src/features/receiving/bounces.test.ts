@@ -6,7 +6,7 @@ import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
 import { emailCount } from "@/db/workspace-schema";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/open-ticket";
 import { acme, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";

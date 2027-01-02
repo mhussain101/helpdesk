@@ -1,4 +1,4 @@
-// The words for a ticket's status and priority (TKT-01, baseline §1d), and for how it came. Kept apart from tickets.ts so the browser's
+// The words for a ticket's status and priority (TKT-01, baseline §1d), and for how it came. Kept apart from the files that read and change tickets so the browser's
 // forms can use them without the database code. The database's own lists are in src/db/workspace-schema.ts.
 
 export const STATUS_LABELS = {

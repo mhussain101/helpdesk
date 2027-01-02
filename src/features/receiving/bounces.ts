@@ -5,7 +5,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { recordOutcome, type WhenFirstBounced } from "@/features/customer-email/customer-email";
 import type { FindingSenderDeps } from "@/features/customer-email/sender";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
-import { reopenUndelivered } from "@/features/tickets/tickets";
+import { reopenUndelivered } from "@/features/tickets/email-answers";
 import type { UndeliveredEmail } from "@/lib/mailer";
 
 /**

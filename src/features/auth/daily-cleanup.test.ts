@@ -10,7 +10,8 @@ import { forwardingTest, customer, heldMessage, message, session, signInEvent, t
 import * as list from "@/db/workspace-list";
 import { databaseNameFor, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
-import { createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
+import { deleteTicket, restoreTicket } from "@/features/tickets/deleted-tickets";
+import { createTicket } from "@/features/tickets/new-ticket";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { ACME } from "@/test/acme";
 import { testDatabases, type MemoryServer } from "@/test/databases";
