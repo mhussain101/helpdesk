@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from "better-auth/api";
 import * as z from "zod";
-import { appUrl, openSessionPlugin, requestIp, trustedOrigins } from "@/lib/auth-parts";
+import { appUrl, isPasswordStill, openSessionPlugin, requestIp, trustedOrigins } from "@/lib/auth-parts";
 import { appSecret } from "@/lib/secret";
 import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
@@ -11,7 +11,7 @@ import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { cancelEarlierLinks, giveBackResetEmail } from "@/features/auth/reset-emails";
 import { failedSignIns, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
-import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
+import { closeExpiredSessions, endSessionsForReset, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import type { MainDb, RegionDb } from "@/db/client";
@@ -38,6 +38,11 @@ function leakedPasswordPlugin(leakedPasswords: LeakedPasswords) {
 
 function lockedError() {
   return new APIError("FORBIDDEN", { message: "This account is locked for now", code: LOCKED_CODE });
+}
+
+/** As Better Auth answers a wrong password. */
+function wrongPasswordError() {
+  return new APIError("UNAUTHORIZED", { message: "Invalid email or password", code: "INVALID_EMAIL_OR_PASSWORD" });
 }
 
 function tooManyTriesError() {
@@ -153,16 +158,22 @@ export function createAuth(
         if (ctx.path !== "/sign-in/email" || typeof ctx.body?.email !== "string") return;
         const email = ctx.body.email.toLowerCase();
         if (!isAPIError(ctx.context.returned)) {
-          await clearWrongPasswords(db, { email });
-          return;
+          // The password was reset at this moment: the old one mustn't stay signed in beside the new one (#554).
+          const opened = ctx.context.newSession;
+          if (!opened || (await isPasswordStill(ctx.context, opened.user.id, ctx.body.password))) {
+            await clearWrongPasswords(db, { email });
+            return;
+          }
+          await endSessionsForReset(db, { token: opened.session.token });
         }
-        // A wrong email or password. (Attempts refused by the before hook never get here, so aren't counted.)
+        // A wrong email or password, or one that a reset has just replaced. (Attempts refused by the before hook never get here, so aren't counted.)
         const origin = requestOrigin(ctx);
         if (origin.ipAddress) await failedSignIns.count(regionDb, origin.ipAddress, new Date());
         await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
         const resetPageLink = await workspaceLink(main, workspaceId, "/forgot-password");
         if (await countWrongPassword({ ...whose, chatNow, resetPageLink }, email)) throw lockedError();
+        if (!isAPIError(ctx.context.returned)) throw wrongPasswordError();
       }),
     },
     plugins: [

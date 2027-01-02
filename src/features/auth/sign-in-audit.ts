@@ -66,10 +66,17 @@ async function closeExpired(db: WorkspaceDb, whose?: SQL): Promise<number> {
 
 /** A change of the workspace's subdomain (#152): ends every session of every staff member, each with its line. */
 export async function endWorkspaceSessions(db: WorkspaceDb): Promise<void> {
-  const ended = await db.delete(sessionTable).returning();
-  for (const session of ended) {
-    await recordSessionEnd(db, session, { path: null, because: "subdomain-changed", request: { ipAddress: null, userAgent: null } });
-  }
+  await endSessions(db, "subdomain-changed");
+}
+
+/** Ends sessions because of a password reset (#554), each with its line: every one of a person, or the one with this token. */
+export async function endSessionsForReset(db: WorkspaceDb, whose: { userId: string } | { token: string }): Promise<void> {
+  await endSessions(db, "password-reset", "token" in whose ? eq(sessionTable.token, whose.token) : eq(sessionTable.userId, whose.userId));
+}
+
+async function endSessions(db: WorkspaceDb, because: "subdomain-changed" | "password-reset", whose?: SQL): Promise<void> {
+  const ended = await db.delete(sessionTable).where(whose).returning();
+  for (const session of ended) await recordSessionEnd(db, session, { path: null, because, request: { ipAddress: null, userAgent: null } });
 }
 
 /** Where a request came from: its IP address and user-agent, when known. */
@@ -106,7 +113,7 @@ export async function recordFailedSignIn(
 export async function recordSessionEnd(
   db: WorkspaceDb,
   session: AuditedSession,
-  ending: { path: string | null; because?: "subdomain-changed"; request: RequestOrigin },
+  ending: { path: string | null; because?: "subdomain-changed" | "password-reset"; request: RequestOrigin },
 ): Promise<void> {
   const now = new Date();
   const fromSession = { ipAddress: session.ipAddress || null, userAgent: session.userAgent || null };

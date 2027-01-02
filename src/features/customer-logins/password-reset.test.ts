@@ -275,6 +275,24 @@ describe("the new password", () => {
     expect(await signInWith(password, testBrowser(), "ann@example.com")).toEqual({ ok: true });
   });
 
+  // A sign-in adds its session only after it has checked the password, so a reset in between can't see that session.
+  it("leaves nobody signed in with the old password, even one whose sign-in was about to finish (#554)", async () => {
+    await withLogin();
+    const { token } = await asked();
+    const [old, here] = [testBrowser(), testBrowser()];
+    const { internalAdapter } = await auth.$context;
+    const addSession = internalAdapter.createSession;
+    vi.spyOn(internalAdapter, "createSession").mockImplementationOnce(async (...session) => {
+      expect(await reset(token, { browser: here })).toEqual({ ok: true });
+      return addSession(...session);
+    });
+
+    expect(await signInWith(password, old)).toEqual({ ok: false, error: "wrong" });
+
+    expect(await whoIsIn(old)).toBeNull();
+    expect(await whoIsIn(here)).toMatchObject({ email });
+  });
+
   // #453: a password changed while the old sessions stay would leave whoever made the customer reset it signed in.
   it.each([
     ["the sign-outs", "before delete on customer_session"],

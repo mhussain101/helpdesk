@@ -12,6 +12,7 @@ import { loginEmail } from "./login-email";
 import { clearWrongPasswords } from "./lockout";
 import { leakedPasswordError, newPassword } from "./password-rule";
 import { claimResetEmail, resetId } from "./reset-emails";
+import { endSessionsForReset } from "./sign-in-audit";
 
 export type RequestResetResult = { ok: true } | { ok: false; fieldErrors: { email: string } };
 
@@ -78,6 +79,9 @@ export async function resetPassword(
     if (isAPIError(error)) return { ok: false, reason: "invalid-link" };
     throw error;
   }
+  // Again, now that the new password is there: a sign-in with the old one may have added its session since the sign-outs above. One that
+  // adds it later finds the new password, and is refused (src/lib/auth.ts) (#554). If this fails, the new password stands all the same.
+  await endSessionsForReset(deps.db, { userId });
   // A reset ends any lock and restarts the wrong-password count (#11), so the sign-in below works.
   await clearWrongPasswords(deps.db, { userId });
   // Sign this browser in.
