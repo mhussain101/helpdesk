@@ -316,16 +316,19 @@ describe("a sign-in with the old password that overlaps a reset (#554)", () => {
   it("is refused when the reset runs just before its session is added", async () => {
     const { acme, reset, steps } = await ownerWithLink();
     const addSession = steps.createSession;
+    let afterReset: string[] = [];
     vi.spyOn(steps, "createSession").mockImplementationOnce(async (...added) => {
       expect(await reset()).toEqual({ ok: true });
+      afterReset = (await sessionsFor(acme)).map((s) => s.token);
       return addSession(...added);
     });
 
     await expect(signIn(password)).rejects.toMatchObject({ body: { code: "INVALID_EMAIL_OR_PASSWORD" } });
 
     // Only the browser that reset the password.
-    expect(await sessionsFor(acme)).toHaveLength(1);
-    expect(await historyOf(acme)).toEqual(["Signed in", "Signed in", "Signed out: password reset"]);
+    expect(afterReset).toHaveLength(1);
+    expect((await sessionsFor(acme)).map((s) => s.token)).toEqual(afterReset);
+    expect(await historyOf(acme)).toEqual(["Signed in", "Signed in", "Signed out: password reset", "Wrong password"]);
   });
 
   it("is signed out when it finishes after the reset's sign-outs and before its new password", async () => {

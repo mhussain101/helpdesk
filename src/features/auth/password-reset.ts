@@ -80,7 +80,7 @@ export async function resetPassword(
     throw error;
   }
   // Again, now that the new password is there: a sign-in with the old one may have added its session since the sign-outs above. One that
-  // adds it later finds the new password, and is refused (src/lib/auth.ts) (#554).
+  // adds it later finds the new password, and is refused (src/lib/auth.ts) (#554). If this fails, the new password stands all the same.
   await endSessionsForReset(deps.db, { userId });
   // A reset ends any lock and restarts the wrong-password count (#11), so the sign-in below works.
   await clearWrongPasswords(deps.db, { userId });

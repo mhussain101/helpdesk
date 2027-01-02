@@ -261,13 +261,18 @@ export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb },
   const ip = headers ? requestIp(headers) : null;
   if (ip && (await failedCustomerSignIns.isUsedUp(db, ip, new Date()))) return { ok: false, error: "too-many" };
   if (await isLocked(db, email)) return { ok: false, error: "locked", newLock: null };
+  const refused = async (): Promise<SignInResult> => {
+    if (ip) await failedCustomerSignIns.count(db, ip, new Date());
+    const { locked, newLock } = await countWrongPassword(db, email);
+    return locked ? { ok: false, error: "locked", newLock } : { ok: false, error: "wrong" };
+  };
   try {
     const { token, user } = await auth.api.signInEmail({ body: { email, password: input.password }, headers });
     const context = await auth.$context;
     // Reset at this moment, by ./password-reset: the old password mustn't stay signed in beside the new one (#554).
     if (!(await isPasswordStill(context, user.id, input.password))) {
       await context.internalAdapter.deleteSession(token);
-      return { ok: false, error: "wrong" };
+      return refused();
     }
     if (await clearWrongPasswords(db, email)) return { ok: true };
     // Locked by other tries at this moment: many guesses at once mustn't get past the lock.
@@ -275,9 +280,7 @@ export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb },
     return { ok: false, error: "locked", newLock: null };
   } catch (error) {
     if (!isAPIError(error)) throw error;
-    if (ip) await failedCustomerSignIns.count(db, ip, new Date());
-    const { locked, newLock } = await countWrongPassword(db, email);
-    return locked ? { ok: false, error: "locked", newLock } : { ok: false, error: "wrong" };
+    return refused();
   }
 }
 

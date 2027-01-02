@@ -160,20 +160,20 @@ export function createAuth(
         if (!isAPIError(ctx.context.returned)) {
           // The password was reset at this moment: the old one mustn't stay signed in beside the new one (#554).
           const opened = ctx.context.newSession;
-          if (opened && !(await isPasswordStill(ctx.context, opened.user.id, ctx.body.password))) {
-            await endSessionsForReset(db, { token: opened.session.token });
-            throw wrongPasswordError();
+          if (!opened || (await isPasswordStill(ctx.context, opened.user.id, ctx.body.password))) {
+            await clearWrongPasswords(db, { email });
+            return;
           }
-          await clearWrongPasswords(db, { email });
-          return;
+          await endSessionsForReset(db, { token: opened.session.token });
         }
-        // A wrong email or password. (Attempts refused by the before hook never get here, so aren't counted.)
+        // A wrong email or password, or one that a reset has just replaced. (Attempts refused by the before hook never get here, so aren't counted.)
         const origin = requestOrigin(ctx);
         if (origin.ipAddress) await failedSignIns.count(regionDb, origin.ipAddress, new Date());
         await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
         const resetPageLink = await workspaceLink(main, workspaceId, "/forgot-password");
         if (await countWrongPassword({ ...whose, chatNow, resetPageLink }, email)) throw lockedError();
+        if (!isAPIError(ctx.context.returned)) throw wrongPasswordError();
       }),
     },
     plugins: [
