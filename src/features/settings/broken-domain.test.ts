@@ -17,7 +17,7 @@ import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
 import { emailFromTom } from "@/test/incoming-email";
-import { repliedTicket, saveReply, tomsTicket } from "@/test/replied-ticket";
+import { repliedTicket, saveReply, sendReply, tomsTicket } from "@/test/replied-ticket";
 import { emailSettings } from "./email-settings";
 import { addOwnDomain, checkOwnDomain, checkOwnDomains, ownDomain, refuseOwnDomain, removeOwnDomain } from "./own-domain";
 import { tellOwner } from "./own-domain-emails";
@@ -295,7 +295,7 @@ describe("an email that the mail service refuses because of the domain", () => {
 it("a customer's answer to a reply sent from the built-in address meanwhile joins its ticket", async () => {
   const id = await tomsTicket(db);
   recordsAre(false);
-  await reply(id);
+  await sendReply(by(), id);
   const answer = emailFromTom({ toList: [{ name: null, address: BUILT_IN }], subject: "Re: Where is my parcel [#1]", text: "Thank you!" });
   await handleCall(deps(), { state: "received", email: answer });
   const thread = (await getTicket(db, id))!.thread;

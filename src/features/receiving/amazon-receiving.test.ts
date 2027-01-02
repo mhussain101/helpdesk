@@ -67,7 +67,7 @@ it("an ordinary email becomes a ticket in its own workspace, once, however often
 it("a reply joins its ticket and reopens it by the ID Amazon gave our email, with no number in its subject", async () => {
   await comesIn({}, "From: Tom Baker <tom@icloud.com>\r\nMessage-ID: <new@icloud.com>\r\nSubject: Where is my parcel\r\n\r\nHello");
   const [{ id }] = await tickets(acme);
-  await sendReply(await byAmazon(), id, { staffId: "u-acme" });
+  await sendReply(await byAmazon(), id, { staffId: "u-acme", body: "Is this the right address?" });
 
   const answer = sampleEmail("apple-mail").replace("Subject: Re: Where is my parcel [#1]", "Subject: Hello again").replace("References: <first@icloud.com>", "References: <unknown@icloud.com>");
   expect(await comesIn({}, answer)).toMatchObject([{ number: 1, joined: true, receipt: null }]);

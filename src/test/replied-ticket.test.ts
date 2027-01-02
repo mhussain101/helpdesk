@@ -1,16 +1,17 @@
 // A ticket with a reply sent, as tests have it (#474): Tom Baker's ticket in Acme, left Pending by a public reply that the mail service took.
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { outgoingEmail } from "@/db/workspace-schema";
+import { message, outgoingEmail } from "@/db/workspace-schema";
 import { send } from "@/features/customer-email/customer-email";
 import { suspendCustomer } from "@/features/customers/customers";
 import { getTicket } from "@/features/tickets/tickets";
-import { acme, bolt, cleanAcmeEachTest } from "./acme";
+import { acme, AISHA, bolt, cleanAcmeEachTest, PRIYA } from "./acme";
 import { testSender, type TestSender } from "./customer-emails";
 import { repliedTicket, saveReply, sendReply, tomsTicket } from "./replied-ticket";
 
 let by: TestSender;
 
-cleanAcmeEachTest({ bolt: { staff: [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }] } });
+cleanAcmeEachTest({ staff: [PRIYA, AISHA], bolt: { staff: [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }] } });
 beforeEach(() => {
   by = testSender(acme);
 });
@@ -52,9 +53,10 @@ describe("what a test may say", () => {
   });
 
   it("the status it leaves, who wrote it, what it says and who has the ticket", async () => {
-    const { id } = await repliedTicket(by, { status: "solved", staffId: "u-priya", body: "It has arrived.", assignee: "" });
+    const { id } = await repliedTicket(by, { status: "solved", staffId: "u-aisha", body: "It has arrived.", assignee: "" });
     expect(await getTicket(acme, id)).toMatchObject({ status: "solved", assigneeId: null });
     expect(await publicReplies(id)).toMatchObject([{ body: "It has arrived." }]);
+    expect(await acme.select({ by: message.addedBy }).from(message).where(eq(message.kind, "reply"))).toEqual([{ by: "u-aisha" }]);
   });
 
   it("another workspace, by what sends its emails", async () => {

@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import { customer, outgoingEmail, ticketCc } from "@/db/workspace-schema";
 import { suspendCustomer } from "@/features/customers/customers";
 import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
+import { saveReply } from "@/test/replied-ticket";
 import { addCc, removeCc } from "./ccs";
-import { addMessage, canStayAsCc, changeCustomer, createTicket, customerTickets, deleteTicket, getTicket, makeSampleTicket, otherTickets, type ChosenCustomer } from "./tickets";
+import { canStayAsCc, changeCustomer, createTicket, customerTickets, deleteTicket, getTicket, makeSampleTicket, otherTickets, type ChosenCustomer } from "./tickets";
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
@@ -193,8 +194,7 @@ describe("keeping the old customer as a CC when a ticket's customer is changed (
   /** Whose the customers' messages are: the ticket's customer's (null), or the name beside the "CC" tag. */
   const writers = async (id: string) => (await open(id)).thread.flatMap((entry) => (entry.kind === "message" && entry.type === "customer" ? [entry.cc] : []));
   const nextReply = async (id: string) => {
-    const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
-    if (!added.ok) throw new Error("refused");
+    await saveReply(acme, id);
     return (await acme.select({ to: outgoingEmail.to, cc: outgoingEmail.cc }).from(outgoingEmail)).at(-1);
   };
 

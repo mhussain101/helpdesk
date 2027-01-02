@@ -22,7 +22,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { bytes, CONTENT, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { emailArrives } from "@/test/incoming-email";
-import { repliedTicket } from "@/test/replied-ticket";
+import { repliedTicket, sendReply, tomsTicket } from "@/test/replied-ticket";
 import { countEmails, monthlyTotals } from "./email-counts";
 import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
 
@@ -220,9 +220,10 @@ it("erasing the ticket and its emails changes no total", async () => {
 
 it("when counting fails, every email still goes and comes in, and the error is logged", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const id = await tomsTicket(acme);
   await acme.execute(sql`alter table email_count rename to email_count_gone`);
   try {
-    expect((await repliedTicket(by)).email).toMatchObject({ state: "sent", serviceId: "service-1" });
+    expect((await sendReply(by, id)).email).toMatchObject({ state: "sent", serviceId: "service-1" });
     expect(await receive()).toMatchObject([{ held: null, again: false }]);
     expect(by.mails.map(({ to }) => to)).toEqual(["tom@example.com"]);
     expect(logged).toHaveBeenCalledTimes(2);

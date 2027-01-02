@@ -10,7 +10,7 @@ import { addMessage, changeCustomer, deleteTicket, getTicket, makeSampleTicket, 
 import { acme, AISHA, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";
-import { saveReply, tomsTicket } from "@/test/replied-ticket";
+import { repliedTicket, saveReply, tomsTicket } from "@/test/replied-ticket";
 import { emailsToday, recordAgain, send } from "./customer-email";
 
 const files = testFiles("w-acme");
@@ -81,7 +81,7 @@ describe("a public reply's email", () => {
 
   it("comes from the sender name saved in Settings, and is signed with it (#153)", async () => {
     await acme.update(settings).set({ senderName: "Acme Customer Care" });
-    await send(by, await reply(await newTicket(), "Hello"));
+    await repliedTicket(by, { staffId: "u-aisha", body: "Hello" });
     expect(by.tries[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
     expect(by.tries[0].text).toBe("Hello\n\nAisha\nAcme Customer Care\n\nPowered by ChatNow: https://chatnow.help");
     expect(by.tries[0].html).toContain("Aisha<br>Acme Customer Care");
@@ -89,7 +89,7 @@ describe("a public reply's email", () => {
 
   it("has no \"Powered by ChatNow\" with the switch off (#153)", async () => {
     await acme.update(settings).set({ poweredByOnEmails: false });
-    await send(by, await reply(await newTicket(), "Hello"));
+    await repliedTicket(by, { staffId: "u-aisha", body: "Hello" });
     expect(by.tries[0].text).toBe("Hello\n\nAisha\nAcme Support");
     expect(by.tries[0].html).not.toMatch(/powered by|https:\/\/chatnow\.help/i);
   });
@@ -452,7 +452,7 @@ describe("a reply on a ticket with CCs (#192)", () => {
   });
 
   it("has no Cc line without CCs", async () => {
-    await send(by, await reply(await newTicket()));
+    await repliedTicket(by, { staffId: "u-aisha" });
     expect(by.tries[0]).not.toHaveProperty("cc");
   });
 

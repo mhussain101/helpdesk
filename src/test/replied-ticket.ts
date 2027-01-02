@@ -17,7 +17,7 @@ type TicketValues = {
   email?: string;
 };
 type ReplyValues = {
-  /** Who writes it. */
+  /** Who writes it. In the scene they make the ticket too. */
   staffId?: string;
   body?: string;
   /** The status it leaves. */

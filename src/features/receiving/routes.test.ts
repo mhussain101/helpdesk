@@ -105,7 +105,7 @@ describe("the webhook", () => {
 
   it.each(["email.bounced", "email.suppressed"])("says on a reply that it couldn't be delivered (%s), and tells staff once", async (type) => {
     await acme.update(user).set({ ticketEmails: true });
-    const { id } = await repliedTicket(byMailer());
+    const { id } = await repliedTicket(byMailer(), { assignee: "" });
     taken = [];
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
@@ -117,7 +117,7 @@ describe("the webhook", () => {
 
   it("says on a reply that it was delivered, however often it is told, and emails nobody", async () => {
     await acme.update(user).set({ ticketEmails: true });
-    const { id } = await repliedTicket(byMailer());
+    const { id } = await repliedTicket(byMailer(), { assignee: "" });
     taken = [];
     const event = { type: "email.delivered", data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
@@ -129,7 +129,7 @@ describe("the webhook", () => {
 
   it("counts an email to staff that couldn't be delivered, once (#287)", async () => {
     await acme.update(user).set({ ticketEmails: true });
-    const { id } = await repliedTicket(byMailer(), { unsent: true });
+    const { id } = await repliedTicket(byMailer(), { assignee: "", unsent: true });
     await sendTicketNews({ main, db: acme, workspace: { id: "w-acme", region: "eu" }, chatNow: testChatNowMail(regionDbs, { serviceId: () => "sent-1" }).chatNow }, { kind: "new_ticket", ticketId: id, by: null });
     const event = { type: "email.bounced", data: { email_id: "sent-1", from: "ChatNow <accounts@chatnow.help>", to: ["priya@example.com"] } };
     expect((await call(event)).status).toBe(200);
