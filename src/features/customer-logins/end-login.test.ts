@@ -1,6 +1,6 @@
 // "End this customer's login" (#487), through the module's interface. Real Postgres (PGlite, in memory) and captured emails.
-import { eq } from "drizzle-orm";
-import { beforeEach, expect, it, vi } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { customer, customerAccount, customerLogin, customerSession, customerVerification } from "@/db/workspace-schema";
 import { acme, cleanAcmeEachTest } from "@/test/acme";
 import { testBrowser } from "@/test/browser";
@@ -74,4 +74,14 @@ it("leaves no working link behind when a reset was asked for at that moment", as
   const resetLink = await logins.resetLink(tom);
   expect(await logins.resetLinkWorks(resetLink)).toBe(false);
   expect(await logins.reset(resetLink)).toEqual({ ok: false, reason: "invalid-link" });
+});
+
+// The trigger changes the address between the moment the link finds its customer and the moment it makes the login.
+it("makes no login for a customer whose address staff change as the sign-up's link is opened", async () => {
+  await acme.insert(customer).values({ email: tom });
+  await acme.execute(sql`create function change_address() returns trigger language plpgsql as $$ begin new.email := 'tom@new.example'; return new; end $$`);
+  onTestFinished(async () => void (await acme.execute(sql`drop function change_address cascade`)));
+  await acme.execute(sql`create trigger change_address before update on customer for each row execute function change_address()`);
+  await expect(logins.withLogin(tom)).rejects.toThrow("gone");
+  expect(await loginRows()).toEqual([0, 0, 0, 0]);
 });

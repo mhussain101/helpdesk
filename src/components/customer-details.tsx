@@ -89,14 +89,16 @@ export function CustomerDetailsForm({
   // after a refusal, they are left alone, with the cursor in them.
   const [sent, setSent] = useState<Record<string, unknown>>(values);
   const [stored, setStored] = useState({ values: state.values, redrawn: 0 });
+  /** What is in Email now. */
+  const [email, setEmail] = useState(values.email);
   if (state.saved && state.values !== stored.values) {
     const asTyped = Object.entries(state.values).every(([name, value]) => sent[name] === value);
     setStored({ values: state.values, redrawn: asTyped ? stored.redrawn : stored.redrawn + 1 });
+    if (!asTyped) setEmail(state.values.email);
   }
 
-  // Compared as it is saved: trimmed, and in any case.
-  const [email, setEmail] = useState(values.email);
-  const endsLogin = loginOf !== null && email.trim().toLowerCase() !== stored.values.email.toLowerCase();
+  // Compared as it is saved, trimmed and in any case, with the address the customer has now, which someone else may have changed.
+  const endsLogin = loginOf !== null && email.trim().toLowerCase() !== values.email.toLowerCase();
 
   const emailError =
     state.sameEmail && state.fieldErrors.email ? (

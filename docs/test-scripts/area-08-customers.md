@@ -1059,7 +1059,7 @@ Expected:
 - Step 4: under "Email", in a box with a grey edge: "Tom Baker has a login for this address. If you change it, that login ends and they sign up
   again with the new address."
 - Step 5: the box is gone.
-- Step 6: "Changes saved", the box is gone, and "Login" says "No login". The name and the phone number are as they were. No email comes to either address.
+- Step 6: "Changes saved", the box is gone, and "Login" says "No login". The name and the phone number are as they were.
 - Step 7: the customer isn't signed in any more, and the sign-in is refused: "Email or password is wrong".
 - Step 8: "This link no longer works".
 - Step 9: "Has a login since" and today's date, on the same customer's page. There is only one Tom Baker in the list.

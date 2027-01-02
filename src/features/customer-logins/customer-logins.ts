@@ -185,7 +185,7 @@ export type OpenedLink =
   | { outcome: "signed-in" }
   /** The link made the login, now or before, and this browser is not signed in. email: the login's. */
   | { outcome: "confirmed"; email: string }
-  /** Too old, unknown, or its address got a login by another sign-up. */
+  /** Too old, unknown, its address got a login by another sign-up, or staff changed its customer's address as it was opened. */
   | { outcome: "gone" };
 
 /**
