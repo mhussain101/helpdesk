@@ -160,9 +160,10 @@ describe("files on a reply", () => {
   });
 
   it("are checked against the storage again as the reply is sent", async () => {
-    const chosen = [await choose(photo)];
+    const chosen = [await choose(photo), await choose(invoice)];
     await fill(GB);
-    expect(await send(chosen)).toEqual({ ok: false, fileErrors: [{ uploadId: null, error: FULL }] });
+    // Each of them, so that they all come off and the next press sends the reply without them.
+    expect(await send(chosen)).toEqual({ ok: false, fileErrors: chosen.map(({ uploadId }) => ({ uploadId, error: FULL })) });
     expect(await forStaff(lid.id)).toHaveLength(1);
   });
 
@@ -268,6 +269,14 @@ describe("files on a new request", () => {
     const [before, kept] = [await requests(), storedKeys(files)];
     expect(await finish([photo], pass)).toEqual({ ok: true, placed: null });
     expect([await requests(), storedKeys(files)]).toEqual([before, kept]);
+  });
+
+  it("are sent once when the same press arrives twice at once, and neither is told that they failed", async () => {
+    const pass = await uploaded([photo]);
+    whileKept(async () => expect(await finish([photo], pass)).toMatchObject({ ok: true, placed: { joined: false } }));
+    expect(await finish([photo], pass)).toEqual({ ok: true, placed: null });
+    expect(await requests()).toEqual([2, 0]);
+    expect(storedKeys(files)).toHaveLength(1);
   });
 
   it("can't be attached with storage full, without saying why or using up the bot check, and the request goes without them", async () => {

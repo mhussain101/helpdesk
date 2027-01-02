@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getMainDb } from "@/db/client";
-import { FILES_NOT_UPLOADED, notUploaded } from "@/features/files/file-rules";
+import { notUploaded, STORAGE_FULL } from "@/features/files/file-rules";
 import type { Chosen, FileRefusal } from "@/features/files/files";
 import { filesIn, type PublicUploads } from "@/features/files/public-uploads";
 import { sendPlaced } from "@/features/tickets/send-placed";
@@ -101,7 +101,8 @@ export async function sendNewRequestAction(prev: NewRequestState, formData: Form
   const field = (name: string) => String(formData.get(name) ?? "");
   const values = { cc: field("cc"), subject: field("subject"), message: field("message") };
   const [botCheck, pass, files] = [field("botCheck"), field("pass"), filesIn(field("files"))];
-  if (!files) return { values, fieldErrors: { files: [FILES_NOT_UPLOADED] }, checks: prev.checks };
+  // Never from the form itself.
+  if (!files) return { values, fieldErrors: { files: [STORAGE_FULL.customer] }, checks: prev.checks };
   const deps = { main: await getMainDb(), workspace, files: { store: createFileStore(), workspace } };
   const result = pass
     ? await sendUploadedRequest({ db, customer }, deps, { ...values, pass, files })

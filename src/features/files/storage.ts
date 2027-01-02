@@ -34,11 +34,16 @@ export async function whatFits<T extends { name: string; size: number }>(
   return { kept, leftOut };
 }
 
+/** Whether this many more bytes fit now. Only a first answer, before an upload: whatFits settles it. */
+export async function hasRoomFor(db: Reading, bytes: number, now?: Date): Promise<boolean> {
+  return (await storageUsed(db, now)) + bytes <= STORAGE_MAX_BYTES;
+}
+
 /**
  * startUpload for a file of a message that is being written, refused at once when it wouldn't fit. before: the bytes of the files already
  * chosen for the same message, as the browser says; whether they all fit is checked again when the message is saved. by: who is told.
  */
 export async function startUploadThatFits(db: Reading, files: FileDeps, asked: { name: string; size: number }, before: number, by: FilesAudience): ReturnType<typeof startUpload> {
-  if (refusal(asked) === null && (await storageUsed(db)) + Math.max(0, before) + asked.size > STORAGE_MAX_BYTES) return { ok: false, error: STORAGE_FULL[by] };
+  if (refusal(asked) === null && !(await hasRoomFor(db, Math.max(0, before) + asked.size))) return { ok: false, error: STORAGE_FULL[by] };
   return startUpload(files, asked);
 }

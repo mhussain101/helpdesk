@@ -36,6 +36,9 @@ async function uploadFile({ start, check }: UploadActions, file: File, before: n
   }
 }
 
+/** What is true of several files, such as a full storage, is said once. */
+const once = (errors: string[]) => [...new Set(errors)];
+
 export type Attachments = ReturnType<typeof useAttachments>;
 
 export function useAttachments(actions = staffUploads) {
@@ -71,7 +74,7 @@ export function useAttachments(actions = staffUploads) {
         setNews(`${result.name} attached`);
       } else {
         change(now.current.filter((one) => one.key !== key));
-        setErrors((shown) => [...shown, result.error]);
+        setErrors((shown) => once([...shown, result.error]));
       }
       return result.ok;
     });
@@ -114,7 +117,7 @@ export function useAttachments(actions = staffUploads) {
     refuse(refusals: FileRefusal[]) {
       const ids = new Set(refusals.map(({ uploadId }) => uploadId));
       change(now.current.filter(({ uploadId }) => uploadId === null || !ids.has(uploadId)));
-      setErrors(refusals.map(({ error }) => error));
+      setErrors(once(refusals.map(({ error }) => error)));
     },
     /** Their message is saved. */
     clear() {

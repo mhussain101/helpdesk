@@ -195,9 +195,10 @@ from and what it replaced: `docs/requirements/archive/`.
   when it was full say so ("Wording"). [#519, decision 519.1]
   - A file that can't go is named with its reason and comes off; the others stay. [#523, decision 523.1]
   - A new request's files upload when "Send request" is pressed, once the bot check has passed, which is then good for 30
-    minutes, as on the web form. When the upload fails its files stay in the list, for another press. [#523, decision
-    523.2] With storage full they all come off, so that the next press sends the request without them. [#523, decision
-    523.3]
+    minutes, as on the web form. [owner, 1 Jan 2027, #500] When the upload fails its files stay in the list, for another
+    press. [#523, decision 523.2]
+  - With storage full all of the message's files come off, on a reply too, so that the next press sends it without them.
+    [#523, decision 523.3]
 - **Changing the password in Profile** asks for the current password and the new one, and signs out their other devices.
   No email is sent. [owner, 1 Jan 2027, #168] A wrong current password counts as a wrong password at sign-in: the fifth
   in a row locks the login for 15 minutes, with the lock email. While it is locked the form refuses with the sign-in

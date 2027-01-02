@@ -11,12 +11,11 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { senderNameOf } from "@/features/customer-email/sender";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
 import { customerName, emailInput, emailOf, isId } from "@/features/customers/customers";
-import { notUploaded, sortChosen, STORAGE_FULL, STORAGE_MAX_BYTES, typeRefused } from "@/features/files/file-rules";
+import { notUploaded, sortChosen, STORAGE_FULL, typeRefused } from "@/features/files/file-rules";
 import { attachFiles, checkUpload, fileLink, filesOn, inTicket, type Chosen, type FileDeps, type FileRefusal, type FilesToAttach, type KeptFile, type KeyOf, type ShownFile } from "@/features/files/files";
 import { heldKey, recordHeldFiles } from "@/features/files/incoming-files";
 import { keepUploads, openPass, publicFileName, startUploads, type PublicUploads, type WayIn } from "@/features/files/public-uploads";
-import { startUploadThatFits, whatFits } from "@/features/files/storage";
-import { storageUsed } from "@/features/files/storage-used";
+import { hasRoomFor, startUploadThatFits, whatFits } from "@/features/files/storage";
 import { heldAsSuspended } from "@/features/held-messages/held-messages";
 import { hasWord, numberIn } from "@/features/search/search";
 import { searchWords } from "@/features/search/search-text";
@@ -255,7 +254,8 @@ export async function replyToRequest(reader: PortalCustomer, files: FilesToAttac
   const heldId = randomUUID();
   const result = await attachFiles<ReplyResult | typeof CHANGED>(files, held ? inHeld(heldId) : inTicket(theirs.id), (kept) =>
     reader.db.transaction(async (tx) => {
-      if ((await whatFits(tx, kept, now)).leftOut.length > 0) return { ok: false as const, fileErrors: [{ uploadId: null, error: STORAGE_FULL.customer }] };
+      // They all come off, as a new request's do (decision 523.3).
+      if ((await whatFits(tx, kept, now)).leftOut.length > 0) return { ok: false as const, fileErrors: files.chosen.map(({ uploadId }) => ({ uploadId, error: STORAGE_FULL.customer })) };
       const sender = await lockSender(tx, reader);
       const answered = await lockTheirs(tx, reader, theirs.number);
       if (!sender || !answered) return { ok: false as const, error: null };
@@ -360,7 +360,7 @@ export async function sendNewRequest(
     return { ok: false, fieldErrors };
   }
   // Before the bot check, whose box would have to be ticked again.
-  if (chosen.length > 0 && chosen.reduce((total, { size }) => total + size, await storageUsed(reader.db, now)) > STORAGE_MAX_BYTES) return noRoomFor(chosen);
+  if (chosen.length > 0 && !(await hasRoomFor(reader.db, chosen.reduce((total, { size }) => total + size, 0), now))) return noRoomFor(chosen);
 
   const checked = await botCheck(raw.botCheck, ip);
   if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
@@ -432,6 +432,8 @@ export async function sendUploadedRequest(
     return result.ok && result !== SENT_ALREADY ? kept : null;
   });
   if (stored.ok) return result;
+  // The same press arrived twice, and the other one sent the request and cleared its uploads meanwhile.
+  if (await isSent(reader.db, id)) return SENT_ALREADY;
   const { errors, refused } = stored;
   return { ok: false, fieldErrors: { files: errors }, ...(refused.length > 0 && { takeOff: refused }), checked: true };
 }
