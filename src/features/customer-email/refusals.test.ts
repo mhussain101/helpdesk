@@ -7,7 +7,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
-import { emailsToday, lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordLoginConfirm, recordLoginReset, recordReceipt, send, type CustomerEmail } from "./customer-email";
+import { emailsToday, lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordLoginConfirm, recordLoginLocked, recordLoginReset, recordReceipt, send, type CustomerEmail } from "./customer-email";
 
 const now = new Date("2026-12-24T09:00:00Z");
 const nextDay = new Date("2026-12-25T09:00:00Z");
@@ -45,6 +45,7 @@ const KINDS: [string, (about: Known, to: string) => Promise<CustomerEmail>][] = 
   ["details", ({ customerId }) => recordDetails(acme, { customerId, tokenHash: "hash" }, now)],
   ["login_confirm", (_, to) => recordLoginConfirm(acme, to, now)],
   ["login_reset", (_, to) => recordLoginReset(acme, to, now)],
+  ["login_locked", (_, to) => recordLoginLocked(acme, to, now)],
 ];
 
 describe.each(KINDS)("a %s email", (kind, record) => {

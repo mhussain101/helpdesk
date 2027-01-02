@@ -122,3 +122,22 @@ export async function writeLoginReset(by: Sender, email: ToSend, { link }: { lin
     });
   };
 }
+
+/** The email that tells a customer their login was locked (#485). link: the page that sends a link to choose a new password. */
+export async function writeLoginLocked(by: Sender, email: ToSend, { link }: { link: string }): Written {
+  const [about] = await by.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
+  if (!about) return null;
+  return async () => {
+    const from = await fromOf(by);
+    return mailFrom(from, {
+      ...about,
+      automatic: "auto-generated",
+      subject: `Your login for ${from.name} was locked`,
+      parts: [
+        "Someone entered the wrong password for your login 5 times, so we locked it for 15 minutes. If this wasn't you, choose a new password:",
+        { button: "Choose a new password", link },
+        "If it was you, wait 15 minutes and sign in again.",
+      ],
+    });
+  };
+}

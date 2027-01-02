@@ -26,7 +26,8 @@ from and what it replaced: `docs/requirements/archive/`.
   [owner, 1 Jan 2027, #458]
 - **Sign-in protection** is the staff rule (§1a): 5 wrong passwords lock the login for 15 minutes, with an email at each
   lock; 20 failed sign-ins per IP per 15 minutes, counted for each workspace by itself (ADR 0007, ADR 0015), where
-  staff's are counted per region. [§1k; owner, 1 Jan 2027, #168]
+  staff's are counted per region. [§1k; owner, 1 Jan 2027, #168] As on the staff page, the page says that the login is
+  locked whether or not the email could be sent. [#463, #485]
 - **Customer logins are stored in the workspace's own database**, in its data region, apart from staff logins
   (ADR-0007). [§1k]
 - **My requests**: the subject, reference, status ("Open", "Awaiting your reply", "Solved": Slice 3) and last update,

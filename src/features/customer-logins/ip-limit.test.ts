@@ -95,7 +95,7 @@ describe("an IP address", () => {
 
   it("that isn't known is neither counted nor refused", async () => {
     const unknown = { db: acme.db, auth: createCustomerAuth(acme.db, { nextjs: false }) };
-    for (let i = 0; i < 21; i++) await signIn(unknown, { ...tom, password: "wrong-horse-9" });
+    for (let i = 0; i < 21; i++) await signIn(unknown, { ...tom, email: "nobody@example.com" });
     expect(await counted()).toEqual([]);
     expect(await signIn(unknown, tom)).toEqual({ ok: true });
   });

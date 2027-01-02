@@ -9,6 +9,7 @@ import { customerAccount, customerLogin, customerSession, customerVerification }
 import type { WorkspaceDb } from "@/db/workspaces";
 import { appUrl, openSessionPlugin, trustedOrigins } from "@/lib/auth-parts";
 import { scramble } from "@/lib/secret";
+import { endLock } from "./lockout";
 import { CUSTOMER_SESSION_SECONDS } from "./session-cookie";
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -30,8 +31,8 @@ export function createCustomerAuth(db: WorkspaceDb, { nextjs = true }: { nextjs?
     advanced: { cookiePrefix: "portal", database: { generateId: "uuid" } },
     user: { additionalFields: { customerId: { type: "string", required: true, input: false } } },
     // A login is only ever made by opening a sign-up's link (./customer-logins), never here.
-    // A reset signs every browser out (#483).
-    emailAndPassword: { enabled: true, disableSignUp: true, revokeSessionsOnPasswordReset: true },
+    // A reset signs every browser out (#483) and ends a lock (#485).
+    emailAndPassword: { enabled: true, disableSignUp: true, revokeSessionsOnPasswordReset: true, onPasswordReset: ({ user }) => endLock(db, user.id) },
     // Only reset links are kept here (./password-reset): each as a hash of itself, so nobody who reads the table can open one.
     verification: { storeIdentifier: "hashed" },
     plugins: [
