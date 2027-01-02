@@ -249,7 +249,7 @@ function decisionsNamed(body: string): string[] | null {
   if (heading < 0) return null;
   const section = [lines[heading].match(DECISIONS)![1] ?? "", ...lines.slice(heading + 1)];
   const end = section.findIndex((line, i) => i > 0 && DECISIONS_END.test(line));
-  const numbers = (text: string) => text.split(":")[0].replace(/#\d+|[a-z][\w.-]*/gi, " ").match(/\d+(\.\d+)?/g) ?? [];
+  const numbers = (text: string) => text.split(":")[0].replace(/#\d+(\.\d+)?|[a-z][\w.-]*/gi, " ").match(/\d+(\.\d+)?/g) ?? [];
   return section.slice(0, end < 0 ? undefined : end).flatMap((line, i, all) => {
     const text = line.trim().replace(/^[-*+] +(?:\[[ xX]\] +)?/, "");
     const starts = text !== line.trim() || !all[i - 1]?.trim() || /^[*_`]*\d+[*_`]*[:.)]/.test(text);

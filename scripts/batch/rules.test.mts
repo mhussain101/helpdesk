@@ -237,6 +237,8 @@ describe("a ticket PR's \"Decisions logged\"", () => {
       expect(wrong(`## Decisions logged\n\n${right}`, own), right).toBeNull();
     }
     expect(wrong("## Decisions logged\n\n- 467.1: A", own)).toContain("doesn't name 467.2");
+    // "#467.1" is no number, as "#558" isn't, and its ".1" isn't decision 1.
+    expect(wrong("## Decisions logged\n\n- #467.1: A\n- 467.2: B", own)).toMatch(/doesn't name 467\.1, which this PR adds\. Write/);
     expect(wrong("## Decisions logged\n\n- 467: A", own)).toContain("doesn't name 467.1 and 467.2");
     expect(wrong("## Decisions logged\n\n- 467.1: A\n- 467.2: B\n- 467.10: C", own)).toContain("names 467.10");
   });
