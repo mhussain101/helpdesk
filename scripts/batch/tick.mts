@@ -12,6 +12,7 @@ import {
   batchClosed, batchMerged, batchReady, batchStuck, called, ciFailed, ciStillFails, fixWaits, hasConflict, pullMerged, pullOpened, pullReady, suiteFailed,
   ticketTakenOut,
 } from "./messages.mts";
+import { sayWhatIsMissing } from "./missing.mts";
 import { riskOf, type Risk } from "./risk.mts";
 import {
   AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions,
@@ -406,12 +407,17 @@ async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut
 async function labelIssues({ github, log }: Context, { tickets }: InBatch): Promise<void> {
   const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
   const [open, closed] = await Promise.all([github.openIssues(), github.closedIssues(MERGED)]);
-  for (const { number, labels } of [...open, ...closed]) {
-    const add = merged.has(number) ? [MERGED] : [];
-    const remove = merged.has(number) ? WAITING : [MERGED];
-    await github
-      .setLabels(number, add.filter((label) => !labels.includes(label)), remove.filter((label) => labels.includes(label)))
-      .catch((error) => log(`Couldn't label issue ${number}: ${error}`));
+  for (const issue of [...open, ...closed]) {
+    const { number, labels } = issue;
+    const add = (merged.has(number) ? [MERGED] : []).filter((label) => !labels.includes(label));
+    const remove = (merged.has(number) ? WAITING : [MERGED]).filter((label) => labels.includes(label));
+    try {
+      // What this does starts no "Issue check". The comment first: once the labels are right, no later run would look at it.
+      if (merged.has(number) && add.length + remove.length > 0) await sayWhatIsMissing(github, { ...issue, labels: [...labels.filter((label) => !remove.includes(label)), ...add] });
+      await github.setLabels(number, add, remove);
+    } catch (error) {
+      log(`Couldn't label issue ${number}: ${error}`);
+    }
   }
 }
 

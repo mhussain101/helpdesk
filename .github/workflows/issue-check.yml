@@ -1,0 +1,41 @@
+# When an issue is opened or edited, or its labels change, says in one comment which section or state label it lacks, and deletes the
+# comment once nothing is missing. The rules are /tidy-issues' own (scripts/batch/issues.mts), without those about links, which
+# "Link issue relationships" makes at the same moment.
+# Only for issues that the owner, Claude or our own automation opened. It reads the issue's number here and the rest through the
+# API, never runs or quotes its text, and uses no model. What the "Batch" Action changes doesn't start it: that one sees to the comment itself.
+name: Issue check
+
+on:
+  issues:
+    types: [opened, edited, reopened, labeled, unlabeled]
+
+# One at a time for each issue, so that two never both comment. Each reads the issue as it then is, so the newest that waits is enough.
+concurrency:
+  group: issue-check-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    if: >-
+      ${{ (github.actor == github.repository_owner || github.actor == 'claude[bot]') && github.event.issue.state == 'open' &&
+      (github.event.issue.user.login == github.repository_owner ||
+      contains(fromJSON('["claude[bot]", "github-actions[bot]"]'), github.event.issue.user.login)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Say what it lacks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node scripts/batch/run.mts check-issue "$ISSUE"
