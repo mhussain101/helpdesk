@@ -19,7 +19,7 @@ describe("workflows on a public repository", () => {
   const byAnyone = files.filter((file) => /^ {2}(issues|issue_comment|pull_request_review|pull_request_review_comment|discussion\w*|fork|watch):/m.test(triggers(file)));
 
   it("finds the ones an issue or a comment starts", () => {
-    expect(byAnyone).toEqual(["claude.yml", "close-finished-parent-issues.yml", "link-issue-relationships.yml"]);
+    expect(byAnyone).toEqual(["claude.yml", "close-finished-parent-issues.yml", "link-issue-relationships.yml", "ticket-in-progress.yml"]);
   });
 
   it.each(byAnyone)("%s starts only for the owner, or for Claude's own account", (file) => {
@@ -30,6 +30,15 @@ describe("workflows on a public repository", () => {
 
   it("never gives Claude an issue a stranger wrote because the owner assigned it", () => {
     expect(condition(jobs("claude.yml")[0].job)).toContain("github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner &&");
+  });
+
+  it("gives the board's token only to the step that moves a card, for an open issue given to the owner", () => {
+    expect(files.filter((file) => code(file).includes("BOARD_TOKEN"))).toEqual(["ticket-in-progress.yml"]);
+    const [{ job }, ...others] = jobs("ticket-in-progress.yml");
+    expect(others).toEqual([]);
+    expect(condition(job)).toContain("github.event.assignee.login == github.repository_owner && github.event.issue.state == 'open'");
+    expect(job.split(/^ {6}- /m).filter((step) => step.includes("secrets."))).toHaveLength(1);
+    expect(job).toContain("persist-credentials: false");
   });
 
   it("never uses pull_request_target, which GitHub blocks on public repositories", () => {

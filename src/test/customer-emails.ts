@@ -61,7 +61,7 @@ export async function emailsAre(db: WorkspaceDb, state: State, { at, serviceId }
  * emails of the web form or of a customer's sign-up, each to an address of its own; for a held request each with held, so that the daily
  * job finds them.
  */
-export async function emailsIn(db: WorkspaceDb, state: State, count: number, of: { repliesOn: string } | { kind: "confirm"; held?: boolean } | { kind: "login_confirm" }, at = new Date(), serviceId?: string): Promise<void> {
+export async function emailsIn(db: WorkspaceDb, state: State, count: number, of: { repliesOn: string } | { kind: "confirm"; held?: boolean } | { kind: "login_confirm" | "login_reset" }, at = new Date(), serviceId?: string): Promise<void> {
   if (count === 0) return;
   const each = <T>(make: (n: number) => T) => Array.from({ length: count }, (_, n) => make(n));
   const about = { state, serviceId, attemptedAt: at, updatedAt: at };

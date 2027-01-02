@@ -103,3 +103,22 @@ export async function writeLoginConfirm(by: Sender, email: ToSend, { link }: { l
     });
   };
 }
+
+/** The email with which a customer chooses a new password (#483). link: the page where they do. */
+export async function writeLoginReset(by: Sender, email: ToSend, { link }: { link: string }): Written {
+  const [about] = await by.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
+  if (!about) return null;
+  return async () => {
+    const from = await fromOf(by);
+    return mailFrom(from, {
+      ...about,
+      automatic: "auto-generated",
+      subject: `Choose a new password for ${from.name}`,
+      parts: [
+        `You asked to choose a new password for your login to ${from.name}.`,
+        { button: "Choose a new password", link },
+        "The link works for 60 minutes, once. If you didn't ask, you can ignore this email: your password stays as it is.",
+      ],
+    });
+  };
+}

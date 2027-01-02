@@ -24,7 +24,8 @@ import type { CustomerAuth } from "./auth";
 /** How long a sign-up's link works, and a browser waits for it. */
 export const SIGN_UP_LINK_MS = 24 * 60 * 60 * 1000;
 
-const newSecret = () => randomBytes(32).toString("base64url");
+/** For a link or a cookie: nobody can guess it. */
+export const newSecret = () => randomBytes(32).toString("base64url");
 const hashOf = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 export type SignUpInput = { firstName: string; surname: string; email: string; password: string };

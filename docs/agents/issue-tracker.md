@@ -69,16 +69,29 @@ gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id
 gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id> --text "D82, PRIV-03"
 ```
 
-`/implement #<n>` moves its ticket to In progress by itself (`scripts/claude-hooks/next-ticket.mts`). When you start a ticket
-any other way, or the command says it couldn't, move it. The board moves an issue to In review when a PR is linked to it,
+`/implement #<n>` assigns its ticket to the owner and moves it to In progress by itself (`scripts/claude-hooks/next-ticket.mts`). When you
+start a ticket any other way, or the command says it couldn't, do both. The assignee is always the owner, never Claude, whose part shows as
+the commits' author or co-author. A cloud session can only assign: the Action "Ticket in progress" then moves the card, as it does for any
+open issue the owner is newly assigned to. So never assign one that isn't being started. Only a new assignment does this: when the ticket is
+the owner's already, unassign them first, as the command does. The board moves an issue to In review when a PR is linked to it,
 and to Done when it closes.
 
 On the board, a blocker is built once it closes or is labelled `merged-into-batch`: its code is going to `main`. Whoever is
 working, or the next session to see it, moves each ticket with no blocker left unbuilt from Backlog to Ready, unless something
 else keeps it from being ready. If a blocker is taken out of its batch, move those tickets back. A cloud session can't write
-to the board: it tells the owner which tickets to move.
+to the board itself: it tells the owner which tickets to move to Ready or Backlog.
 
 `gh project` needs the `project` scope (`gh auth refresh -s project`).
+
+### The board's token
+
+The Action "Ticket in progress" needs the secret `BOARD_TOKEN`. Only the owner can make it, and again when it expires:
+
+1. Open <https://github.com/settings/tokens/new?scopes=project&description=Helpdesk%20board>. Only `project` is ticked: leave it so. Choose an
+   expiry and press "Generate token". It has to be a classic token: fine-grained ones can't reach a person's own board.
+2. Save it at <https://github.com/mhussain101/helpdesk/settings/secrets/actions/new>, with the name `BOARD_TOKEN`. Never paste it into a chat.
+
+Without it, or once it has expired, the Action fails and cards started from a cloud session stay where they are. Nothing else stops.
 
 ## Pull requests as a triage surface
 
