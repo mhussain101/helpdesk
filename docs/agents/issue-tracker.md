@@ -47,6 +47,14 @@ It decides which tickets can run side by side (`docs/workflow.md`, "Build").
 `node scripts/batch/check-issues.mts` lists the open issues without exactly one state label, the `ready-for-agent` tickets that lack
 a section, and the issues whose parent or number of blockers differs between GitHub's links and their text. `/tidy-issues` puts them right after each batch.
 
+The Action "Issue check" says the same of one issue at once, links aside: when an open issue that the owner, Claude or `github-actions[bot]` opened is
+opened or edited, or its labels change, one comment names the section or state label it lacks (`scripts/batch/missing.mts`). Put that right and
+the comment goes away by itself: never answer or delete it. It leaves links out, as "Link issue relationships" makes them at that moment.
+
+- What an Action does starts no other, so an issue that one files itself, such as the smoke test's, is first looked at when the owner or Claude changes it.
+  For the same reason "Batch" takes the comment away itself when its own labels put the issue right. It never adds one.
+- A ticket that was taken out of its batch has no state label until the next batch brings it back. If it gets the comment meanwhile, leave both.
+
 ## Project board
 
 Board: [Helpdesk](https://github.com/users/mhussain101/projects/1) (user project 1, owner `mhussain101`).

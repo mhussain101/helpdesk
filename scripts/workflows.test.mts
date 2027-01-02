@@ -21,7 +21,7 @@ describe("workflows on a public repository", () => {
   const byAnyone = files.filter((file) => /^ {2}(issues|issue_comment|pull_request_review|pull_request_review_comment|discussion\w*|fork|watch):/m.test(triggers(file)));
 
   it("finds the ones an issue or a comment starts", () => {
-    expect(byAnyone).toEqual(["claude.yml", "close-finished-parent-issues.yml", "link-issue-relationships.yml", "ticket-in-progress.yml"]);
+    expect(byAnyone).toEqual(["claude.yml", "close-finished-parent-issues.yml", "issue-check.yml", "link-issue-relationships.yml", "ticket-in-progress.yml"]);
   });
 
   it.each(byAnyone)("%s starts only for the owner, or for Claude's own account", (file) => {
@@ -32,6 +32,23 @@ describe("workflows on a public repository", () => {
 
   it("never gives Claude an issue a stranger wrote because the owner assigned it", () => {
     expect(condition(jobs("claude.yml")[0].job)).toContain("github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner &&");
+  });
+
+  it("checks only an open issue that the owner or our own bots opened, and reads nothing of it but its number", () => {
+    const [{ job }, ...others] = jobs("issue-check.yml");
+    expect(others).toEqual([]);
+    const checks = (login: string, actor = "owner", state = "open") =>
+      new Function("github", "contains", "fromJSON", `return ${condition(job).replace(/^(>- )?\$\{\{ | \}\}$/g, "")}`)(
+        { actor, repository_owner: "owner", event: { issue: { state, user: { login } } } }, (list: string[], one: string) => list.includes(one), JSON.parse,
+      );
+    expect(["owner", "claude[bot]", "github-actions[bot]", "stranger", "claude"].map((login) => checks(login))).toEqual([true, true, true, false, false]);
+    expect(checks("owner", "claude[bot]")).toBe(true);
+    expect(checks("owner", "stranger")).toBe(false);
+    expect(checks("owner", "owner", "closed")).toBe(false);
+    expect([...code("issue-check.yml").matchAll(/github\.event\.[\w.]+/g)].map(([read]) => read).filter((read) => !/\.(number|state|user\.login)$/.test(read))).toEqual([]);
+    expect(triggers("issue-check.yml")).toMatch(/types: \[opened, edited, reopened, labeled, unlabeled\]/);
+    expect(code("issue-check.yml")).not.toContain("secrets.");
+    expect(job).toContain("persist-credentials: false");
   });
 
   it("gives the board's token only to the batch automation, and to the step that moves a card, for an open issue given to the owner", () => {

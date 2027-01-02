@@ -11,7 +11,7 @@ const STATES = ["needs-triage", "needs-info", READY, "ready-for-human", "wontfix
 const SECTIONS = ["Parent", "What to build", "Acceptance criteria", "Touches", "Blocked by"];
 
 /** Nobody builds these, only their tickets: a spec, and what `/wayfinder` opens, which has labels of its own. */
-const isPlan = (issue: Issue) => isSpec(issue) || issue.labels.some((label) => label.startsWith("wayfinder:"));
+const isPlan = (issue: Pick<Issue, "title" | "labels">) => isSpec(issue) || issue.labels.some((label) => label.startsWith("wayfinder:"));
 
 const linesOf = (body: string) => body.replace(/\r\n/g, "\n").split("\n");
 
@@ -38,8 +38,8 @@ function named({ body, number: itself }: Issue, name: string, oneLine: RegExp): 
 const parentOf = (issue: Issue) => named(issue, "parent", /^\s*(parent:|part of\s)/i)[0] ?? null;
 const blockersOf = (issue: Issue) => named(issue, "blocked by", /^\s*blocked by:/i);
 
-/** Each fault, to follow the issue's number. None quotes the issue: anyone can open one. */
-export function faultsOf(issue: Issue): string[] {
+/** The state label and sections it lacks, to follow the issue's number. None quotes the issue: anyone can open one. */
+export function missingFrom(issue: Pick<Issue, "title" | "labels" | "body">): string[] {
   const faults: string[] = [];
   const states = STATES.filter((label) => issue.labels.includes(label));
   if (states.length === 0 && !isPlan(issue)) faults.push("has no state label");
@@ -48,7 +48,12 @@ export function faultsOf(issue: Issue): string[] {
   if (issue.labels.includes(READY) && !isPlan(issue)) {
     for (const name of SECTIONS) if (!isWritten(issue.body, name)) faults.push(`has no ${name}`);
   }
+  return faults;
+}
 
+/** Each fault: what it lacks, then the links that differ from its text. */
+export function faultsOf(issue: Issue): string[] {
+  const faults = missingFrom(issue);
   const [parent, blockers] = [parentOf(issue), blockersOf(issue)];
   const orNone = (number: number | null) => (number ? `#${number}` : "none");
   if (parent !== issue.parent) faults.push(`names ${orNone(parent)} as its parent, but GitHub links ${orNone(issue.parent)}`);

@@ -16,7 +16,7 @@ name: Batch
 on:
   workflow_run:
     # After each run of the first five, and when one of the others fails: the job's "if", and WATCHED in scripts/batch/workflow-news.mts.
-    workflows: [PR changed, CI, Claude Code Review, Batch fix, Production smoke test, Claude Code, Close finished parent issues, Link issue relationships, Neon preview cleanup, Repeated mistakes, Sync test sheet, Ticket in progress]
+    workflows: [PR changed, CI, Claude Code Review, Batch fix, Production smoke test, Claude Code, Close finished parent issues, Issue check, Link issue relationships, Neon preview cleanup, Repeated mistakes, Sync test sheet, Ticket in progress]
     types: [completed]
   schedule:
     - cron: "5,35 * * * *" # for 18:00 in London, summer and winter, and in case GitHub didn't say something changed

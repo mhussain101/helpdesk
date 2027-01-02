@@ -103,6 +103,14 @@ it("assigns a PR to someone", async () => {
   expect(asked).toEqual([{ method: "POST", path: "/repos/o/r/issues/7/assignees", body: { assignees: ["owner"] } }]);
 });
 
+it("deletes a comment, and takes one that is gone already as deleted", async () => {
+  const { github, asked } = answering({ "DELETE issues/comments/5": new Response(null, { status: 204 }) });
+  await github.deleteComment(5);
+  expect(asked).toMatchObject([{ method: "DELETE", path: "/repos/o/r/issues/comments/5" }]);
+  await github.deleteComment(6);
+  await expect(answering({ "DELETE issues/comments/5": new Response("{}", { status: 403 }) }).github.deleteComment(5)).rejects.toThrow("403");
+});
+
 it("merges the commit it looked at, as one commit titled with the PR's number", async () => {
   const pull = { number: 7, sha: "abc", title: "Files (#198)" } as Parameters<ReturnType<typeof connect>["merge"]>[0];
   const { github, asked } = answering({ "PUT pulls/7/merge": {} });

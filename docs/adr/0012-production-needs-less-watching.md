@@ -56,6 +56,7 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 | Sync test sheet | `GOOGLE_SERVICE_ACCOUNT_JSON` | Nothing: only `main` |
 | Production smoke test | Issues | Nothing: only CI on a push to `main`, or by hand |
 | Ticket in progress | `BOARD_TOKEN`, which can change all of the owner's project boards, but no code, issue or PR | Nothing: only the owner starts it, and it reads only the issue's number |
+| Issue check | No secret. Issues, which it uses only for its own comment | Nothing: only the owner and Claude start it, and only for an issue that they or `github-actions[bot]` opened. It never runs or quotes the issue's text, and uses no model |
 | Link issue relationships, Close finished parent issues | Issues | Nothing: only the owner and Claude. Before, a stranger's issue could attach itself to a spec and keep it open |
 
 - **Slack's webhook goes to Batch only** (#559), as it runs the batch's own scripts and never a PR's. CI, "PR changed" and the review run or read
