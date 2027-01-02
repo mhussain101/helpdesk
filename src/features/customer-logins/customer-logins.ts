@@ -18,7 +18,7 @@ import { parseNames } from "@/features/onboarding/onboarding";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { customerFor, fillName } from "@/features/tickets/tickets";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
-import { requestIp } from "@/lib/auth-parts";
+import { isPasswordStill, requestIp } from "@/lib/auth-parts";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import type { CustomerAuth } from "./auth";
 import { customerResendPresses, failedCustomerSignIns } from "./ip-limit";
@@ -185,7 +185,7 @@ export type OpenedLink =
   | { outcome: "signed-in" }
   /** The link made the login, now or before, and this browser is not signed in. email: the login's. */
   | { outcome: "confirmed"; email: string }
-  /** Too old, unknown, or its address got a login by another sign-up. */
+  /** Too old, unknown, its address got a login by another sign-up, or staff changed its customer's address as it was opened. */
   | { outcome: "gone" };
 
 /**
@@ -236,7 +236,8 @@ async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undef
 
     const customerId = await customerFor(tx, email, name);
     await fillName(tx, email, name);
-    await rememberAddress(tx, email);
+    // Staff changed the customer's address at this moment (#487): this link was proven for the old one.
+    if (!(await rememberAddress(tx, email))) return null;
     const [{ loginId }] = await tx
       .insert(customerLogin)
       .values({ customerId, name, email, emailVerified: true, signUpLinkHash, signUpLinkExpiresAt })
@@ -261,17 +262,26 @@ export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb },
   const ip = headers ? requestIp(headers) : null;
   if (ip && (await failedCustomerSignIns.isUsedUp(db, ip, new Date()))) return { ok: false, error: "too-many" };
   if (await isLocked(db, email)) return { ok: false, error: "locked", newLock: null };
-  try {
-    const { token } = await auth.api.signInEmail({ body: { email, password: input.password }, headers });
-    if (await clearWrongPasswords(db, email)) return { ok: true };
-    // Locked by other tries at this moment: many guesses at once mustn't get past the lock.
-    await (await auth.$context).internalAdapter.deleteSession(token);
-    return { ok: false, error: "locked", newLock: null };
-  } catch (error) {
-    if (!isAPIError(error)) throw error;
+  const refused = async (): Promise<SignInResult> => {
     if (ip) await failedCustomerSignIns.count(db, ip, new Date());
     const { locked, newLock } = await countWrongPassword(db, email);
     return locked ? { ok: false, error: "locked", newLock } : { ok: false, error: "wrong" };
+  };
+  try {
+    const { token, user } = await auth.api.signInEmail({ body: { email, password: input.password }, headers });
+    const context = await auth.$context;
+    // Reset at this moment, by ./password-reset: the old password mustn't stay signed in beside the new one (#554).
+    if (!(await isPasswordStill(context, user.id, input.password))) {
+      await context.internalAdapter.deleteSession(token);
+      return refused();
+    }
+    if (await clearWrongPasswords(db, email)) return { ok: true };
+    // Locked by other tries at this moment: many guesses at once mustn't get past the lock.
+    await context.internalAdapter.deleteSession(token);
+    return { ok: false, error: "locked", newLock: null };
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    return refused();
   }
 }
 

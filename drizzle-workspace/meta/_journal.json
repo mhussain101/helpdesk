@@ -295,6 +295,34 @@
       "when": 1798862011477,
       "tag": "0041_glossy_firelord",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798897454824,
+      "tag": "0042_massive_lester",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798898942079,
+      "tag": "0043_high_logan",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798900302472,
+      "tag": "0044_clammy_tarot",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798902561238,
+      "tag": "0045_sleepy_shinobi_shaw",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 // The driver for the New ticket sheet (#467): what a helper that types into it needs. Where a helper goes: docs/test-scripts/README.md.
 import { expect, type Page } from "@playwright/test";
-import { openTicketOn } from "./helpers";
 import { newTicketButton } from "./inbox-list";
+import { ticketOn } from "./open-ticket";
 
 /** What a test types into the sheet. priority and assignee: as the menus say them, left as they are when not given. */
 export type NewTicket = { email: string; subject: string; message: string; priority?: string; assignee?: string } & (
@@ -64,7 +64,7 @@ export async function typeInTicket(page: Page, ticket: NewTicket) {
   const { sheet, create } = await fillInNewTicket(page, ticket);
   await create.click();
   await expect(sheet).toHaveCount(0);
-  const made = openTicketOn(page, ticket.subject);
-  await expect(made.ticket.getByRole("heading", { level: 1 })).toHaveText(ticket.subject);
+  const made = ticketOn(page, ticket.subject);
+  await expect(made.title).toHaveText(ticket.subject);
   return made;
 }

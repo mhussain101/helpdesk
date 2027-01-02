@@ -106,7 +106,11 @@ from and what it replaced: `docs/requirements/archive/`.
   171]
 - **Letting a held portal message through** (`web-form-and-held.md`, "Make a ticket"): a held reply joins the request it
   answered, and reopens it by the usual rule. A held new request becomes a ticket, and its receipt goes then, as a held
-  form request's does, unless its customer is still suspended. [#500, decisions 165, 170]
+  form request's does, unless its customer is still suspended. [#500, decisions 165, 170] A held reply has the subject of
+  the request it answered in the Held list, and once let through it shows the time it was sent, as a held email does. One
+  whose request was deleted or moved to another customer meanwhile becomes a ticket of its own with that subject, whose
+  history says which ticket it answered, and no receipt goes, as for a held email. [#521, decisions 521.1, 521.2, 521.3]
+  A held new request shows the time it was sent too, on its ticket and its message. [#522, decision 522.1]
 - **A suspended customer's held new request** has a page like any request's, at an address of its own, with "Request
   sent."; once it is let through, that address opens the request it became. A reply on it is held with it: let through
   after its request, it joins that request's ticket; let through first, it becomes a ticket with that request's subject.
@@ -127,7 +131,7 @@ from and what it replaced: `docs/requirements/archive/`.
     page uses nothing up. The link is written when the reply's email is sent, as file links are. [#498]
   - **Its page** has no bot check and no limit per IP address: the link is the pass. [owner, 1 Jan 2027, #498] It is at
     the subdomain, outside the portal's pages. The CCs' copy of the reply is the same email, so it carries the button
-    too. [#498]
+    too. [#498] Its address is `/send-files`. [#505, decision 505.4]
   - **Limits**: 10 files, 50 MB each, of the types allowed everywhere (`files.md`). [owner, 1 Jan 2027, #168] The
     upload has 2 hours to finish after "Send files" is pressed; after that, "We couldn't upload your files. Try again.",
     and the link still works. [owner, 1 Jan 2027, #498]
@@ -154,6 +158,11 @@ from and what it replaced: `docs/requirements/archive/`.
 - **"Send the email again" per IP address**: the staff page's limit (`sign-in.md`, "Verifying the email, and the holding
   page"), 5 presses an hour that would send an email, counted for each workspace by itself, then "That's too many tries
   for now. Try again in an hour." [owner, 1 Jan 2027, #458]
+- **Forgot password per IP address**: at most 5 presses an hour, counted for each workspace by itself, in its own
+  database, then "That's too many tries for now. Try again in an hour." and nothing is sent. [owner, 2 Jan 2027, #555]
+  Unlike "Send the email again", every press with a valid email counts, whether or not there is a login and whether or
+  not an email goes. The staff page has the same limit and counts apart: presses on one never shut the other
+  (`sign-in.md`, "Limits per IP address"). [#555]
 - **A suspended customer is never emailed about their login** either: the 3b rule has no exception
   (`web-form-and-held.md`, "Suspending"). The pages look the same to them and nothing is sent. One who has a login still
   signs in with the password they have. [owner, 1 Jan 2027, #458] Nor is the sample customer, whose address gets no mail
@@ -166,7 +175,9 @@ from and what it replaced: `docs/requirements/archive/`.
   3 emails in 24 hours. [owner, 1 Jan 2027, #168, #458]
 - **When staff change the email address of a customer who has a login**, the login ends and they are signed out
   everywhere: it was proven for the old address, and someone else may have that mailbox. They sign up again with the new
-  address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168]
+  address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168] If the
+  customer made the login after the agent opened the page, the first save changes nothing and shows the message; the
+  next one saves. [owner, 2 Jan 2027, #487]
 - **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
   files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
   Jan 2027, #168] With the workspace's storage full, the portal says "Files can't be attached right now." and the
@@ -236,7 +247,8 @@ of the wording before it, and that thing is the owner's only if the row says so.
   sign up: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
 - **Forgot password**: "Enter your email and we'll send you a link to choose a new password."; "Email"; the button "Send
   link"; "Back to sign in". Afterwards, whoever the email belongs to: "If a login exists for that email, we've sent a
-  link. The link works for 60 minutes."
+  link. The link works for 60 minutes." Past 5 presses an hour from one IP address: "That's too many tries for now. Try
+  again in an hour." [owner, 2 Jan 2027, #555]
 - **Choose a new password**: "New password" with the rule; the button "Set new password". A link that no longer works:
   "This link has expired, has already been used, or a newer one was sent. Links work once, for 60 minutes." and the
   button "Send a new link".
@@ -258,9 +270,11 @@ of the wording before it, and that thing is the owner's only if the row says so.
   sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support",
   anyone else's by their name, a CC's with the tag "CC" after it (#500);
   "Your reply", "Attach files", "Send reply"; "Mark as solved". Once solved: "You marked this request as solved. Reply
-  to open it again." or, when staff solved it, "This request is solved. Reply to open it again." Files left out of a
-  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)". With storage full at the
-  time: "Left out: lid.jpg (it couldn't be attached)". [#519, decision 519.1]
+  to open it again." or, when staff solved it, "This request is solved. Reply to open it again." The second is also what
+  a customer reads whom staff moved the request to since. [#525, decision 525.1] While it is saved the button says
+  "Marking as solved". [#525, decision 525.2] Files left out of a message: "Left out: unboxing.mov (over 50 MB),
+  order.zip (that type of file isn't allowed)". With storage full at the time: "Left out: lid.jpg (it couldn't be
+  attached)". [#519, decision 519.1]
 - **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
@@ -271,7 +285,9 @@ of the wording before it, and that thing is the owner's only if the row says so.
   to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the bot check, with "Tick the box to show you're not a
   robot" (#500); the button "Send request". Afterwards the new request's
   page opens with "Request sent. Your reference is **#105**."; a suspended customer's, which is held and has no
-  reference, with "Request sent."
+  reference, with "Request sent." While it is sent the button says "Sending request", and when the bot check can't be
+  reached the card says what the web form's does (`web-form-and-held.md`, "Wording: the web form"). [#522] "Request sent"
+  is there again after a reload, and gone once they come to the page another way. [#522, decision 522.2]
 - **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
   message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
   attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg
@@ -294,6 +310,10 @@ of the wording before it, and that thing is the owner's only if the row says so.
   up to 10 files of 50 MB each. It works for 4 days, until they send files or you reply again." It isn't offered on a
   reply to a suspended customer or the sample customer. The reply's line: "Emailed to tom@example.com, with an upload
   link". The files arrive as a message reading "Sent 2 files" ("Sent 1 file").
+  - When a reply's files went as links too, its line ends ", with its files as links, with an upload link"; the toast and
+    each CC's line say it as well. In the email the button comes before those links. [#505, decisions 505.2, 505.3]
+  - The customer was suspended while the reply was being typed: it isn't saved and keeps its text, with "This customer
+    can't be sent an upload link now. Send your reply again without it.", and the tick box goes. [#505, decision 505.1]
 - **The page** (tab title "Send files · Acme"): the title "Send files to Acme Support"; "Acme Support asked you for
   files about your request **Cracked kettle lid** (#104)."; "Files", "Choose files" and the help "Up to 10 files, 50 MB
   each. Photos, videos, PDFs and documents."; the button "Send files", "Sending files" while busy. Errors: "Choose at

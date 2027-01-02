@@ -131,7 +131,7 @@ An email ChatNow itself sends from its own address, to staff about a ticket, abo
 _Avoid_: System email
 
 **Held message**:
-An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a delivery failure notice, mail from the business itself, a mail loop, an email judged on arrival to be spam or to carry a virus, or mail from a suspended customer.
+An incoming email, web form request or message from the customer portal that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a delivery failure notice, mail from the business itself, a mail loop, an email judged on arrival to be spam or to carry a virus, or mail from a suspended customer.
 _Avoid_: Suspended ticket, suspended queue (Zendesk's names, still in older text), quarantine
 
 **Suspended customer**:

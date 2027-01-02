@@ -101,6 +101,10 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
       return [...issues].map(toIssue).filter(({ labels }) => !label || labels.includes(label));
     },
     issue: async (number) => toIssue([number, issues.get(number)!]),
+    async editIssue(number, body) {
+      if (!world.labels || number === world.badIssue) throw new Error("GitHub answered 502");
+      about.set(number, { ...about.get(number), body });
+    },
     blockersOf: async () => [],
     doneSince: async () => done,
     closedIssues: async (label) => [...closedIssues].filter(([, labels]) => labels.includes(label)).map(toIssue),
@@ -629,6 +633,140 @@ describe("the label `blocked`", () => {
     w.mergeNow(w.ticket(111));
     await w.tick();
     expect(Object.fromEntries(w.issues)).toEqual({ 110: ["ready-for-agent"], 111: ["merged-into-batch"], 112: [] });
+  });
+});
+
+describe("a ticket's acceptance criteria", () => {
+  const text = (one: string, two: string, outside = " ") => `## What to build\n\n- [${outside}] A page\n\n## Acceptance criteria\n\n- [${one}] It opens\n- [${two}] It closes\n\n## Touches\n\ntickets\n`;
+  const takeOut = (w: World, batch: State, out: State) =>
+    w.mergeNow(w.add({ head: "batch-revert/2026-12-29", base: batch.head, automatic: true, body: `<!-- takes out PR ${out.number} -->` }));
+  function withIssue(body = text(" ", " "), more: Partial<Issue> = {}) {
+    const w = setUp();
+    w.issues.set(110, ["ready-for-agent"]);
+    w.about.set(110, { body, ...more });
+    return { w, batch: w.openBatch(), textNow: () => w.about.get(110)!.body };
+  }
+
+  it("are ticked once its PR merged, by itself or by the owner, and nothing else in it changes", async () => {
+    const { w, textNow } = withIssue();
+    const pull = w.ticket(110, { files: [{ path: "src/lib/auth.ts", patch: "+a" }] });
+    await w.tick();
+    expect(textNow()).toBe(text(" ", " "));
+    w.mergeNow(pull);
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+    expect(w.said(pull)).toContain("Ticked the acceptance criteria of #110.");
+  });
+
+  it("stay open where the PR says they aren't met", async () => {
+    const { w, textNow } = withIssue();
+    const pull = w.ticket(110, { body: "## Criteria not met\n\n- 2: it needs a key" });
+    await w.tick();
+    expect(textNow()).toBe(text("x", " "));
+    expect(w.said(pull)).toContain("apart from 2");
+  });
+
+  it("all stay open when what the PR says can't be read, or names one that isn't there", async () => {
+    for (const body of ["## Criteria not met\n\nThe last one", "## Criteria not met\n\n- 3: later"]) {
+      const { w, textNow } = withIssue();
+      const pull = w.ticket(110, { body });
+      await w.tick();
+      expect(textNow()).toBe(text(" ", " "));
+      expect(w.said(pull)).toContain("Ticked none of the acceptance criteria of #110");
+    }
+  });
+
+  it("are unticked when it is taken out, but not one that was ticked before, and ticked again when it comes back", async () => {
+    const { w, batch, textNow } = withIssue(text("x", " "));
+    const out = w.ticket(110);
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+    takeOut(w, batch, out);
+    await w.tick();
+    expect(textNow()).toBe(text("x", " "));
+    expect(w.said(out)).toContain("Unticked");
+    w.ticket(110);
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+  });
+
+  it("stay ticked when another PR for the ticket is still in the batch, apart from those that one leaves open", async () => {
+    const { w, batch, textNow } = withIssue();
+    const first = w.ticket(110);
+    await w.tick();
+    const second = w.ticket(110, { body: "## Criteria not met\n\n- 2: later" });
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+    takeOut(w, batch, first);
+    await w.tick();
+    expect(textNow()).toBe(text("x", " "));
+    w.mergeNow(w.add({ head: "batch-revert/2", base: batch.head, automatic: true, body: `<!-- takes out PR ${second.number} -->` }));
+    await w.tick();
+    expect(textNow()).toBe(text(" ", " "));
+  });
+
+  it("stay ticked when the ticket comes back while GitHub refuses to untick them", async () => {
+    const { w, batch, textNow } = withIssue();
+    const out = w.ticket(110);
+    await w.tick();
+    takeOut(w, batch, out);
+    w.world.badIssue = 110;
+    await w.tick();
+    w.ticket(110);
+    await w.tick();
+    w.world.badIssue = 0;
+    await w.tick();
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+  });
+
+  it("are left as a person puts them afterwards", async () => {
+    const { w, batch, textNow } = withIssue();
+    const out = w.ticket(110);
+    await w.tick();
+    w.about.set(110, { body: text(" ", "x", "x") });
+    await w.tick();
+    expect(textNow()).toBe(text(" ", "x", "x"));
+    takeOut(w, batch, out);
+    await w.tick();
+    expect(textNow()).toBe(text(" ", " ", "x"));
+    w.about.set(110, { body: text("x", " ") });
+    await w.tick();
+    expect(textNow()).toBe(text("x", " "));
+  });
+
+  it("are never touched on a stranger's issue", async () => {
+    const { w, textNow } = withIssue(undefined, { ours: false });
+    const pull = w.ticket(110);
+    await w.tick();
+    expect(pull.open).toBe(false);
+    expect(textNow()).toBe(text(" ", " "));
+    expect(w.said(pull)).not.toContain("criteria");
+  });
+
+  it("are ticked by the next run when GitHub refuses, and then still known to be ours", async () => {
+    const { w, batch, textNow } = withIssue(text("x", " "));
+    const out = w.ticket(110);
+    w.world.badIssue = 110;
+    await w.tick();
+    expect(textNow()).toBe(text("x", " "));
+    expect(w.said(out)).not.toContain("Ticked the");
+    w.world.badIssue = 0;
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+    takeOut(w, batch, out);
+    await w.tick();
+    expect(textNow()).toBe(text("x", " "));
+  });
+
+  it("are ticked when a PR closes several tickets, each by its own numbers", async () => {
+    const { w, textNow } = withIssue();
+    w.issues.set(111, []);
+    w.about.set(111, { body: text(" ", " ") });
+    w.ticket(110, { body: "Closes #111\n\n## Criteria not met\n\n- #111 1: later" });
+    await w.tick();
+    expect(textNow()).toBe(text("x", "x"));
+    expect(w.about.get(111)!.body).toBe(text(" ", "x"));
   });
 });
 

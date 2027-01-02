@@ -23,12 +23,14 @@ type Named = { names: (id: string | null) => string; authors: (id: string | null
  * With the old customer kept as a CC (#194): "**Priya Shah** changed customer from **Tom Baker** to **Ana Diaz** and kept **Tom Baker** as a CC".
  * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs". By email (#193): "**Tom Baker**
  * copied in **Sam Lee** and **Ana Diaz**", and "**Lee Wong** wasn't added as a CC: a ticket can have at most 10".
+ * A reply with an upload link (#505): "**Aisha Khan** sent an upload link".
  * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
+ * "Mark as solved" in the portal (#525, decision 146): "Solved by customer".
  */
 export function historyWords(entry: HistoryEntry, { names, authors, came }: Named): HistoryPart[] {
   switch (entry.kind) {
     case "created":
-      return [bold(entry.customer ?? authors(entry.actorId)), ` created the ticket${entry.customer !== null && came ? ` ${came.how}` : ""}`];
+      return [bold(entry.customer ?? authors(entry.actorId)), ` created the ticket${entry.customer !== null && came?.how ? ` ${came.how}` : ""}`];
     case "let_through":
       return [bold(authors(entry.actorId)), " made the ticket from a held message"];
     case "deleted":
@@ -44,12 +46,16 @@ export function historyWords(entry: HistoryEntry, { names, authors, came }: Name
     }
     case "undelivered":
       return ["A reply couldn't be delivered, so status changed from ", bold(STATUS_LABELS[entry.from]), " to ", bold(STATUS_LABELS[entry.to])];
+    case "solved_by_customer":
+      return ["Solved by customer"];
     case "cc_added":
       return [bold(authors(entry.actorId)), " added ", bold(entry.cc), " as a CC"];
     case "cc_removed":
       return [bold(authors(entry.actorId)), " removed ", bold(entry.cc), " from the CCs"];
     case "copied_in":
       return [bold(entry.customer), " copied in ", ...new Intl.ListFormat("en-GB").formatToParts(entry.ccs).map(({ type, value }) => (type === "element" ? bold(value) : value))];
+    case "upload_link_sent":
+      return [bold(authors(entry.actorId)), " sent an upload link"];
     case "cc_left_out":
       return [bold(entry.name), ` wasn't added as a CC: a ticket can have at most ${CCS_MAX}`];
     case "in_reply_to":

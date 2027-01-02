@@ -258,7 +258,7 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
   `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
 - Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
   "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142),
-  "Sending test email", "Adding address", "Removing" (#203), "Adding domain", "Checking" (#205), "Saving" (#206), "Signing up" (#479).
+  "Sending test email", "Adding address", "Removing" (#203), "Adding domain", "Checking" (#205), "Saving" (#206), "Signing up" (#479), "Marking as solved" (#525).
 - **Not available yet** (e.g. "Send the email again" during its one-minute wait): Unavailable, below, with the reason
   written under it.
 
@@ -760,7 +760,8 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
 - **The delivery mark** (#250) covers everyone the reply was for: green once delivered to all, the alert icon if it failed for
   one, with a line per person in its details. The toast says "Emailed to tom@example.com and 2 CCs". A reply that needs more
   emails than are left keeps a line under it, as any that wasn't sent: "Not sent: it needs 3 emails and only 2 of today's
-  100 are left · **Send again**". One whose files went as links says "Emailed to tom@example.com, with its files as links".
+  100 are left · **Send again**". One whose files went as links says "Emailed to tom@example.com, with its files as links",
+  and one with an upload link ends in ", with an upload link" (#505).
 
 - **Change customer** (the side sheet): the tick box "Keep Tom Baker copied in as a CC" sits under the customer
   field and its Known / New line (and a new customer's name), above the buttons, ticked to start with. It is the Checkbox
@@ -928,10 +929,12 @@ customer page as in 3a, drawn at 390 px first.
   reply box.
 - **Add someone** puts a field in the line's place: "Email address" with its help, then **Add** (primary, 44 px) and
   **Cancel** (a text button). Escape cancels.
-- **The solved line** is a plain-information message box between the status and the messages.
+- **The solved line** is a plain-information message box between the status and the messages. After **Mark as solved** the cursor goes to it, so that it is
+  in view (#525).
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
   plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, Cloudflare's box above the
-  button, as the web form has (#500), and **Send request**.
+  button, as the web form has (#500), and **Send request**. Afterwards "Request sent. Your reference is **#105**." is a `success` message box
+  between the status and the messages; a suspended customer's "Request sent." is one under the title of My requests (#522).
 - **Profile**: the back link, the title, then two cards, each with its name as an `h2` in 20 px: "Your details"
   (Name, Email as a value that can't be edited with its help, the phone field, Timezone, **Save**) and "Password"
   (Current password, New password with the rule list, **Change password** as an outline button). Under them,

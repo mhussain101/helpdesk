@@ -1,43 +1,31 @@
 // Email goes from the workspace's own data region (#188, baseline §1l, ADR-0008), against real Postgres: one UK and one EU
 // workspace, a mail service that records what it is given, and MAIL_SERVICE as each environment sets it.
-import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { outgoingEmail, user } from "@/db/workspace-schema";
-import type { WorkspaceDirectory } from "@/db/workspaces";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { sendSubdomainChanged } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/web-form/requests";
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
+import { cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace, moveTo } from "@/test/workspaces";
+import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { recordAgain, send } from "./customer-email";
-
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
-let main: MainDb;
 let regionDb: RegionDb;
-let workspaces: WorkspaceDirectory;
 let mail: TestSender;
 
+const priyaAt = (slug: string) => [{ id: `u-${slug}`, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `priya@${slug}.example`, ticketEmails: true }];
+cleanAcmeEachTest({ region: "uk", staff: priyaAt("acme"), bolt: { staff: priyaAt("bolt") } });
 beforeAll(async () => {
-  const dbs = await testDatabases({ regions: ["eu", "uk"] });
-  ({ main, regionDbs, workspaces } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  await regionDbs("uk"); // Opened here, as one first opened in a test is closed after it.
-  for (const [slug, name, dataRegion] of [["acme", "Acme", "uk"], ["bolt", "Bolt", "eu"]]) {
-    const staff = { id: `u-${slug}`, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `priya@${slug}.example`, ticketEmails: true };
-    await makeWorkspace({ main, workspaces }, { id: `w-${slug}`, name, slug, dataRegion }, [staff]);
-  }
+  regionDb = await regionDbs("eu");
 });
 
 beforeEach(async () => {
@@ -46,13 +34,9 @@ beforeEach(async () => {
   const { db } = await open("acme");
   mail = testSender(db);
 });
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  for (const slug of ["acme", "bolt"]) {
-    const { db } = await open(slug);
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
 });
 
 const open = async (slug: string): Promise<PublicWorkspace> => (await findPublicWorkspace({ main, workspaces }, slug))!;
@@ -69,7 +53,8 @@ async function reply(slug: string) {
   return { db, workspace, ticketId: made.id };
 }
 
-const incoming = { messageId: "<1@example.com>", from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Hi", text: "Hello", html: "", answers: [], automatic: null, toList: [], ccList: [], files: [], verdict: null };
+/** Tom's email to this address arrives. receiptBy: what sends its receipt, or null for none. */
+const arrivesAt = (address: string, receiptBy: TestSender | null, now?: Date) => emailArrives({ to: [address], subject: "Hi" }, { store: files.store, receiptBy, now });
 
 const form = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Where is my parcel", message: "Hello", botCheck: "a-token", trap: "" };
 const request = async (slug: string) => {
@@ -126,8 +111,8 @@ describe.each([
   });
 
   it("an email to the regional address reaches it, and one to the old address reaches nobody", async () => {
-    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [address] })).toMatchObject([{ workspace: { slug }, number: 1 }]);
-    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, messageId: "<2@example.com>", to: [`${slug}@mail.chatnow.help`] })).toEqual([]);
+    expect(await arrivesAt(address, null)).toMatchObject([{ workspace: { slug }, number: 1 }]);
+    expect(await arrivesAt(`${slug}@mail.chatnow.help`, null)).toEqual([]);
   });
 
   it("after a change of subdomain the old regional address still receives for 90 days, answered from the new one (#191)", async () => {
@@ -136,17 +121,16 @@ describe.each([
     const moved = `${slug}-help`;
     await moveTo(main, `w-${slug}`, moved, changedAt);
     try {
-      const [received] = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [address] }, new Date(changedAt.getTime() + 90 * DAY - 1));
+      const [received] = await arrivesAt(address, mail, new Date(changedAt.getTime() + 90 * DAY - 1));
       expect(received).toMatchObject({ workspace: { slug: moved }, number: 1 });
-      await send(mail.sender(received), received.receipt!);
       const now = `${moved}@${region}.mail.chatnow.help`;
       expect(mail.mails).toMatchObject([{ region, from: `${name} Support <${now}>`, replyTo: now, subject: "Re: Hi [#1]" }]);
 
-      const dropped = async (to: string, days: number, messageId: string) =>
-        expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, messageId, to: [to] }, new Date(changedAt.getTime() + days * DAY))).toEqual([]);
-      await dropped(address, 90, "<2@example.com>");
-      await dropped(`${slug}@mail.chatnow.help`, 1, "<3@example.com>");
-      await dropped(`${slug}@${region === "uk" ? "eu" : "uk"}.mail.chatnow.help`, 1, "<4@example.com>");
+      const dropped = async (to: string, days: number) =>
+        expect(await arrivesAt(to, null, new Date(changedAt.getTime() + days * DAY))).toEqual([]);
+      await dropped(address, 90);
+      await dropped(`${slug}@mail.chatnow.help`, 1);
+      await dropped(`${slug}@${region === "uk" ? "eu" : "uk"}.mail.chatnow.help`, 1);
     } finally {
       await moveTo(main, `w-${slug}`, slug);
     }
@@ -156,8 +140,8 @@ describe.each([
     vi.stubEnv("MAIL_SERVICE", "");
     await reply(slug);
     expect(mail.mails).toMatchObject([{ from: `${name} Support <${slug}@mail.chatnow.help>`, replyTo: `${slug}@mail.chatnow.help` }]);
-    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [address] })).toEqual([]);
-    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [`${slug}@mail.chatnow.help`] })).toMatchObject([{ workspace: { slug } }]);
+    expect(await arrivesAt(address, null)).toEqual([]);
+    expect(await arrivesAt(`${slug}@mail.chatnow.help`, null)).toMatchObject([{ workspace: { slug } }]);
   });
 });
 

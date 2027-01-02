@@ -100,15 +100,20 @@ export async function signInCustomerAction(_prev: SignInState, formData: FormDat
   return { email, fieldErrors: { password: "Email or password is wrong" } };
 }
 
-/** sent: the page says so, whoever the email belongs to. */
-export type ForgotCustomerPasswordState = { sent: boolean; email: string; error?: string };
+/** sent: the page says so, whoever the email belongs to. problem: a refusal that isn't about the email, for the top of the card. */
+export type ForgotCustomerPasswordState = { sent: boolean; email: string; error?: string; problem?: string };
 
 /** "Send link" on a business's customer pages (#483). Whether an email goes is only decided once the answer is on its way. */
 export async function forgotCustomerPasswordAction(_prev: ForgotCustomerPasswordState, formData: FormData): Promise<ForgotCustomerPasswordState> {
   const email = String(formData.get("email") ?? "");
   const { workspace, db } = await requirePublicWorkspace();
-  const result = await requestPasswordReset({ by: liveSender({ db, workspace }), auth: getCustomerAuth(db), afterwards: after }, { email });
-  return result.ok ? { sent: true, email } : { sent: false, email, error: result.fieldErrors.email };
+  const result = await requestPasswordReset(
+    { by: liveSender({ db, workspace }), auth: getCustomerAuth(db), ip: requestIp(await headers()), afterwards: after },
+    { email },
+  );
+  if (result.ok) return { sent: true, email };
+  if ("reason" in result) return { sent: false, email, problem: "That's too many tries for now. Try again in an hour." };
+  return { sent: false, email, error: result.fieldErrors.email };
 }
 
 /** goTo: the password is changed and this browser signed in, and where the page then loads whole. */

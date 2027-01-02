@@ -1,32 +1,18 @@
 // An email that was delivered (#250, EML-03) against real Postgres: PGlite in memory, with a mail service that takes every
 // email and gives each its own ID.
-import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import { beforeEach, describe, expect, it } from "vitest";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import { acme, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { reopenItsTicket } from "@/features/receiving/bounces";
 import { recordOutcome, recordReceipt, send, type Delivery } from "./customer-email";
 
-let main: MainDb;
-let regionDbs: RegionDbs;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-priya", name: "Bo Lt", email: "bo@example.com" }]);
-});
+cleanAcmeEachTest({ bolt: { staff: [{ id: "u-priya", name: "Bo Lt", email: "bo@example.com" }] } });
 
 beforeEach(async () => {
   by = testSender(acme);
-  for (const db of [acme, bolt]) await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
 });
 
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
@@ -56,9 +42,9 @@ describe("a reply that was delivered", () => {
   it("says to whom, and changes nothing else on the ticket", async () => {
     const { id, serviceId } = await sent();
     const before = (await getTicket(acme, id))!;
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false, withUploadLink: false });
     expect(await deliver(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: null, step: null });
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: ["tom@example.com"], failed: [], asLinks: false });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: ["tom@example.com"], failed: [], asLinks: false, withUploadLink: false });
     const after = (await getTicket(acme, id))!;
     expect(after).toMatchObject({ status: "pending", updatedAt: before.updatedAt });
     expect(after.thread).toHaveLength(before.thread.length);

@@ -4,6 +4,7 @@
 // something may have changed, and twice an hour in case GitHub didn't say.
 import { readSeen } from "../claude-hooks/read-tickets.mts";
 import { type Next, nextTicket } from "../claude-hooks/ticket-rules.mts";
+import { tickCriteria } from "./criteria.mts";
 import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
 import { findIssueNews } from "./issue-news.mts";
@@ -144,6 +145,7 @@ async function runBatch(context: Look, batch: Pull): Promise<void> {
   merged.tickets.forEach(({ pull }, i) => context.news.tell(`merged ${pull.number}`, async () => pullMerged(pull, i + 1, await context.next())));
   // Not worth stopping the batch for: the next run tries again.
   await labelIssues(context, merged).catch((error) => log(`Couldn't read the issues to label: ${error}`));
+  await tickCriteria(context, merged).catch((error) => log(`Couldn't tick the acceptance criteria: ${error}`));
 
   if (batch.draft) {
     const because = closesBecause(merged.tickets.map(({ pull }) => pull.mergedAt!), context.now);

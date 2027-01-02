@@ -329,6 +329,20 @@ export const customerResendPressByIp = pgTable("customer_resend_press_by_ip", {
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
+// Limits per IP address on "Forgot password?" (#555): presses here with a valid email from one IP address in its current hour, which starts
+// at its first. The customer page and the staff page count apart (ADR 0015), so each has its table. Kept by
+// features/customer-logins/ip-limit and features/auth/password-reset; the next press on that page after a row's hour has passed deletes it.
+export const customerResetPressByIp = pgTable("customer_reset_press_by_ip", {
+  ip: text("ip").primaryKey(),
+  presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+export const staffResetPressByIp = pgTable("staff_reset_press_by_ip", {
+  ip: text("ip").primaryKey(),
+  presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
 // The business's own addresses that forward to the built-in one (#203, "Support address" in CONTEXT.md). Kept by
 // features/settings/support-addresses, as is forwarding_test.
 export const supportAddress = pgTable("support_address", {
@@ -408,8 +422,8 @@ export const ticketCounter = pgTable(
 /** The fixed statuses (TKT-01, baseline §1e), in the order the menu and the sort use. */
 export const TICKET_STATUSES = ["new", "open", "pending", "on_hold", "solved", "closed"] as const;
 export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
-/** How a ticket came: typed in by a staff member (or ChatNow's sample), or sent by the customer on the web form (#144) or by email (#148). */
-export const TICKET_SOURCES = ["staff", "web_form", "email"] as const;
+/** How a ticket came: typed in by a staff member (or ChatNow's sample), or sent by the customer on the web form (#144), by email (#148) or from the customer portal (#521). */
+export const TICKET_SOURCES = ["staff", "web_form", "email", "portal"] as const;
 
 const oneOf = (column: unknown, values: readonly string[]) =>
   sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
@@ -512,6 +526,8 @@ export const message = pgTable(
     writtenTo: text("written_to"),
     /** The customer's files that weren't kept (#198), if any. */
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
+    /** A public reply whose email carries an upload link (#505). Kept here, as the link's own row (upload_link) goes. */
+    withUploadLink: boolean("with_upload_link").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -522,6 +538,22 @@ export const message = pgTable(
     index("message_body_words_idx").using("gin", wordsOf(t.body)),
   ],
 );
+
+// A ticket's upload link (#505, "Upload link" in CONTEXT.md): at most one row a ticket, its newest link's, as making one ends any other.
+// The link itself is only in the email. Only features/upload-links reads and writes it.
+export const uploadLink = pgTable("upload_link", {
+  ticketId: uuid("ticket_id")
+    .primaryKey()
+    .references(() => ticket.id, { onDelete: "cascade" }),
+  /** The public reply whose email carried it. */
+  messageId: uuid("message_id")
+    .notNull()
+    .references(() => message.id, { onDelete: "cascade" }),
+  /** SHA-256 of the token in the link. */
+  tokenHash: text("token_hash").notNull().unique(),
+  madeAt: timestamp("made_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
 
 // The files attached to a ticket's messages (#195, TKT-04). The files themselves are in the private store of the workspace's
 // data region (src/lib/file-store.ts), in their ticket's own folder; features/files says where. A row is written only once
@@ -573,7 +605,7 @@ export const heldMessage = pgTable(
     senderEmail: text("sender_email").notNull(),
     subject: text("subject").notNull(),
     body: text("body").notNull(),
-    /** An email's, whole: "Make a ticket" handles it as if it had never been held. None for a web form request. */
+    /** An email's, whole: "Make a ticket" handles it as if it had never been held. None for a web form request or anything from the portal. */
     email: jsonb("email").$type<HeldEmail>(),
     /** An email's Message-ID, as message has it, so the same email delivered twice is held once. */
     mailMessageId: text("mail_message_id").unique(),
@@ -585,6 +617,10 @@ export const heldMessage = pgTable(
     suspendedCustomerId: uuid("suspended_customer_id").references(() => customer.id),
     /** The files on a web form request that weren't kept (#201), if any. An email's are in email. */
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
+    /** For a reply from the customer portal (#521), the ticket it answers. That ticket outlasts it: a deleted one is kept for longer than a held message. */
+    answersTicketId: uuid("answers_ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
+    /** Whether it is a new request from the customer portal (#522). A reply from there says so by answersTicketId. */
+    portalRequest: boolean("portal_request").notNull().default(false),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
@@ -603,6 +639,7 @@ export const heldMessage = pgTable(
     check("held_message_suspended", sql`(${t.reason} = 'suspended_customer') = (${t.suspendedCustomerId} is not null)`),
     index("held_message_ticket_id_idx").on(t.ticketId),
     index("held_message_suspended_customer_id_idx").on(t.suspendedCustomerId),
+    index("held_message_answers_ticket_id_idx").on(t.answersTicketId),
   ],
 );
 
@@ -725,7 +762,7 @@ export const ticketEvent = pgTable(
     actorId: text("actor_id"),
     /**
      * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, a "changed"
-     * line their reply caused (#149), and a "copied_in" line (#193). It stays theirs if the ticket is moved.
+     * line their reply caused (#149), and a "copied_in" line (#193) and a "solved_by_customer" line (#525). It stays theirs if the ticket is moved.
      */
     customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
@@ -738,9 +775,11 @@ export const ticketEvent = pgTable(
      * cc_added, cc_removed: a staff member did that (#192); toValue is the ID of the customer who was the CC.
      * copied_in: a customer's email made these people CCs (#193); toValue is their customer IDs, with commas between them.
      * cc_left_out: an email copied in this person, but the ticket had CCS_MAX; fromValue is their address, toValue what they were called.
+     * solved_by_customer: the customer pressed "Mark as solved" in the portal (#525): a change of the status, with its field and values as a "changed" line has them.
+     * upload_link_sent: a staff member's reply asked for an upload link (#505).
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out"] }).notNull(),
-    /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out", "solved_by_customer", "upload_link_sent"] }).notNull(),
+    /** A "changed", "undelivered" or "solved_by_customer" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),
     toValue: text("to_value"),

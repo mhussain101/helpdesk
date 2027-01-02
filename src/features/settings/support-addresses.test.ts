@@ -1,21 +1,18 @@
 // Support addresses (#203, EML-01, baseline §1k, §1l) against real Postgres (PGlite, in memory): Acme in the UK and Bolt in the
 // EU, each with its own database, and the test mail service of ChatNow email (#460).
-import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
-import { provenSupportAddress } from "@/db/schema";
+import type { RegionDbs } from "@/db/client";
 import { customer, emailCount, forwardingTest, heldMessage, message, settings, supportAddress, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { getTicket } from "@/features/tickets/tickets";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { acme as acmeDb, bolt as boltDb, cleanAcmeEachTest, main, regionDbs } from "@/test/acme";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
 import { testFiles } from "@/test/files";
-import { makeWorkspace, moveTo } from "@/test/workspaces";
+import { emailArrives } from "@/test/incoming-email";
+import { moveTo } from "@/test/workspaces";
 import { googleConfirmationEmail } from "./google-confirmation";
 import { addSupportAddress, forgetOldForwardingTests, receiveForwardingTest, removeSupportAddress, sendForwardingTest, supportAddresses } from "./support-addresses";
 
@@ -25,28 +22,17 @@ const DAY = 24 * 60 * MINUTE;
 const noon = new Date("2026-12-26T12:00:00Z");
 const after = (ms: number) => new Date(noon.getTime() + ms);
 
-let main: MainDb;
-let regionDbs: RegionDbs;
-let workspaces: WorkspaceDirectory;
-let acmeDb: WorkspaceDb;
-let boltDb: WorkspaceDb;
 let chat: TestChatNowMail;
 let mails: Mail[];
 
+cleanAcmeEachTest({ region: "uk", bolt: {} });
+// Acme left "acme-old" at noon.
 beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
-  // Opened here, as one first opened in a test is closed after it.
-  await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  acmeDb = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme-old", dataRegion: "uk" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  boltDb = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt", dataRegion: "eu" });
+  await moveTo(main, "w-acme", "acme-old", noon);
   await moveTo(main, "w-acme", "acme", noon);
 });
 
 beforeEach(async () => {
-  for (const db of [acmeDb, boltDb]) {
-    await db.execute(sql`truncate support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message, email_count cascade`);
-  }
-  for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(provenSupportAddress);
   chat = testChatNowMail(regionDbs);
   mails = chat.mails;
 });
@@ -68,28 +54,8 @@ const statuses = async (asking = acme, now = noon) => (await list(asking, now)).
 const idOf = async (address: string, asking = acme) => (await list(asking)).find((one) => one.address === address)!.id;
 const test = async (address: string, now = noon, asking = acme) => sendForwardingTest(deps(), asking, await idOf(address, asking), now);
 
-let sent = 0;
-/** An email comes in, to Acme's built-in address unless it says otherwise, as a mail service hands it over. */
-const receive = (values: Partial<IncomingEmail> = {}, now = noon) =>
-  receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<in-${++sent}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      toList: [],
-      ccList: [],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: "Where is my parcel",
-      text: "It was due on Monday.",
-      html: "",
-      answers: [],
-      automatic: null,
-      files: [],
-      verdict: null,
-      ...values,
-    },
-    now,
-  );
+/** An email comes in, to Acme's built-in address unless it says otherwise, as a mail service hands it over. No receipt is sent. */
+const receive = (values: Partial<IncomingEmail> = {}, now = noon) => emailArrives(values, { store: files.store, receiptBy: null, now });
 const to = (...addresses: string[]) => addresses.map((address) => ({ name: null, address }));
 
 /** The test email with this mail's code comes back, forwarded. */

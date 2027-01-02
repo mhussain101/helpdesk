@@ -4,6 +4,7 @@ import { chmodSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
+import { phoneField } from "./phone-field";
 
 export const password = "correct-horse-1";
 
@@ -37,8 +38,8 @@ export const shown = (page: Page, text: string) => page.getByText(text).filter({
 
 /** The verification link from the email captured for this address. */
 export async function linkFor(email: string): Promise<string> {
-  await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email)).toBe(true);
-  const mail = (await readCapturedEmails()).filter((m) => m.to === email).at(-1)!;
+  await expect.poll(async () => (await emailsTo(email)).length > 0).toBe(true);
+  const mail = (await emailsTo(email)).at(-1)!;
   return linkIn(mail);
 }
 
@@ -153,6 +154,19 @@ export const expectFits = (page: Page) =>
       ]),
     )
     .toEqual([]);
+
+/** The page is no wider than the window, so it doesn't move sideways. */
+export const expectNoSidewaysScroll = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+/** An outlined button's edge and words, in one colour, with nothing behind them. */
+export async function expectOutlinedButton(button: Locator, colour: string) {
+  // Off the button, whose colour changes under the pointer.
+  await button.page().mouse.move(0, 0);
+  await expect(button).toHaveCSS("color", colour);
+  await expect(button).toHaveCSS("border-top-color", colour);
+  await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+}
 
 /** In dark mode, nothing on screen is filled with white or another light colour, but for a badge's dot. */
 export async function expectNoLightBox(page: Page) {
@@ -340,6 +354,9 @@ export async function signIn(page: Page, email: string, withPassword = password)
   await main.getByRole("button", { name: "Sign in" }).click();
 }
 
+/** The heading of the page that is open: a ticket, but also Customers, a customer's page and the web form's pages. */
+export const title = (page: Page) => page.getByRole("heading", { level: 1 });
+
 export const customersList = (page: Page) => page.getByRole("region", { name: "Customers", exact: true });
 
 /** One character more than a customer's name may have. */
@@ -350,8 +367,9 @@ export async function openNewCustomer(page: Page) {
   await customersList(page).getByRole("button", { name: "New customer" }).click();
   const sheet = page.getByRole("dialog", { name: "New customer" });
   await expect(sheet.getByLabel("Email")).toBeFocused();
-  for (const label of ["Email", "Name", "Number"]) await expect(sheet.getByLabel(label)).toHaveValue("");
-  return { sheet, email: sheet.getByLabel("Email"), name: sheet.getByLabel("Name"), number: sheet.getByLabel("Number"), add: sheet.getByRole("button", { name: "Add customer" }) };
+  const [email, name, { number }] = [sheet.getByLabel("Email"), sheet.getByLabel("Name"), phoneField(sheet)];
+  for (const field of [email, name, number]) await expect(field).toHaveValue("");
+  return { sheet, email, name, number, add: sheet.getByRole("button", { name: "Add customer" }) };
 }
 
 /** Adds a customer, whose page opens. */
@@ -429,6 +447,9 @@ export async function verify(page: Page, link: string, sample: "close" | "open" 
   await onboard(page, sample);
 }
 
+/** The button that saves a form. on: where it sits, such as the Your details sheet or a page of Settings. */
+export const saveChanges = (on: Page | Locator) => on.getByRole("button", { name: "Save changes" });
+
 /** The phone field shows the country as its flag, really drawn, and its code. */
 export async function expectCountryShown(on: Page | Locator, country: string, code: string) {
   await expect(on.getByText(code, { exact: true })).toBeVisible();
@@ -475,39 +496,12 @@ export async function whileMailIsDown(act: () => Promise<void>) {
   }
 }
 
-/** The open ticket with this subject, and what is on it. */
-export function openTicketOn(page: Page, subject = "Where is my parcel") {
-  const ticket = page.getByRole("region", { name: subject, exact: true });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  const reply = composer.getByLabel("Your reply");
-  return {
-    ticket,
-    composer,
-    reply,
-    /** The conversation: messages and history lines, oldest first. */
-    lines: ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem"),
-    status: ticket.getByLabel("Status", { exact: true }),
-    /** The mark by a reply's time, by its words. */
-    mark: (words: string) => ticket.getByRole("button", { name: words, exact: true }),
-    /** The mark's details, which repeat its words, for the eyes only. */
-    details: (words: string) => ticket.locator('[aria-hidden="true"]').getByText(words, { exact: true }),
-    sendAgain: ticket.getByRole("button", { name: "Send again" }),
-    /** Sends a reply. then: the status it sets, if not the one chosen already. */
-    send: async (text: string, then?: string) => {
-      await reply.fill(text);
-      if (then) await composer.getByLabel("Then set status to").selectOption(then);
-      await composer.getByRole("button", { name: "Send reply" }).click();
-      await expect(reply).toHaveValue("");
-    },
-  };
-}
-
 /** Corrects the email address of this customer, on their page. */
 export async function changeEmailOf(page: Page, name: string, email: string) {
   await openHere(page, "/customers");
   await customersList(page).getByRole("link", { name: new RegExp(`^${name}`) }).click();
   const details = page.getByRole("region", { name: "Details" });
   await details.getByLabel("Email").fill(email);
-  await details.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(details).click();
   await expect(details.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
 }

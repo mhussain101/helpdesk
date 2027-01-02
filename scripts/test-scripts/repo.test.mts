@@ -3,7 +3,7 @@
 // tag, or on a copied helper.
 import { expect, it } from "vitest";
 import { readBrowserTestFiles, readPlaywrightSpecs, readTestScripts } from "./files.mts";
-import { checkHelpers, notYetMoved } from "./repeated-helpers.mts";
+import { checkHelpers } from "./repeated-helpers.mts";
 import { checkTestScripts, toSheetRows } from "./test-scripts.mts";
 
 it("every Playwright test matches a case in docs/test-scripts/, and every Playwright case a test", () => {
@@ -14,6 +14,6 @@ it("the scripts export without problems", () => {
   expect(toSheetRows(readTestScripts(), {}).length).toBeGreaterThan(1);
 });
 
-it("no two browser test files define a helper of the same name, but for those not yet moved", () => {
-  expect(checkHelpers(readBrowserTestFiles(), notYetMoved)).toEqual([]);
+it("no two browser test files define a helper of the same name", () => {
+  expect(checkHelpers(readBrowserTestFiles())).toEqual([]);
 });

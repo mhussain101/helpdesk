@@ -2,27 +2,18 @@
 // Held messages, bounces, CCs and files are in receiving-email.spec.ts.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { readCapturedEmails } from "../src/lib/captured-emails";
 import { startHelpdesk } from "./fresh-helpdesk";
 import {
-  anotherOwner, colours, customersList, darkColours, expectBadge, expectFits, expectNoLightBox, expectOneFocusOutline, longCustomerName, openHere, tabTo,
+  anotherOwner, colours, customersList, darkColours, emailsTo, expectBadge, expectFits, expectNoLightBox, expectOneFocusOutline, longCustomerName, openHere, tabTo, title,
 } from "./helpers";
 import { bar, inbox, newTicketButton, rowOf, rows, searchBox, undo } from "./inbox-list";
+import { customerPanel, line, openByNumber, theTicket, thread, time } from "./open-ticket";
 
-const title = (page: Page) => page.getByRole("heading", { level: 1 });
-const thread = (page: Page) => page.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-const status = (page: Page) => page.getByLabel("Status", { exact: true });
-/** How a time is written on a ticket and in the list. */
-const time = String.raw`\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d\d:\d\d`;
-/** A history line, all of it. */
-const line = (words: string) => new RegExp(`^${words} · ${time}$`);
 /** What Gmail puts under a reply: the email it answers. */
 const quoted = "\n\nOn Thu, 24 Dec 2026 at 10:02, Smoke Test Co Support <smoke@mail.chatnow.help> wrote:\n\n> Is 12 Mill Lane the right address?\n>\n> Smoke Test Co Support";
 
 /** An address no other test writes from. */
 const customer = (name: string) => `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
-
-const emailsTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
 
 /** /test-email in another browser, which stands in for the mail service: what it sends is handled as a real email. */
 async function openMail(browser: Browser, to: string) {
@@ -51,13 +42,6 @@ const made = (number: number, workspace = "Smoke Test Co") => `Ticket #${number}
 const joined = (number: number) => `Reply added to ticket #${number} in Smoke Test Co. A reply gets no receipt.`;
 const dropped = "Dropped: no workspace has that address, or From has no email address. Nothing was made or sent.";
 
-/** Opens a ticket of the list as it is now, and waits until it is the one that is open. */
-async function openTicket(page: Page, number: number, from: string) {
-  await openHere(page, "/inbox");
-  await rowOf(page, `#${number} · ${from}`).getByRole("link").click();
-  await expect(page.getByText(new RegExp(`^#${number} · created `))).toBeVisible();
-}
-
 /** The message in this line of the conversation is exactly this, with its line breaks. */
 const expectMessage = (page: Page, at: number, message: string) => expect(thread(page).nth(at).locator("p").first()).toHaveJSProperty("textContent", message);
 
@@ -77,9 +61,9 @@ test("an email to the built-in address becomes a ticket, and its sender gets one
   await rows(page).first().getByRole("link").click();
   await expect(title(page)).toHaveText("Where is my parcel");
   await expect(page.getByText(/^#2 · created \d{1,2} [A-Z][a-z]{2,3} by email$/)).toBeVisible();
-  await expect(status(page)).toHaveValue("new");
-  await expect(page.getByLabel("Priority")).toHaveValue("normal");
-  await expect(page.getByLabel("Assignee")).toHaveValue("");
+  await expect(theTicket(page).status).toHaveValue("new");
+  await expect(theTicket(page).priority).toHaveValue("normal");
+  await expect(theTicket(page).assignee).toHaveValue("");
   await expect(thread(page)).toHaveCount(2);
   await expect(thread(page).nth(0)).toHaveText(new RegExp(`^Tom Baker${time}It was due on Monday\\.\\s+Is it lost\\?By email$`));
   await expectMessage(page, 0, "It was due on Monday.\nIs it lost?");
@@ -87,7 +71,7 @@ test("an email to the built-in address becomes a ticket, and its sender gets one
   await expect(thread(page).nth(1)).toHaveText(line("Tom Baker created the ticket by email"));
 
   // The sender is a customer now.
-  const pane = page.getByRole("region", { name: "Customer", exact: true });
+  const pane = customerPanel(page);
   await expect(pane.getByRole("heading", { name: "Tom Baker" })).toBeVisible();
   await expect(pane.getByText(tom, { exact: true })).toBeVisible();
   await expect(pane.getByText("No other tickets")).toBeVisible();
@@ -126,7 +110,7 @@ test("a customer's next email is another ticket of theirs, under the name you sa
 
   await page.reload();
   await expect(rows(page)).toHaveText([/^Opening hours.*#3 · Tom Baker/, /^Where is my parcel.*#2 · Tom Baker/, /^SAMPLE: /]);
-  await openTicket(page, 3, "Tom Baker");
+  await openByNumber(page, 3, "Tom Baker");
   await expect(thread(page)).toHaveCount(2);
   await expect(thread(page).nth(0)).toContainText("Tom Baker");
   await expectMessage(page, 0, typed);
@@ -137,7 +121,7 @@ test("a customer's next email is another ticket of theirs, under the name you sa
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveCSS("color", colours.violet);
   await expect(link).toHaveCSS("text-decoration-line", "underline");
-  const pane = page.getByRole("region", { name: "Customer", exact: true });
+  const pane = customerPanel(page);
   await expect(pane.getByRole("link", { name: /Where is my parcel/ })).toBeVisible();
   await expect(page.getByText("Thomas B")).toHaveCount(0);
   await openHere(page, "/customers");
@@ -168,7 +152,7 @@ test("an email with gaps still becomes a ticket, and what is too long is cut", {
 
   /** The ticket's subject, whose it is, and its message. */
   const expectTicket = async (number: number, name: string, heading: string, message: string) => {
-    await openTicket(page, number, name.slice(0, 20));
+    await openByNumber(page, number, name.slice(0, 20));
     await expect(title(page)).toHaveText(heading);
     await expect(thread(page).nth(1)).toHaveText(line(`${name} created the ticket by email`));
     await expectMessage(page, 0, message);
@@ -197,14 +181,14 @@ test("an email to two helpdesks is a ticket in each, and a reply never joins the
 
   // #3 is only in the first helpdesk: to the other one its number says nothing.
   await mail.sendIn({ from: `Tom Baker <${tom}>`, subject: "Re: Refund [#3]", message: "Any news?", to: theirs }, made(3));
-  await openTicket(page, 3, "Tom Baker");
+  await openByNumber(page, 3, "Tom Baker");
   await expect(thread(page)).toHaveCount(2);
   // Each has the ticket, on which the other one's address is a CC, as anyone else on the To line is.
   for (const [at, cc] of [[page, theirs], [other.page, address]] as const) {
-    await openTicket(at, 2, "Tom Baker");
+    await openByNumber(at, 2, "Tom Baker");
     await expect(thread(at)).toHaveText([/It was due on Monday\./, line("Tom Baker created the ticket by email"), line(`Tom Baker copied in ${cc}`)]);
   }
-  await openTicket(other.page, 3, "Tom Baker");
+  await openByNumber(other.page, 3, "Tom Baker");
   await expect(title(other.page)).toHaveText("Re: Refund [#3]");
   await expect(thread(other.page)).toHaveText([/Any news\?/, line("Tom Baker created the ticket by email")]);
   await expect(rows(other.page)).toHaveCount(3);
@@ -229,29 +213,27 @@ test("a reply by email joins its ticket and reopens it", {
   await answer("I'm in on Friday.");
   await page.reload();
   await expect(rows(page)).toHaveText([/^Where is my parcel.*New$/, /^Broken lamp/, /^SAMPLE: /]);
-  await openTicket(page, 2, "Tom Baker");
+  await openByNumber(page, 2, "Tom Baker");
   await expect(thread(page)).toHaveCount(3);
   await expect(thread(page).nth(2)).toHaveText(new RegExp(`^Tom Baker${time}I'm in on Friday\\.By email$`));
-  await expect(status(page)).toHaveValue("new");
+  await expect(theTicket(page).status).toHaveValue("new");
 
   // Priya takes it and replies, which leaves it Pending. Tom's answer shows on the open ticket without a reload.
-  const priority = page.getByLabel("Priority");
-  const assignee = page.getByLabel("Assignee");
+  const { priority, assignee, reply, send } = theTicket(page);
   await assignee.selectOption("Priya Shah");
   await expect(thread(page)).toHaveCount(4);
   await priority.selectOption("High");
   await expect(thread(page)).toHaveCount(5);
-  const composer = page.getByRole("form", { name: "Add to this ticket" });
-  await composer.getByLabel("Your reply").fill("Is 12 Mill Lane the right address?");
-  await composer.getByRole("button", { name: "Send reply" }).click();
+  await reply.fill("Is 12 Mill Lane the right address?");
+  await send.click();
   await expect(thread(page)).toHaveCount(7);
   await expect(thread(page).nth(5)).toContainText(`Emailed to ${tom}`);
-  await expect(status(page)).toHaveValue("pending");
+  await expect(theTicket(page).status).toHaveValue("pending");
   await answer("Yes, it is.");
   await expect(thread(page)).toHaveCount(9, { timeout: 20_000 });
   await expect(thread(page).nth(7)).toHaveText(new RegExp(`^Tom Baker${time}Yes, it is\\.By email$`));
   await expect(thread(page).nth(8)).toHaveText(line("Tom Baker replied, so status changed from Pending to Open"));
-  await expect(status(page)).toHaveValue("open");
+  await expect(theTicket(page).status).toHaveValue("open");
   await expectBadge(rowOf(page, "#2 · Tom Baker · Priya Shah"), "Open");
 
   // The same reply delivered again is added once.
@@ -259,15 +241,15 @@ test("a reply by email joins its ticket and reopens it", {
   await expect(mail.outcome).toHaveText("Ticket #2 in Smoke Test Co was already made from this email. Nothing new was made or sent.");
   // An Open ticket stays Open, with no history line.
   await answer("The blue door.");
-  await openTicket(page, 2, "Tom Baker");
+  await openByNumber(page, 2, "Tom Baker");
   await expect(thread(page)).toHaveCount(10);
   await expect(thread(page).nth(9)).toContainText("The blue door.");
-  await expect(status(page)).toHaveValue("open");
+  await expect(theTicket(page).status).toHaveValue("open");
 
   // On-hold and Solved are opened again. A solved ticket had left the list.
   let count = 10;
   for (const was of ["On-hold", "Solved"]) {
-    await status(page).selectOption(was);
+    await theTicket(page).status.selectOption(was);
     await expect(thread(page)).toHaveCount(count + 1);
     await openHere(page, "/inbox");
     await expect(rowOf(page, "#3 · Ben Ode")).toBeVisible();
@@ -276,12 +258,12 @@ test("a reply by email joins its ticket and reopens it", {
     await openHere(page, "/inbox");
     await expect(rows(page).first()).toHaveText(/^Where is my parcel.*Open$/);
     await expectBadge(rows(page).first(), "Open");
-    await openTicket(page, 2, "Tom Baker");
+    await openByNumber(page, 2, "Tom Baker");
     count += 3;
     await expect(thread(page)).toHaveCount(count);
     await expect(thread(page).nth(count - 2)).toContainText(`It was ${was}.`);
     await expect(thread(page).last()).toHaveText(line(`Tom Baker replied, so status changed from ${was} to Open`));
-    await expect(status(page)).toHaveValue("open");
+    await expect(theTicket(page).status).toHaveValue("open");
   }
 
   // Who has it and its priority never changed, and Tom had one receipt and Priya's reply.
@@ -309,12 +291,12 @@ test("a reply finds its ticket by the email it answers, then by the number in it
   // The number of no ticket: a new one, with every word as it was written.
   await mail.sendIn({ from, subject: "Re: Old order [#99]", message: `Any news?${quoted}` }, made(4));
 
-  await openTicket(page, 2, "Tom Baker");
+  await openByNumber(page, 2, "Tom Baker");
   await expect(title(page)).toHaveText("Where is my parcel");
   await expect(thread(page)).toHaveText([/It was due on Monday\./, /created the ticket by email/, /With a new subject\./, /Look for the purple van\./]);
-  await openTicket(page, 3, "Tom Baker");
+  await openByNumber(page, 3, "Tom Baker");
   await expect(thread(page)).toHaveText([/Please refund me\./, /created the ticket by email/, /With the number only\./]);
-  await openTicket(page, 4, "Tom Baker");
+  await openByNumber(page, 4, "Tom Baker");
   await expect(title(page)).toHaveText("Re: Old order [#99]");
   await expect(thread(page)).toHaveCount(2);
   await expectMessage(page, 0, `Any news?${quoted}`);
@@ -358,7 +340,7 @@ test("a reply shows only what is new in it, and a forwarded email is whole", { t
   ];
   for (const [subject, message] of answers) await mail.sendIn({ from, subject, message, inReplyTo: "2" }, joined(2));
 
-  await openTicket(page, 2, "Tom Baker");
+  await openByNumber(page, 2, "Tom Baker");
   await expect(thread(page)).toHaveCount(6);
   for (const [i, [, , shown]] of answers.entries()) await expectMessage(page, 2 + i, shown);
   await mail.close();
@@ -375,9 +357,9 @@ test("a reply that can't join its ticket is a new one, which leads to the first"
 
   // Sam answers Tom's ticket: it is Sam's own, without "Re:", the number or the quote, and Sam gets a receipt.
   await mail.sendIn({ from: `Sam Lee <${sam}>`, subject: "Re: Where is my parcel [#2]", message: `I can answer that.${quoted}`, inReplyTo: "2" }, made(3));
-  await openTicket(page, 3, "Sam Lee");
+  await openByNumber(page, 3, "Sam Lee");
   await expect(title(page)).toHaveText("Where is my parcel");
-  await expect(status(page)).toHaveValue("new");
+  await expect(theTicket(page).status).toHaveValue("new");
   await expect(thread(page)).toHaveText([/^Sam Lee.*By email$/, line("Sam Lee created the ticket by email"), line("Sam Lee sent this in reply to ticket #2")]);
   await expectMessage(page, 0, "I can answer that.");
   await expect.poll(async () => (await emailsTo(sam)).map((m) => m.subject)).toEqual(["Re: Where is my parcel [#3]"]);
@@ -398,18 +380,18 @@ test("a reply that can't join its ticket is a new one, which leads to the first"
 
   // Nothing is left of this subject.
   await mail.sendIn({ from: `Sam Lee <${sam}>`, subject: "Re: [#2]", message: "Hello?" }, made(4));
-  await openTicket(page, 4, "Sam Lee");
+  await openByNumber(page, 4, "Sam Lee");
   await expect(title(page)).toHaveText("(No subject)");
   await expect(thread(page).last()).toHaveText(line("Sam Lee sent this in reply to ticket #2"));
 
   // Tom's ticket is deleted: their reply is a new one, whose link shows the bar with Undo.
-  await openTicket(page, 2, "Tom Baker");
+  await openByNumber(page, 2, "Tom Baker");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(bar(page)).toContainText("Ticket #2 deleted.");
   await mail.sendIn({ from: `Tom Baker <${tom}>`, subject: "Re: Where is my parcel [#2]", message: "Any news?" }, made(5));
-  await openTicket(page, 5, "Tom Baker");
+  await openByNumber(page, 5, "Tom Baker");
   await expect(title(page)).toHaveText("Where is my parcel");
-  await expect(status(page)).toHaveValue("new");
+  await expect(theTicket(page).status).toHaveValue("new");
   await expectMessage(page, 0, "Any news?");
   await expect(rowOf(page, "#2 · Tom Baker")).toHaveCount(0);
   await expect(thread(page).last()).toHaveText(line("Tom Baker sent this in reply to ticket #2"));
@@ -419,21 +401,20 @@ test("a reply that can't join its ticket is a new one, which leads to the first"
 
   // Ana's ticket is moved to Alex: Ana's next reply is their own.
   await mail.sendIn({ from: `Ana Diaz <${ana}>`, subject: "Broken lamp", message: "It arrived broken." }, made(6));
-  await openTicket(page, 6, "Ana Diaz");
-  const pane = page.getByRole("region", { name: "Customer", exact: true });
-  const change = pane.getByRole("button", { name: "Change customer" });
+  await openByNumber(page, 6, "Ana Diaz");
+  const { change, customerEmail, customerName, keep } = theTicket(page);
   await change.click();
-  await pane.getByLabel("Customer email").fill(customer("alex"));
-  await pane.getByLabel("Customer name").fill("Alex Kim");
-  await pane.getByLabel("Keep Ana Diaz copied in as a CC").uncheck();
+  await customerEmail.fill(customer("alex"));
+  await customerName.fill("Alex Kim");
+  await keep("Ana Diaz").uncheck();
   await change.click();
   await expect(thread(page).last()).toHaveText(line("Priya Shah changed customer from Ana Diaz to Alex Kim"));
   await mail.sendIn({ from: `Ana Diaz <${ana}>`, subject: "Re: Broken lamp [#6]", message: "Is it mended?", inReplyTo: "6" }, made(7));
-  await openTicket(page, 7, "Ana Diaz");
-  await expect(status(page)).toHaveValue("new");
+  await openByNumber(page, 7, "Ana Diaz");
+  await expect(theTicket(page).status).toHaveValue("new");
   await expectMessage(page, 0, "Is it mended?");
   await expect(thread(page).last()).toHaveText(line("Ana Diaz sent this in reply to ticket #6"));
-  await openTicket(page, 6, "Alex Kim");
+  await openByNumber(page, 6, "Alex Kim");
   await expect(thread(page)).toHaveCount(3);
   await mail.close();
 });
@@ -445,13 +426,13 @@ test("a ticket made from an email fits a narrow window, and follows dark mode", 
   await mail.sendIn({ from: `Tom Baker <${customer("tom")}>`, subject: "Where is my parcel", message: "It was due on Monday." }, made(2));
   const word = "Rindfleischetikettierung".repeat(8);
   await mail.sendIn({ from: `Sam Lee <${customer("sam")}>`, subject: `Re: ${word} [#2]`, message: `${word}\nhttps://example.com/${word}` }, made(3));
-  await openTicket(page, 3, "Sam Lee");
+  await openByNumber(page, 3, "Sam Lee");
   await expect(title(page)).toHaveText(word);
 
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(inbox(page)).toBeHidden();
   await expectFits(page);
-  const conversation = page.getByRole("list", { name: "Conversation" });
+  const { conversation } = theTicket(page);
   expect(await conversation.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
   await page.getByRole("link", { name: "Back to inbox" }).click();
   await expect(rows(page)).toHaveCount(3);
@@ -459,7 +440,7 @@ test("a ticket made from an email fits a narrow window, and follows dark mode", 
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: "dark" });
-  await openTicket(page, 3, "Sam Lee");
+  await openByNumber(page, 3, "Sam Lee");
   await expect(thread(page).nth(0)).toHaveCSS("background-color", darkColours.message);
   await expect(thread(page).last().getByRole("link", { name: "#2", exact: true })).toHaveCSS("color", darkColours.violetText);
   await expectNoLightBox(page);
@@ -472,9 +453,9 @@ test("a customer's name of 100 letters with no space fits the window, and so do 
   const mail = await openMail(browser, address);
   const name = "N".repeat(100);
   await mail.sendIn({ from: `${name} <${customer("long")}>`, subject: "Long word as a name", message: "Hello there" }, made(2));
-  await openTicket(page, 2, name);
+  await openByNumber(page, 2, name);
 
-  const conversation = page.getByRole("list", { name: "Conversation" });
+  const { conversation } = theTicket(page);
   const sender = thread(page).nth(0).getByText(name, { exact: true });
   for (const width of [1024, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });

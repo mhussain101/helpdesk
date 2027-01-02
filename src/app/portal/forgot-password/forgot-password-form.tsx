@@ -16,6 +16,11 @@ export function ForgotPasswordForm() {
           If a login exists for that email, we&apos;ve sent a link. The link works for 60 minutes.
         </Notice>
       )}
+      {state.problem && (
+        <Notice tone="danger" role="alert">
+          {state.problem}
+        </Notice>
+      )}
       <Form action={formAction} answer={state} className="flex flex-col gap-4.5">
         <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" required defaultValue={state.email} error={state.error} answer={state} />
         <SubmitButton pending={pending} busyLabel="Sending link">

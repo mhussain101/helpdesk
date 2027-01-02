@@ -25,6 +25,7 @@ describe("a history line says", () => {
     expect(words({ kind: "created", ...aisha })).toBe("**Aisha Khan** created the ticket");
     expect(words({ kind: "created", ...tom }, CAME.web_form)).toBe("**Tom Baker** created the ticket from the web form");
     expect(words({ kind: "created", ...tom }, CAME.email)).toBe("**Tom Baker** created the ticket by email");
+    expect(words({ kind: "created", ...tom }, CAME.portal)).toBe("**Tom Baker** created the ticket");
     expect(words({ kind: "created", actorId: null, customer: null })).toBe("**ChatNow** created the ticket");
     expect(words({ kind: "let_through", actorId: "u-priya" })).toBe("**Priya Shah** made the ticket from a held message");
   });
@@ -56,6 +57,10 @@ describe("a history line says", () => {
     expect(words({ kind: "changed", field, from, to, keptAsCc: false, ...tom })).toBe(`**Tom Baker** replied, so ${field} changed from ${said}`);
   });
 
+  it("that the customer marked it as solved", () => {
+    expect(words({ kind: "solved_by_customer" })).toBe("Solved by customer");
+  });
+
   it("that the old customer was kept as a CC", () => {
     expect(words({ kind: "changed", field: "customer", from: "Tom Baker", to: "Ana Diaz", keptAsCc: true, ...aisha })).toBe("**Aisha Khan** changed customer from **Tom Baker** to **Ana Diaz** and kept **Tom Baker** as a CC");
   });
@@ -71,6 +76,10 @@ describe("a history line says", () => {
     [["Sam Lee", "Ana Diaz", "Lee Wong"], "**Sam Lee**, **Ana Diaz** and **Lee Wong**"],
   ])("whom the customer's email copied in: %j", (ccs, said) => {
     expect(words({ kind: "copied_in", customer: "Tom Baker", ccs })).toBe(`**Tom Baker** copied in ${said}`);
+  });
+
+  it("who sent an upload link", () => {
+    expect(words({ kind: "upload_link_sent", actorId: "u-aisha" })).toBe("**Aisha Khan** sent an upload link");
   });
 
   it("who wasn't added as a CC", () => {

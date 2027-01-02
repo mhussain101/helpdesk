@@ -1,32 +1,15 @@
-// For tests of tickets: two workspaces, Acme with Aisha and Ben, and Bolt, against real Postgres: PGlite in memory for the main
-// database and for each workspace's own database, as the app makes them (ADR-0002). No mocks.
+// For tests of tickets, on the clean workspaces of acme.ts: who works at them, and a ticket that Aisha makes. No mocks.
 import { eq } from "drizzle-orm";
-import { beforeEach } from "vitest";
-import type { MainDb } from "@/db/client";
 import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
-import { createTicket, workspaceStaff, type NewTicketInput, type StaffMember } from "@/features/tickets/tickets";
+import { createTicket, type NewTicketInput } from "@/features/tickets/tickets";
+import { AISHA, staff } from "./acme";
 
-export let main: MainDb;
-export let acme: WorkspaceDb;
-export let bolt: WorkspaceDb;
-export let staff: StaffMember[];
-
-/** Call at the top of a test file: before each test, makes both workspaces anew. */
-export function newWorkspacesEachTest() {
-  beforeEach(async () => {
-    const dbs = await testDatabases();
-    ({ main } = dbs);
-    acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [
-      { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
-      { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode", role: "member" },
-    ]);
-    bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }]);
-    staff = await workspaceStaff(acme);
-  });
-}
+/** For cleanAcmeEachTest(): Acme with Aisha and Ben, and Bolt with Bo. */
+export const AISHA_BEN_AND_BOLT = {
+  staff: [AISHA, { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode", role: "member" }],
+  bolt: { staff: [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }] },
+};
 
 export const blank: NewTicketInput = {
   email: "priya@example.com",

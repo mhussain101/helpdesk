@@ -1,40 +1,27 @@
 // What an email that couldn't be delivered does (#151), whoever it was to, against real Postgres: PGlite in memory. What it does to
 // a customer's email and its ticket is in ../customer-email/bounces.test.ts, a sign-up's in ../auth/bounced-email.test.ts.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
 import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
 import { emailCount } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { send } from "@/features/customer-email/customer-email";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
-import { REGIONS } from "@/lib/regions";
+import { acme, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { handleCall } from "./handle-call";
 
-let regionDbs: RegionDbs;
 const from = "acme@mail.chatnow.help";
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
 let by: TestSender;
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  await Promise.all(REGIONS.map(({ code }) => regionDbs(code)));
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
-});
+cleanAcmeEachTest({ staff: [{ ...PRIYA, ticketEmails: true }] });
 beforeEach(async () => {
   by = testSender(acme);
-  await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
 });
 
 /** Ticket #1, with Sam copied in, left Pending by Priya's reply to both, which the mail service took as "service-1". */

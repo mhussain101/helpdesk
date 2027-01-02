@@ -7,6 +7,7 @@ import {
   otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, whileMailIsDown,
 } from "./helpers";
 import { inbox } from "./inbox-list";
+import { ticketOn, time } from "./open-ticket";
 
 const newPassword = "brand-new-horse-2";
 const signInPage = "ChatNow Sign in Email Password Sign in Forgot password? New here? Create a helpdesk";
@@ -72,7 +73,7 @@ async function lockAccount(page: Page, email: string) {
 
 /** The lines of "Your recent sign-ins", from the top: these events, each with a date and time, an IP address and a browser. */
 async function expectSignInLines(page: Page, events: string[]) {
-  const line = (event: string) => new RegExp(`^${event}\\d{1,2} [A-Z][a-z]{2,3} \\d{4}, \\d{2}:\\d{2}\\d+\\.\\d+\\.\\d+\\.\\d+ · Chrome on \\w+$`);
+  const line = (event: string) => new RegExp(`^${event}${time}\\d+\\.\\d+\\.\\d+\\.\\d+ · Chrome on \\w+$`);
   await expect(page.getByRole("listitem")).toHaveText(events.map(line));
 }
 
@@ -518,7 +519,7 @@ test("signed-out visitors are sent to sign in, and a ticket's address leads on t
   await expectSignInRefused(visitor, email);
   await signIn(visitor, email);
   await expect(visitor).toHaveURL(ticket);
-  await expect(visitor.getByRole("region", { name: sampleSubject })).toBeVisible();
+  await expect(ticketOn(visitor, sampleSubject).ticket).toBeVisible();
 });
 
 test("signing out closes the helpdesk in every tab, but not in another browser", { tag: ["@TC-428", "@TC-429", "@TC-430", "@TC-431", "@TC-432"] }, async ({

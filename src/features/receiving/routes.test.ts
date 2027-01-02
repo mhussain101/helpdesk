@@ -2,9 +2,7 @@
 // on previews. Their handlers are called directly with a Request, on a real Postgres (PGlite, in memory).
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
 import { emailCount, heldMessage, message, outgoingEmail, supportAddress, ticket, user } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { addSupportAddress, sendForwardingTest, supportAddresses } from "@/features/settings/support-addresses";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
@@ -12,10 +10,9 @@ import { send as sendEmail } from "@/features/customer-email/customer-email";
 import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";
+import { acme, cleanAcmeEachTest, dbs, main, regionDbs } from "@/test/acme";
 import { testSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 
 vi.mock("server-only", () => ({}));
 /** What was left for after the response: a request isn't really being answered here. */
@@ -26,10 +23,6 @@ vi.mock("next/server", async (original) => ({
   connection: async () => {},
 }));
 
-let acme: WorkspaceDb;
-let main: MainDb;
-let regionDbs: RegionDbs;
-
 const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
 /** The mail service: gives a received email's content, and takes the emails we send. */
 let serviceIsDown: boolean;
@@ -37,15 +30,14 @@ let serviceIsDown: boolean;
 let headers: Record<string, string>;
 let taken: { to: string[]; subject: string }[];
 
+cleanAcmeEachTest();
+
 beforeEach(async () => {
   later.length = 0;
   serviceIsDown = false;
   taken = [];
   headers = { from: "Tom Baker <tom@example.com>" };
-  const dbs = await testDatabases();
   await dbs.asTheApps();
-  ({ main, regionDbs } = dbs);
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
   vi.stubEnv("RESEND_API_KEY", "re_key");
   vi.stubEnv("EMAIL_FROM", "ChatNow <accounts@chatnow.help>");
@@ -125,7 +117,7 @@ describe("the webhook", () => {
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
-    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com"], asLinks: false }, undelivered: 1 });
+    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com"], asLinks: false, withUploadLink: false }, undelivered: 1 });
     for (const task of later) await task();
     expect(taken).toMatchObject([{ to: ["priya@example.com"], subject: "Your reply on #1 couldn't be delivered" }]);
   });
@@ -137,7 +129,7 @@ describe("the webhook", () => {
     const event = { type: "email.delivered", data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
-    expect(await replyOn(id)).toEqual({ status: "pending", delivery: { state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: ["tom@example.com"], failed: [], asLinks: false }, undelivered: 0 });
+    expect(await replyOn(id)).toEqual({ status: "pending", delivery: { state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: ["tom@example.com"], failed: [], asLinks: false, withUploadLink: false }, undelivered: 0 });
     for (const task of later) await task();
     expect(taken).toEqual([]);
   });
@@ -305,7 +297,7 @@ describe("the test page", () => {
       const id = await repliedTicket();
       vi.stubEnv("VERCEL_ENV", "preview");
       expect(await (await bounce("1")).text()).toContain("The last reply on ticket #1 in Acme couldn&#39;t be delivered to tom@example.com.");
-      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com"], asLinks: false }, undelivered: 1 });
+      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com"], asLinks: false, withUploadLink: false }, undelivered: 1 });
       expect(await (await bounce(" 1 ")).text()).toContain("The last reply on ticket #1 in Acme had already bounced. Nothing changed.");
       expect((await replyOn(id)).undelivered).toBe(1);
     });

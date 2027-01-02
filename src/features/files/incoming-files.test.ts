@@ -2,40 +2,26 @@
 // file store in a folder.
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
+import { beforeEach, describe, expect, it } from "vitest";
 import { customer, heldFile, heldMessage, message, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
-import type { IncomingFile } from "@/lib/mailer";
+import type { IncomingEmail, IncomingFile } from "@/lib/mailer";
 import { readRawEmail } from "@/lib/raw-email";
+import { acme, cleanAcmeEachTest, main, PRIYA, regionDbs } from "@/test/acme";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
+import { emailArrives, emailFromTom } from "@/test/incoming-email";
 import { filesLine, leftOutLine } from "./file-rules";
 import { fileLink, type FileDeps } from "./files";
 import { sortIncoming } from "./incoming-files";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
-
 const files = testFiles("w-acme");
 const priya = { staffId: "u-priya", role: "owner" };
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
-});
+cleanAcmeEachTest({ staff: [{ ...PRIYA, ticketEmails: true }] });
 beforeEach(async () => {
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   await files.store.remove(files.workspace.region, stored());
 });
 
@@ -62,12 +48,12 @@ function rawEmail(attached: Part[], { related = [], headers = [] }: { related?: 
   );
 }
 
-let sent = 0;
-async function comesIn(raw: Buffer, { answers = [] as string[], verdict = null as "virus" | null, deps = files as FileDeps, now = new Date(), messageId = `<tom-${++sent}@example.com>` } = {}) {
+/** This raw email arrives at Acme, and says its Message-ID. No receipt is sent. */
+async function comesIn(raw: Buffer, { deps = files, now, ...values }: Partial<IncomingEmail> & { deps?: FileDeps; now?: Date } = {}) {
   const { from, subject, text, html, files: attached } = await readRawEmail(raw);
-  const email = { messageId, to: ["acme@mail.chatnow.help"], toList: [], ccList: [], from, subject, text, html, files: attached, answers, automatic: null, verdict };
-  const [received] = await receiveEmail({ main, regionDbs, workspaces, store: deps.store }, email, now);
-  return { ...received, messageId };
+  const email = emailFromTom({ from, subject, text, html, files: attached, ...values });
+  const [received] = await emailArrives(email, { store: deps.store, receiptBy: null, now });
+  return { ...received, messageId: email.messageId };
 }
 
 const picture = (kb: number) => Buffer.concat([bytes(CONTENT.png), Buffer.alloc(kb * 1024)]);

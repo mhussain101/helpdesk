@@ -3,37 +3,23 @@
 import ts from "typescript";
 import type { SourceFile } from "./test-scripts.mts";
 
-/**
- * Names that two files still define, until their ticket moves them (#459). This list only gets shorter: a helper moved to its
- * driver comes off it, and nothing goes on it.
- */
-export const notYetMoved = [
-  "country", "createTicket", "emailsTo", "expectNoLightBox", "expectOutlined", "line", "number", "open", "openTicket", "saveChanges", "suspend",
-  "thread", "ticketOn", "time", "title",
-];
-
 /** "a, b and c" */
 const inWords = new Intl.ListFormat("en-GB");
 
-/** What is wrong, as one line per name; empty when no name is defined in two files but those in `allowed`, and each of those is. */
-export function checkHelpers(files: SourceFile[], allowed: string[]): string[] {
+/** What is wrong, as one line per name; empty when no name is defined in two files. */
+export function checkHelpers(files: SourceFile[]): string[] {
   const definedIn = new Map<string, string[]>();
   for (const source of files) {
     for (const name of topLevelNames(source)) definedIn.set(name, [...(definedIn.get(name) ?? []), source.file]);
   }
-  const repeated = [...definedIn].filter(([, where]) => where.length > 1).sort(([a], [b]) => (a < b ? -1 : 1));
-  return [
-    ...repeated
-      .filter(([name]) => !allowed.includes(name))
-      .map(
-        ([name, where]) =>
-          `${name} is defined in ${inWords.format(where)}: put it in the screen's driver, or use the one that is there ` +
-          '(docs/test-scripts/README.md, "Where a helper goes")',
-      ),
-    ...allowed
-      .filter((name) => !repeated.some(([other]) => other === name))
-      .map((name) => `${name} is no longer defined in two browser test files: take it off notYetMoved in scripts/test-scripts/repeated-helpers.mts`),
-  ];
+  return [...definedIn]
+    .filter(([, where]) => where.length > 1)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(
+      ([name, where]) =>
+        `${name} is defined in ${inWords.format(where)}: put it in the screen's driver, or use the one that is there ` +
+        '(docs/test-scripts/README.md, "Where a helper goes")',
+    );
 }
 
 /** The functions, values and types that a file defines at its top level, each once. What it imports isn't among them. */

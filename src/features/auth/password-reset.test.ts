@@ -4,13 +4,14 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
-import { session, user } from "@/db/workspace-schema";
+import { session, staffResetPressByIp, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
 import { testDatabases } from "@/test/databases";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
+import { recentSignIns } from "./sign-in-audit";
 
 let regionDbs: RegionDbs;
 let main: MainDb;
@@ -175,6 +176,69 @@ describe("asking for a reset", () => {
   });
 });
 
+// The customer page's own count, and that neither page shuts the other: src/features/customer-logins/ip-limit.test.ts.
+describe("the limit of 5 presses an hour from one IP address (#555)", () => {
+  const HOUR = 60 * MINUTE;
+  const HOME = "203.0.113.7";
+  const OTHER = "198.51.100.20";
+  const sent = { ok: true };
+  const tooMany = { ok: false, reason: "too-many" };
+  const press = (ip: string | null, address = "nobody@example.com", at: { workspace: { auth: Auth; db: WorkspaceDb } | null } = asking()) =>
+    requestPasswordReset({ ...at, ip }, { email: address });
+
+  it("refuses the sixth, which sends nothing, but not another address", async () => {
+    await acmeOwner();
+    for (let i = 0; i < 5; i++) expect(await press(HOME, `nobody-${i}@example.com`)).toEqual(sent);
+    expect(await press(HOME, email)).toEqual(tooMany);
+    expect(resetEmails(email)).toHaveLength(0);
+    expect(await press(OTHER, email)).toEqual(sent);
+    expect(resetEmails(email)).toHaveLength(1);
+  });
+
+  it("ends an hour after the first press, however many were refused since", async () => {
+    await acmeOwner();
+    await press(HOME);
+    at(30 * MINUTE);
+    for (let i = 0; i < 4; i++) await press(HOME);
+    at(HOUR - 1);
+    for (let i = 0; i < 3; i++) expect(await press(HOME, email)).toEqual(tooMany);
+    at(HOUR);
+    expect(await press(HOME, email)).toEqual(sent);
+    expect(resetEmails(email)).toHaveLength(1);
+  });
+
+  it("counts a press alike with a login, within its minute and without one, and none with an email that isn't valid", async () => {
+    await acmeOwner();
+    const invalid = { ok: false, fieldErrors: { email: "Enter a valid email address" } };
+    for (let i = 0; i < 6; i++) expect(await press(HOME, "not-an-email")).toEqual(invalid);
+    for (const address of [email, email, "nobody@example.com", email, "nobody@example.com"]) expect(await press(HOME, address)).toEqual(sent);
+    for (const address of [email, "nobody@example.com"]) expect(await press(HOME, address)).toEqual(tooMany);
+    expect(await press(HOME, "not-an-email")).toEqual(invalid);
+  });
+
+  it("is counted for each workspace by itself", async () => {
+    await acmeOwner();
+    const beta = await verifiedOwner({ regionDbs, main, workspaces, chat }, { email, password, workspaceAddress: "beta" });
+    for (let i = 0; i < 5; i++) await press(HOME);
+    expect(await press(HOME, email)).toEqual(tooMany);
+    expect(await press(HOME, email, { workspace: beta })).toEqual(sent);
+    expect(resetEmails(email)).toHaveLength(1);
+  });
+
+  it("leaves an unfinished sign-up's subdomain answering as always, as there is no workspace to count in", async () => {
+    for (let i = 0; i < 6; i++) expect(await press(HOME, email, { workspace: null })).toEqual(sent);
+    expect(chat.mails).toEqual([]);
+  });
+
+  it("keeps an address no longer than until the next press after its hour", async () => {
+    await acmeOwner();
+    await press(HOME);
+    at(HOUR);
+    await press(OTHER);
+    expect(await own.select().from(staffResetPressByIp)).toEqual([{ ip: OTHER, presses: 1, windowStartedAt: new Date(start.getTime() + HOUR) }]);
+  });
+});
+
 describe("the reset link", () => {
   it("works for 60 minutes", async () => {
     await acmeOwner();
@@ -299,6 +363,52 @@ describe("a successful reset", () => {
     expect(await sessionsFor(beta)).toHaveLength(1);
     expect((await beta.auth.api.signInEmail({ body: { email, password } })).user.email).toBe(email);
     await expect(beta.auth.api.signInEmail({ body: { email, password: newPassword } })).rejects.toThrow();
+  });
+});
+
+// A sign-in adds its session only after it has checked the password, so a reset at that moment can't see that session.
+describe("a sign-in with the old password that overlaps a reset (#554)", () => {
+  async function ownerWithLink() {
+    const acme = await acmeOwner();
+    await requestPasswordReset(asking(), { email });
+    const token = await resetToken();
+    return { acme, reset: () => resetPassword({ auth, db: own }, { token, password: newPassword }), steps: (await auth.$context).internalAdapter };
+  }
+  const historyOf = async ({ userId }: VerifiedOwner) => (await recentSignIns(own, userId)).map((line) => line.event).sort();
+
+  it("is refused when the reset runs just before its session is added", async () => {
+    const { acme, reset, steps } = await ownerWithLink();
+    const addSession = steps.createSession;
+    let afterReset: string[] = [];
+    vi.spyOn(steps, "createSession").mockImplementationOnce(async (...added) => {
+      expect(await reset()).toEqual({ ok: true });
+      afterReset = (await sessionsFor(acme)).map((s) => s.token);
+      return addSession(...added);
+    });
+
+    await expect(signIn(password)).rejects.toMatchObject({ body: { code: "INVALID_EMAIL_OR_PASSWORD" } });
+
+    // Only the browser that reset the password.
+    expect(afterReset).toHaveLength(1);
+    expect((await sessionsFor(acme)).map((s) => s.token)).toEqual(afterReset);
+    expect(await historyOf(acme)).toEqual(["Signed in", "Signed in", "Signed out: password reset", "Wrong password"]);
+  });
+
+  it("is signed out when it finishes after the reset's sign-outs and before its new password", async () => {
+    const { acme, reset, steps } = await ownerWithLink();
+    const changePassword = steps.updatePassword;
+    let late = "";
+    vi.spyOn(steps, "updatePassword").mockImplementationOnce(async (...change) => {
+      late = (await signIn(password)).token;
+      return changePassword(...change);
+    });
+
+    expect(await reset()).toEqual({ ok: true });
+
+    const tokens = (await sessionsFor(acme)).map((s) => s.token);
+    expect(tokens).toHaveLength(1);
+    expect(tokens).not.toContain(late);
+    expect(await historyOf(acme)).toEqual(["Signed in", "Signed in", "Signed out: password reset"]);
   });
 });
 

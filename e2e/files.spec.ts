@@ -6,6 +6,7 @@ import { readCapturedEmails } from "../src/lib/captured-emails";
 import { linkFor, openHere, signUp, verify } from "./helpers";
 import { newTicketButton, rowOf, rows, undo } from "./inbox-list";
 import { fillInNewTicket, newTicketSheet } from "./new-ticket-sheet";
+import { ticketOn } from "./open-ticket";
 
 // Attaching files (#195): on an internal note and on a new ticket, uploaded straight to the file store, and opened from the ticket.
 test("files go on a new ticket and an internal note, and open for signed-in staff only", { tag: "@TC-195-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -35,9 +36,8 @@ test("files go on a new ticket and an internal note, and open for signed-in staf
   await sheet.getByRole("button", { name: "Create ticket" }).click();
   await expect(sheet).toHaveCount(0);
 
-  const ticket = page.getByRole("region", { name: "Where is my lid" });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  const messages = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li");
+  const { composer, conversation, asReply, asNote, note, addNote, files } = ticketOn(page, "Where is my lid");
+  const messages = conversation.locator(":scope > li");
   const first = messages.first();
   await expect(first).toContainText("The lid came broken.");
   await expect(first.getByRole("img", { name: "lid-photo.png" })).toBeVisible();
@@ -45,13 +45,13 @@ test("files go on a new ticket and an internal note, and open for signed-in staf
   await expect(first.getByText("300 KB")).toBeVisible();
 
   // On a note. The files stay when Reply is chosen, as the text does (#197).
-  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await asNote.check();
   await composer.locator(chooser).setInputFiles([zip, text("order.txt"), text("spare.txt")]);
   await expect(composer.getByText("order.zip wasn't attached: that type of file isn't allowed.")).toBeVisible();
   await expect(composer.getByRole("status").filter({ hasText: "attached" })).toHaveCount(1);
-  await composer.getByRole("radio", { name: "Reply" }).check();
-  await expect(composer.getByRole("list", { name: "Files" }).getByRole("listitem")).toHaveCount(2);
-  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await asReply.check();
+  await expect(files).toHaveCount(2);
+  await asNote.check();
   await composer.getByRole("button", { name: "Remove spare.txt" }).click();
   await expect(composer.getByRole("button", { name: "Attach files" })).toBeFocused();
   await expect(composer.getByText("order.zip wasn't attached: that type of file isn't allowed.")).toHaveCount(0);
@@ -63,21 +63,21 @@ test("files go on a new ticket and an internal note, and open for signed-in staf
     await held;
     await route.continue();
   });
-  await composer.getByLabel("Your internal note").fill("See the lid.");
+  await note.fill("See the lid.");
   await composer.locator(chooser).setInputFiles(photo);
-  await expect(composer.getByRole("list", { name: "Files" }).getByRole("listitem").last()).toContainText("Uploading lid-photo.png");
-  await composer.getByRole("button", { name: "Add note" }).click();
+  await expect(files.last()).toContainText("Uploading lid-photo.png");
+  await addNote.click();
   await expect(composer.getByRole("button", { name: "Adding note" })).toBeVisible();
   await expect(messages.filter({ hasText: "See the lid." })).toHaveCount(0);
   letThrough();
-  const note = messages.filter({ hasText: "See the lid." });
-  await expect(note.getByRole("listitem")).toHaveCount(2);
-  await expect(note.getByRole("link", { name: "order.txt" })).toBeVisible();
+  const added = messages.filter({ hasText: "See the lid." });
+  await expect(added.getByRole("listitem")).toHaveCount(2);
+  await expect(added.getByRole("link", { name: "order.txt" })).toBeVisible();
   await expect(composer.getByRole("list", { name: "Files" })).toHaveCount(0);
 
   // The picture opens in a new tab, the other file downloads.
   const opening = page.waitForEvent("popup");
-  await note.getByRole("link", { name: "lid-photo.png" }).click();
+  await added.getByRole("link", { name: "lid-photo.png" }).click();
   const opened = await opening;
   await opened.waitForURL(/\/api\/file-store\?/);
   await opened.close();
@@ -125,15 +125,14 @@ test("a ticket's files are in one sheet, where each is shown or downloaded", { t
   await newTicket.getByLabel("Customer's message").fill("The lid came broken.");
   await newTicket.locator(chooser).setInputFiles([photo, invoice]);
   await newTicket.getByRole("button", { name: "Create ticket" }).click();
-  const ticket = page.getByRole("region", { name: "Where is my lid" });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const { ticket, composer, asNote, note, addNote } = ticketOn(page, "Where is my lid");
   await expect(ticket.getByRole("button", { name: "Files (2)" })).toBeVisible();
 
   // The sample ticket has no files, so no Files button. The count grows as a note with files is added, without a reload.
-  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await asNote.check();
   await composer.locator(chooser).setInputFiles([video, orders]);
-  await composer.getByLabel("Your internal note").fill("See the lid.");
-  await composer.getByRole("button", { name: "Add note" }).click();
+  await note.fill("See the lid.");
+  await addNote.click();
   const button = ticket.getByRole("button", { name: "Files (4)" });
   await button.click();
 
@@ -199,9 +198,8 @@ test("a reply's files reach the customer attached, or as links when they are ove
   await sheet.getByLabel("Subject").fill("How do I fit the lid");
   await sheet.getByLabel("Customer's message").fill("It won't go on.");
   await sheet.getByRole("button", { name: "Create ticket" }).click();
-  const ticket = page.getByRole("region", { name: "How do I fit the lid" });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  const messages = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li");
+  const { ticket, composer, conversation, asReply, asNote, reply, send } = ticketOn(page, "How do I fit the lid");
+  const messages = conversation.locator(":scope > li");
   const chooser = composer.locator('input[type="file"]');
   const notice = composer.getByText("These files are over 20 MB together, so Tom Baker gets links to them, not attachments. The links work for 30 days.");
   const mailTo = async (body: string) => {
@@ -211,9 +209,9 @@ test("a reply's files reach the customer attached, or as links when they are ove
 
   // A small file is attached, and the email says nothing of it.
   await chooser.setInputFiles(pdf("invoice.pdf", 1));
-  await composer.getByLabel("Your reply").fill("Your invoice.");
+  await reply.fill("Your invoice.");
   await expect(notice).toHaveCount(0);
-  await composer.getByRole("button", { name: "Send reply" }).click();
+  await send.click();
   await expect(messages.filter({ hasText: "Your invoice." }).getByRole("link", { name: "invoice.pdf" })).toBeVisible();
   await expect(composer.getByRole("list", { name: "Files" })).toHaveCount(0);
   await expect(page.locator("[data-toasts]").getByText(`Emailed to ${tom}`, { exact: true })).toBeVisible();
@@ -224,11 +222,11 @@ test("a reply's files reach the customer attached, or as links when they are ove
   // Over 20 MB together: the notice, only on Reply, then links.
   await chooser.setInputFiles([pdf("fitting-the-lid.pdf", 18), pdf("manual.pdf", 7)]);
   await expect(notice).toBeVisible();
-  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await asNote.check();
   await expect(notice).toHaveCount(0);
-  await composer.getByRole("radio", { name: "Reply" }).check();
-  await composer.getByLabel("Your reply").fill("Follow these.");
-  await composer.getByRole("button", { name: "Send reply" }).click();
+  await asReply.check();
+  await reply.fill("Follow these.");
+  await send.click();
   const sent = `Emailed to ${tom}, with its files as links`;
   await expect(page.locator("[data-toasts]").getByText(sent)).toBeVisible({ timeout: 20_000 });
   await expect(messages.filter({ hasText: "Follow these." }).getByRole("button", { name: sent })).toBeVisible();
@@ -288,8 +286,8 @@ test("a HEIC picture is attached as a JPEG with a thumbnail, and a broken one st
   await sheet.getByRole("button", { name: "Create ticket" }).click();
   await expect(sheet).toHaveCount(0);
 
-  const ticket = page.getByRole("region", { name: "Broken lid" });
-  const first = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li").first();
+  const { conversation } = ticketOn(page, "Broken lid");
+  const first = conversation.locator(":scope > li").first();
   const thumbnail = first.getByRole("img", { name: "photo.jpg" });
   await expect(thumbnail).toBeVisible();
   // The browser can draw it, upright: it is stored on its side.
@@ -372,12 +370,10 @@ test("a file still uploading carries on while another ticket is open, and goes w
   const { title, create, open, upload } = await startUploading(page);
   await create("Where is my parcel");
   await create("Broken lamp");
-  const ticket = page.getByRole("region", { name: "Broken lamp", exact: true });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  const files = composer.getByRole("list", { name: "Files" }).getByRole("listitem");
+  const { ticket, composer, conversation, reply, send, files } = ticketOn(page, "Broken lamp");
 
   // Still uploading on coming back, and then there.
-  await composer.getByLabel("Your reply").fill("A new lamp is on its way.");
+  await reply.fill("A new lamp is on its way.");
   const finishReceipt = await upload(composer, "receipt.txt");
   await open("Where is my parcel");
   await expect(page.getByRole("list", { name: "Files" })).toHaveCount(0);
@@ -405,8 +401,8 @@ test("a file still uploading carries on while another ticket is open, and goes w
   await expect(title).toHaveText("Broken lamp");
   await expect(files).toHaveText([/^receipt\.txt.*1 KB$/, /^order\.txt.*1 KB$/]);
 
-  await composer.getByRole("button", { name: "Send reply" }).click();
-  const sent = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li").filter({ hasText: "A new lamp is on its way." });
+  await send.click();
+  const sent = conversation.locator(":scope > li").filter({ hasText: "A new lamp is on its way." });
   await expect(sent.getByRole("link", { name: "receipt.txt" })).toBeVisible();
   await expect(sent.getByRole("link", { name: "order.txt" })).toBeVisible();
   await expect(files).toHaveCount(0);

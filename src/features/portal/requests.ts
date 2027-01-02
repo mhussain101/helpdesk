@@ -1,20 +1,24 @@
 // A customer's requests, as the portal shows them to that customer (#518, docs/requirements/later/portal.md). Every function takes who is
 // signed in (requireCustomer, ./require-customer.ts) and answers only about requests that are theirs. What isn't theirs, was deleted or never was
-// gets one answer, so nothing tells which. Each function exported here has its row in "the wall" in requests.test.ts.
+// gets one answer, so nothing tells which. Each function exported here has its row in "the wall" in requests.test.ts, or is named there as about none.
 //
 // What a customer reads is chosen here, column by column, and never taken from the staff's read of a ticket (getTicket): something
 // that staff get later doesn't show to customers unless it is added here too.
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { customer, message, ticket, ticketCc, ticketFile, user, type LeftOut } from "@/db/workspace-schema";
+import { customer, heldMessage, message, ticket, ticketCc, ticketFile, user, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { senderNameOf } from "@/features/customer-email/sender";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
 import { customerName, isId } from "@/features/customers/customers";
 import { fileLink, filesOn, type FileDeps, type ShownFile } from "@/features/files/files";
+import { heldAsSuspended } from "@/features/held-messages/held-messages";
 import { hasWord, numberIn } from "@/features/search/search";
 import { searchWords } from "@/features/search/search-text";
 import type { TicketStatus } from "@/features/tickets/labels";
-import { statusMovedAt } from "@/features/tickets/ticket-change";
+import { place, type Placed } from "@/features/tickets/place";
+import { openForChange, solvedByItsCustomer, statusMovedAt } from "@/features/tickets/ticket-change";
+import { emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
+import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";
 import { AT_A_TIME, type RequestsView } from "./requests-view";
@@ -86,20 +90,27 @@ export async function myRequests(reader: PortalCustomer, { q, status, show }: Re
  */
 export type RequestMessage = { id: string; by: "you" | "staff" | "cc"; name: string; body: string; at: Date; files: ShownFile[]; leftOut: LeftOut[] };
 
-/** copiedIn: its CCs' addresses, in the order they were added. messages: the oldest first. */
-export type OpenRequest = { number: number; subject: string; status: RequestStatus; copiedIn: string[]; messages: RequestMessage[] };
+/**
+ * solvedByYou: it is solved, and it was this customer who solved it last, not staff. copiedIn: its CCs' addresses, in the order they were added.
+ * messages: the oldest first.
+ */
+export type OpenRequest = { number: number; subject: string; status: RequestStatus; solvedByYou: boolean; copiedIn: string[]; messages: RequestMessage[] };
+
+/** The number that a reference in a page's address is, or null for what is no ticket's: a longer one is too big for the database to compare. */
+const numberOf = (reference: string) => (/^[1-9]\d{0,8}$/.test(reference) ? Number(reference) : null);
 
 /** One of their requests, by its reference as the page's address has it, or null: "We can't find that request". */
 export async function openRequest(reader: PortalCustomer, reference: string): Promise<OpenRequest | null> {
-  // A longer number is no ticket's, and too big for the database to compare.
-  if (!/^[1-9]\d{0,8}$/.test(reference)) return null;
+  const number = numberOf(reference);
+  if (number === null) return null;
   const { db } = reader;
   const [found] = await db
-    .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status })
+    .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status, solvedByCustomer: solvedByItsCustomer })
     .from(ticket)
-    .where(and(eq(ticket.number, Number(reference)), isTheirs(reader)));
+    .where(and(eq(ticket.number, number), isTheirs(reader)));
   if (!found) return null;
-  const { id, ...request } = found;
+  const { id, status: ticketStatus, solvedByCustomer, ...request } = found;
+  const status = REQUEST_STATUS[ticketStatus];
   const [written, ccs, settings, files] = await Promise.all([
     db
       .select({
@@ -132,7 +143,7 @@ export async function openRequest(reader: PortalCustomer, reference: string): Pr
     if (kind === "reply" || !writer) return { ...common, by: "staff", name: [agent?.firstName, senderNameOf(settings)].filter(Boolean).join(" · ") };
     return writer.id === reader.customer.id ? { ...common, by: "you", name: "You" } : { ...common, by: "cc", name: customerName(writer) };
   });
-  return { ...request, status: REQUEST_STATUS[request.status], copiedIn: ccs.map(({ email }) => email), messages };
+  return { ...request, status, solvedByYou: status === "solved" && solvedByCustomer, copiedIn: ccs.map(({ email }) => email), messages };
 }
 
 /**
@@ -148,4 +159,118 @@ export async function openFile(reader: PortalCustomer, files: FileDeps, id: stri
     .innerJoin(message, eq(message.id, ticketFile.messageId))
     .where(and(eq(ticketFile.id, id), isTheirs(reader), isPublic));
   return theirs ? fileLink(reader.db, files, id) : null;
+}
+
+/** placed: what is left to send (sendPlaced), or null when the reply was held, which the customer is never told. error: what is wrong with the text, or null: "We can't find that request". */
+export type ReplyResult = { ok: true; placed: Placed | null } | { ok: false; error: string | null };
+
+/** One of their requests, locked until the transaction ends: one that staff move to another customer or delete at the same moment isn't theirs. */
+async function lockTheirs(tx: Pick<WorkspaceDb, "select">, reader: PortalCustomer, number: number) {
+  const [theirs] = await tx
+    .select({ id: ticket.id, subject: ticket.subject })
+    .from(ticket)
+    .where(and(eq(ticket.number, number), isTheirs(reader)))
+    .for("update");
+  return theirs;
+}
+
+/** A message's text as it was typed: a form sends each line break as two characters. */
+const typed = (text: string) => text.replace(/\r\n?/g, "\n").trim();
+
+/** Who is writing, locked until the transaction ends, before any ticket, as markAsSpam locks them: what is sent as they are suspended is placed already, or held. */
+async function lockSender(tx: Pick<WorkspaceDb, "select">, reader: PortalCustomer) {
+  const [sender] = await tx.select().from(customer).where(eq(customer.id, reader.customer.id)).for("no key update");
+  return sender;
+}
+
+/** Holds what a suspended customer sends (#186). */
+async function hold(tx: Pick<WorkspaceDb, "insert">, sender: typeof customer.$inferSelect, held: { subject: string; body: string } & ({ answersTicketId: string } | { portalRequest: true }), now: Date) {
+  await tx.insert(heldMessage).values({ senderName: sender.name ?? "", senderEmail: emailOf(sender.email), receivedAt: now, ...held, ...heldAsSuspended(sender.id, now) });
+}
+
+const replyInput = messageInput("Enter a reply");
+
+/**
+ * Their reply on one of their requests (#521): it joins the ticket as an emailed reply does. A suspended customer's is held instead (#186), and
+ * the ticket stays as it was.
+ */
+export async function replyToRequest(reader: PortalCustomer, files: FileDeps, reference: string, text: string, now = new Date()): Promise<ReplyResult> {
+  const reply = replyInput.safeParse(typed(text));
+  if (!reply.success) return { ok: false, error: reply.error.issues[0].message };
+  const number = numberOf(reference);
+  if (number === null) return { ok: false, error: null };
+  return reader.db.transaction(async (tx) => {
+    const sender = await lockSender(tx, reader);
+    const answered = await lockTheirs(tx, reader, number);
+    if (!sender || !answered) return { ok: false as const, error: null };
+    const { id: answersTicketId, subject } = answered;
+    if (sender.suspendedAt) {
+      await hold(tx, sender, { subject, body: reply.data, answersTicketId }, now);
+      return { ok: true as const, placed: null };
+    }
+    const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: number, subject, body: reply.data }, { now, provesAddress: false });
+    return { ok: true as const, placed };
+  });
+}
+
+export type NewRequestInput = { subject: string; message: string };
+export type NewRequestErrors = Partial<Record<keyof NewRequestInput | "botCheck", string>>;
+/** placed: as a reply's. problem: a refusal that isn't about one field. */
+export type NewRequestResult = { ok: true; placed: Placed | null } | { ok: false; fieldErrors: NewRequestErrors } | { ok: false; problem: string };
+
+const newMessageInput = messageInput("Enter a message");
+
+/**
+ * Their new request (#522): a New ticket that nobody has yet, with no email to confirm, as their login has proved their address. Every bad field
+ * gets its message, and then, or without a passed bot check, nothing is saved. A suspended customer's is held instead (#186).
+ * botCheck: the web form's; raw.botCheck is the token of its box. ip: the customer's, or null if unknown.
+ */
+export async function sendNewRequest(
+  reader: PortalCustomer,
+  { files, botCheck, ip }: { files: FileDeps; botCheck: BotCheck; ip: string | null },
+  raw: NewRequestInput & { botCheck: string },
+  now = new Date(),
+): Promise<NewRequestResult> {
+  const subject = subjectInput.safeParse(raw.subject.trim());
+  const body = newMessageInput.safeParse(typed(raw.message));
+  if (!subject.success || !body.success || !raw.botCheck) {
+    const fieldErrors: NewRequestErrors = {};
+    if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
+    if (!body.success) fieldErrors.message = body.error.issues[0].message;
+    if (!raw.botCheck) fieldErrors.botCheck = NOT_TICKED;
+    return { ok: false, fieldErrors };
+  }
+  const checked = await botCheck(raw.botCheck, ip);
+  if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
+  if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };
+
+  const request = { subject: subject.data, body: body.data };
+  return reader.db.transaction(async (tx) => {
+    const sender = await lockSender(tx, reader);
+    if (sender.suspendedAt) {
+      await hold(tx, sender, { ...request, portalRequest: true }, now);
+      return { ok: true as const, placed: null };
+    }
+    const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: null, ...request }, { now, provesAddress: false });
+    return { ok: true as const, placed };
+  });
+}
+
+/**
+ * "Mark as solved" on one of their requests (#525): the ticket is Solved, with its own history line, and nobody is emailed. One that is solved
+ * already, as they are shown it, stays as it is. A suspended customer's is real too (decision 163). False: "We can't find that request".
+ */
+export async function markAsSolved(reader: PortalCustomer, reference: string): Promise<boolean> {
+  const number = numberOf(reference);
+  if (number === null) return false;
+  return reader.db.transaction(async (tx) => {
+    const theirs = await lockTheirs(tx, reader, number);
+    const open = theirs ? await openForChange(tx, theirs.id) : "missing";
+    if (open === "missing" || open === "deleted") return false;
+    const { status } = open.ticket;
+    if (REQUEST_STATUS[status] === "solved") return true;
+    const at = await open.change({ status: "solved" });
+    await at.line({ kind: "solved_by_customer", from: status, by: { customerId: reader.customer.id } });
+    return true;
+  });
 }

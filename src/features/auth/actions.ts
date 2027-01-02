@@ -178,17 +178,19 @@ export async function changeEmailAction(_prev: ChangeEmailState, formData: FormD
   return { email, error: result.fieldErrors.email };
 }
 
-export type ForgotPasswordState = { sent: boolean; email: string; error?: string };
+/** tooManyTries: refused by the per-IP limit (#555). */
+export type ForgotPasswordState = { sent: boolean; email: string; error?: string; tooManyTries?: boolean };
 
 export async function forgotPasswordAction(_prev: ForgotPasswordState, formData: FormData): Promise<ForgotPasswordState> {
   const email = String(formData.get("email") ?? "");
   const workspace = await staffWorkspaceHere();
   const result = await requestPasswordReset(
-    { workspace: workspace && { auth: await getStaffAuth(workspace), db: workspace.db }, afterwards: after },
+    { workspace: workspace && { auth: await getStaffAuth(workspace), db: workspace.db }, ip: requestIp(await headers()), afterwards: after },
     { email },
   );
-  if (!result.ok) return { sent: false, email, error: result.fieldErrors.email };
-  return { sent: true, email };
+  if (result.ok) return { sent: true, email };
+  if ("reason" in result) return { sent: false, email, tooManyTries: true };
+  return { sent: false, email, error: result.fieldErrors.email };
 }
 
 /** "Forgot your subdomain?" (#79). answered: the page's one answer, whoever the email belongs to. */

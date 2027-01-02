@@ -2,13 +2,14 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { chmodSync } from "node:fs";
-import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, anotherOwner, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
-  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, tabTo, verify,
+  addCustomer, anotherOwner, colours, customersList, darkColours, emailsTo, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
+  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, saveChanges, shown, signIn, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
 import { inbox, rows, sampleRowStart } from "./inbox-list";
+import { ticketOn } from "./open-ticket";
+import { phoneField } from "./phone-field";
 
 // The business's page: area 12 of the test pack, docs/test-scripts/area-12-….md. Its form is area 13's, further down.
 const contactUs = (page: Page) => page.getByRole("link", { name: "Contact us" });
@@ -91,7 +92,7 @@ test("the business's page shows a new name, however long, and never as HTML", { 
   await page.goto(`${site(subdomain)}/settings/workspace`);
   const rename = async (name: string) => {
     await page.getByRole("textbox", { name: "Workspace name" }).fill(name);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await saveChanges(page).click();
     // It asks about the sender name first, which follows the workspace's here.
     await page.getByRole("dialog").getByRole("button", { name: "Proceed" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -183,7 +184,6 @@ test("the business's page follows the device's dark mode, fits 320 px and works 
 const parcel = { "First name": "Tom", Surname: "Baker", Subject: "Where is my parcel", Message: "It was due on Monday.\nIs it lost?" };
 type Typed = Partial<typeof parcel & { Email: string }>;
 
-const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** A field of the form. In main, which leaves out an earlier page that Next.js keeps, hidden. */
 const formField = (page: Page, label: string) => page.getByRole("main").getByLabel(label, { exact: true });
 const robotBox = (page: Page) => page.getByRole("checkbox", { name: "I'm not a robot" });
@@ -223,8 +223,6 @@ async function sendRequest(page: Page, subdomain: string, email: string, typed: 
   await sendButton(page).click();
   await expectPageSays(page, checkEmail(email));
 }
-
-const emailsTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
 
 /** The link that confirms the request with this subject. */
 async function confirmLink(email: string, subject = parcel.Subject) {
@@ -506,23 +504,22 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
   await page.reload();
   await expect(rows(page)).toHaveText([/^<b>Lid<\/b> & "box"/, /^Where is my parcel/, sampleRowStart]);
   await inbox(page).getByRole("link", { name: /^<b>Lid/ }).click();
-  const lid = page.getByRole("region", { name: code.Subject });
+  const lid = ticketOn(page, code.Subject).ticket;
   await expect(lid.getByText(code.Message, { exact: true })).toBeVisible();
   await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
-  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const { ticket, status, priority, assignee, entries } = ticketOn(page, "Where is my parcel");
   const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short" }).format();
   await expect(ticket.getByText(`#2 · created ${today} from the web form`, { exact: true })).toBeVisible();
-  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
-  await expect(ticket.getByLabel("Priority")).toHaveValue("normal");
-  await expect(ticket.getByLabel("Assignee")).toHaveValue("");
-  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-  await expect(lines).toHaveCount(2);
-  await expect(lines.nth(0)).toContainText("Tom Baker");
-  await expect(lines.nth(0)).toContainText("From the web form");
-  await expect(lines.nth(0)).toContainText(/\d{2}:\d{2}/);
-  await expect(lines.nth(0)).toHaveCSS("background-color", colours.message);
-  expect(await lines.nth(0).innerText()).toContain(parcel.Message);
-  await expect(lines.nth(1)).toContainText("Tom Baker created the ticket from the web form");
+  await expect(status).toHaveValue("new");
+  await expect(priority).toHaveValue("normal");
+  await expect(assignee).toHaveValue("");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.nth(0)).toContainText("Tom Baker");
+  await expect(entries.nth(0)).toContainText("From the web form");
+  await expect(entries.nth(0)).toContainText(/\d{2}:\d{2}/);
+  await expect(entries.nth(0)).toHaveCSS("background-color", colours.message);
+  expect(await entries.nth(0).innerText()).toContain(parcel.Message);
+  await expect(entries.nth(1)).toContainText("Tom Baker created the ticket from the web form");
 
   // Whoever sent it is a customer now. The request with code in it came from a Tom Baker too, at another address.
   await page.goto(`${site(subdomain)}/customers`);
@@ -586,7 +583,7 @@ test("a web form request made while email is down is kept, and its sender is tol
     chmodSync(EMAIL_DIR, 0o755);
   }
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
-  expect((await readCapturedEmails()).filter((m) => m.to === tom)).toEqual([]);
+  expect(await emailsTo(tom)).toEqual([]);
   await context.close();
 });
 
@@ -608,7 +605,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await customer.goto(link);
   await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
   const card = phoneCard(customer);
-  const number = customer.getByLabel("Number", { exact: true });
+  const number = phoneField(customer).number;
   const save = customer.getByRole("button", { name: "Save number" });
   await expect(card).toBeVisible();
   const help = customer.getByText("In case our emails don't reach you, we'll call or message you instead.");
@@ -640,7 +637,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await expectNoMessage(number, error);
   await save.click();
   await expectFieldRefused(number, error);
-  await customer.getByLabel("Country").selectOption("DE");
+  await phoneField(customer).country.selectOption("DE");
   await expectNoMessage(number, error);
   await number.fill("123");
   // Waits for the answer: the country went back only with it.
@@ -648,7 +645,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await expectFieldRefused(number, error);
   await expect(number).toHaveValue("123");
   await expectCountryShown(customer, "DE", "+49");
-  await expect(customer.getByLabel("Country")).toHaveValue("DE");
+  await expect(phoneField(customer).country).toHaveValue("DE");
   await customer.keyboard.type("4");
   await expectNoMessage(number, error);
   await expect(help).toBeVisible();
@@ -666,9 +663,9 @@ test("a customer who confirms a request is asked once for a phone number, which 
 
   // A good one is saved, and the page never asks again nor shows it.
   // The flag follows once the page's script runs, so the press is its own.
-  await customer.getByLabel("Country").selectOption("DE");
+  await phoneField(customer).country.selectOption("DE");
   await expectCountryShown(customer, "DE", "+49");
-  await customer.getByLabel("Country").selectOption("GB");
+  await phoneField(customer).country.selectOption("GB");
   await number.fill("020 7946 0000");
   await expectBusy(customer, new URL(customer.url()).pathname, () => save.click(), "Saving");
   const thanks = customer.getByRole("status").getByText("Thanks, we've saved your number.");
@@ -687,7 +684,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await page.getByRole("link", { name: "Open customer" }).click();
   await expect(title(page)).toHaveText("Tom Baker");
   await expectCountryShown(page, "GB", "+44");
-  await expect(page.getByLabel("Number", { exact: true })).toHaveValue("020 7946 0000");
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
   await context.close();
 });
 
@@ -698,8 +695,8 @@ test("the card for a phone number starts in the customer's own country, and neve
   const customer = await otherBrowser(browser, { extraHTTPHeaders: { "x-forwarded-for": freshIp(), "x-vercel-ip-country": "DE" } });
   const leo = `leo-${Date.now()}@example.com`;
   const saveNumber = async (tab: Page, number: string) => {
-    await tab.getByLabel("Country").selectOption("GB");
-    await tab.getByLabel("Number", { exact: true }).fill(number);
+    await phoneField(tab).country.selectOption("GB");
+    await phoneField(tab).number.fill(number);
     await tab.getByRole("button", { name: "Save number" }).click();
     await expect(phoneCard(tab)).toHaveCount(0);
   };
@@ -730,7 +727,7 @@ test("the card for a phone number starts in the customer's own country, and neve
   await page.goto(`${site(subdomain)}/customers`);
   await customersList(page).getByRole("link", { name: /^Leo Hart/ }).click();
   await expect(title(page)).toHaveText("Leo Hart");
-  await expect(page.getByLabel("Number", { exact: true })).toHaveValue("020 7946 0000");
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
 });
 
 test("the web form's pages follow the device's dark mode and fit a window 320 px wide", { tag: ["@TC-1368", "@TC-1369", "@TC-1370", "@TC-1371"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -790,7 +787,7 @@ test("the web form's pages follow the device's dark mode and fit a window 320 px
     visitor.getByText("#2", { exact: true }),
     visitor.getByText(eva, { exact: true }),
     flag,
-    visitor.getByLabel("Number", { exact: true }),
+    phoneField(visitor).number,
     save,
     visitor.getByRole("button", { name: "No thanks" }),
   );
@@ -828,12 +825,12 @@ test("a request and a phone number can be sent with the keyboard alone", { tag: 
 
   // The country's outline is round its flag and code, as its list is invisible over them.
   await visitor.goto(await confirmLink(tom));
-  await tabTo(visitor.getByLabel("Country"));
+  await tabTo(phoneField(visitor).country);
   const flagAndCode = visitor.getByText("+44", { exact: true }).locator("xpath=..");
   await expect(flagAndCode).toHaveCSS("outline-style", "solid");
   await expect(flagAndCode).toHaveCSS("outline-color", colours.violet);
   const save = visitor.getByRole("button", { name: "Save number" });
-  await next(visitor.getByLabel("Number", { exact: true }));
+  await next(phoneField(visitor).number);
   await keyboard.type("020 7946 0000");
   await next(save);
   await next(visitor.getByRole("button", { name: "No thanks" }));
@@ -1074,7 +1071,7 @@ test("a customer adds files to a web form request, which reach the store only on
   await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
   await page.reload();
   await inbox(page).getByRole("link", { name: /^Broken lid/ }).click();
-  const first = page.getByRole("region", { name: "Broken lid" }).getByRole("list", { name: "Conversation" }).locator(":scope > li").first();
+  const first = ticketOn(page, "Broken lid").conversation.locator(":scope > li").first();
   for (const name of ["lid.png", "extra-5.png"]) await expect(first.getByRole("img", { name })).toBeVisible();
   await context.close();
 });

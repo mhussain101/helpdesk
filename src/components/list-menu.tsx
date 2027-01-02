@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { heights, type FieldSize } from "./fields";
-import { Icon } from "./icon";
+import { Icon, tickIcon } from "./icon";
 import { useMenu } from "./menu";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
@@ -76,7 +76,7 @@ export function ListMenu({
                   } ${focusRing}`}
                 >
                   {item.label}
-                  {item.chosen && <Icon path="M5 12.5l4.5 4.5L19 7.5" className="size-4 shrink-0 text-accent-text" />}
+                  {item.chosen && <Icon path={tickIcon} className="size-4 shrink-0 text-accent-text" />}
                 </Link>
               </li>
             </Fragment>

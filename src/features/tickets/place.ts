@@ -1,8 +1,9 @@
 // Placing (#307, EML-04, baseline §1k): the one way a customer's message becomes a ticket, or a reply on one, however it
 // arrived. Each way in does its own checks first, and decides whether the message is held instead: an email in
-// src/features/receiving, a web form request in src/features/web-form, a held message in src/features/held-messages. What is
-// left to send afterwards is sendPlaced's (send-placed.ts).
-import type { LeftOut } from "@/db/workspace-schema";
+// src/features/receiving, a web form request in src/features/web-form, a reply or a new request from the portal in src/features/portal, a held
+// message in src/features/held-messages. What is left to send afterwards is sendPlaced's (send-placed.ts).
+import { eq } from "drizzle-orm";
+import { customer, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { rememberAddress } from "@/features/customers/customers";
 import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
@@ -12,7 +13,7 @@ import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import type { Person } from "@/lib/mailer";
 import { copyIn } from "./ccs";
 import type { MadeTicket } from "./ticket-change";
-import { addCustomerReply, answeredTicket, customerFor, fillName, insertTicket, type Answering } from "./tickets";
+import { addCustomerReply, answeredTicket, customerFor, emailOf, fillName, insertTicket, type Answering } from "./tickets";
 
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
 
@@ -20,7 +21,7 @@ type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute
 export type TicketText = { name: string; subject: string; body: string };
 
 /** A customer's message, as its way in read it. Every address is in lower case. */
-export type Message = WebFormMessage | EmailMessage;
+export type Message = WebFormMessage | EmailMessage | PortalMessage;
 
 type WebFormMessage = { by: "web_form"; email: string } & TicketText;
 
@@ -38,12 +39,24 @@ export type EmailMessage = {
   answers: { tickets: Answering; reply: string; asTicket: TicketText } | null;
 };
 
+/** What a signed-in customer sends from the portal: a reply on a request of theirs (#521), or a new request (#522). */
+export type PortalMessage = {
+  by: "portal";
+  /** By ID, as staff may change their address while it is held. */
+  customerId: string;
+  /** The reference of the request it answers, or null for a new one. */
+  answers: number | null;
+  /** A new request's own; a reply has its request's, for the ticket it makes instead when it can't join that one. */
+  subject: string;
+  body: string;
+};
+
 /** The workspace's file store, in storingFiles. arrived: the message's files, unless it was held, as those are kept with it. leftOut: those that weren't kept. */
 export type MessageFiles = FileDeps & { arrived?: NewFile[]; leftOut?: LeftOut[] };
 
 type How = {
   now: Date;
-  /** It waited in the Held list, as the message with this ID. by: the staff member who let it through, or null for its sender's own link. receivedAt: an email shows it on its ticket (#427). */
+  /** It waited in the Held list, as the message with this ID. by: the staff member who let it through, or null for its sender's own link. receivedAt: an email shows it on its ticket (#427), and so does a message from the portal (#521, #522). */
   held?: { id: string; by: string | null; receivedAt: Date };
   /** Whether it shows that the address is really its sender's (#202): an email does, and so does an opened confirm link. */
   provesAddress: boolean;
@@ -62,13 +75,13 @@ export type Placed = {
 
 /**
  * Makes the message a ticket, New, Normal and Unassigned, from the customer with its sender's address, or a new one; or, for an
- * email that answers a ticket of theirs, a reply there. A name it gives fills an empty saved one, but never replaces one.
+ * email or a reply from the portal that answers a ticket of theirs, a reply there. A name it gives fills an empty saved one, but never replaces one.
  * Call it in a transaction that has what makes the message unique locked: an email's Message-ID, or the held message's row.
  */
 export async function place(tx: Tx, files: MessageFiles, message: Message, { now, held, provesAddress }: How): Promise<Placed> {
   const letBy = held?.by ?? null;
-  const from = message.by === "email" ? message.from : { address: message.email, name: message.name };
-  const { at, ...on } = message.by === "email" ? await joinOrMake(tx, message, letBy, now, held?.receivedAt) : await make(tx, message.by, from.address, message, letBy);
+  const from = await senderOf(tx, message);
+  const { at, ...on } = message.by === "web_form" ? await make(tx, message.by, from.address, message, letBy) : await joinOrMake(tx, from.address, answering(message), letBy, now, held?.receivedAt);
 
   await fillName(tx, from.address, from.name);
   if (provesAddress) await rememberAddress(tx, from.address);
@@ -84,42 +97,68 @@ export async function place(tx: Tx, files: MessageFiles, message: Message, { now
   return { ...on, receipt, news };
 }
 
+/** Whose message it is. name: fills an empty saved one. */
+async function senderOf(tx: Tx, message: Message): Promise<EmailMessage["from"]> {
+  switch (message.by) {
+    case "email":
+      return message.from;
+    case "web_form":
+      return { address: message.email, name: message.name };
+    case "portal": {
+      const [{ email }] = await tx.select({ email: customer.email }).from(customer).where(eq(customer.id, message.customerId));
+      return { address: emailOf(email), name: null };
+    }
+  }
+}
+
+/** A message that may answer a ticket. */
+type Answer = Pick<EmailMessage, "asTicket" | "answers"> & { by: "email" | "portal"; mailMessageId: string | null; writtenTo: string | null };
+
+function answering(message: EmailMessage | PortalMessage): Answer {
+  if (message.by === "email") return message;
+  const { by, answers, subject, body } = message;
+  const asTicket = { name: "", subject, body };
+  return { by, asTicket, answers: answers === null ? null : { tickets: { mailMessageIds: [], numbers: [answers] }, reply: body, asTicket }, mailMessageId: null, writtenTo: null };
+}
+
 /**
  * Whether a message that became a new ticket gets a receipt; one that joined a ticket never does. An email that was held gets none, ever, as
- * answering spam or a machine is what holding it avoids (web-form-and-held.md). A suspended customer's is refused by recordReceipt itself (#186).
+ * answering spam or a machine is what holding it avoids (web-form-and-held.md). Nor does a held reply from the portal whose ticket was gone by then, as an email's. A suspended customer's is refused by recordReceipt itself (#186).
  */
-function getsReceipt({ by }: Message, wasHeld: boolean): boolean {
-  switch (by) {
+function getsReceipt(message: Message, wasHeld: boolean): boolean {
+  switch (message.by) {
     case "email":
       return !wasHeld;
     case "web_form":
       return true;
+    case "portal":
+      return message.answers === null;
   }
 }
 
 /** Where a message went. at: the change that added it, or made the ticket, for the lines of the CCs it copies in. */
 type On = Pick<Placed, "ticketId" | "number" | "messageId" | "joined"> & { at: MadeTicket };
 
-/** An email joins the ticket it answers, when it can, or else makes one, whose history says which ticket it answered. */
-async function joinOrMake(tx: Tx, email: EmailMessage, letBy: string | null, now: Date, cameAt?: Date): Promise<On> {
-  const { from: { address }, mailMessageId, writtenTo, answers } = email;
+/** An email or a message from the portal joins the ticket it answers, when it can, or else makes one, whose history says which ticket it answered, if any. */
+async function joinOrMake(tx: Tx, address: string, message: Answer, letBy: string | null, now: Date, cameAt?: Date): Promise<On> {
+  const { by, mailMessageId, writtenTo, asTicket, answers } = message;
   const came = { mailMessageId, writtenTo, cameAt };
   const answered = answers && (await answeredTicket(tx, address, answers.tickets, now));
-  if (!answered) return make(tx, email.by, address, email.asTicket, letBy, came);
+  if (!answered) return make(tx, by, address, asTicket, letBy, came);
   const { id: ticketId, number } = answered;
   const added = answered.joins ? await addCustomerReply(tx, ticketId, { address, body: answers.reply, ...came }) : null;
   if (added) return { ticketId, number, ...added, joined: true };
-  return make(tx, email.by, address, answers.asTicket, letBy, came, number);
+  return make(tx, by, address, answers.asTicket, letBy, came, number);
 }
 
-/** Makes the ticket. letBy: the staff member who let the message through (#147), who gets the last history line. came: an email's. inReplyTo: the number of the ticket it couldn't join (#149). */
+/** Makes the ticket. letBy: the staff member who let the message through (#147), who gets the last history line. came: an email's, or a portal message's. inReplyTo: the number of the ticket it couldn't join (#149). */
 async function make(
   tx: Tx,
   source: Message["by"],
   address: string,
   { name, subject, body }: TicketText,
   letBy: string | null,
-  came: (Pick<EmailMessage, "mailMessageId" | "writtenTo"> & { cameAt?: Date }) | null = null,
+  came: (Pick<Answer, "mailMessageId" | "writtenTo"> & { cameAt?: Date }) | null = null,
   inReplyTo: number | null = null,
 ): Promise<On> {
   const customerId = await customerFor(tx, address, name);

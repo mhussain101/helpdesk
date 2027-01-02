@@ -1,33 +1,15 @@
 // The CCs of a ticket (#192, TKT-05, baseline §1k, §1l) against real Postgres: PGlite in memory.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
 import { customer, outgoingEmail, ticketCc } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
+import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { addCc, removeCc } from "./ccs";
 import { addMessage, canStayAsCc, changeCustomer, createTicket, customerTickets, deleteTicket, getTicket, makeSampleTicket, otherTickets, type ChosenCustomer } from "./tickets";
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
-let main: MainDb;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
-
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main } = dbs);
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
-
-beforeEach(async () => {
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
-});
+cleanAcmeEachTest({ bolt: {} });
 
 /** A ticket Priya made for this customer. */
 async function newTicket(email = "tom@example.com", name = "Tom Baker", db = acme): Promise<string> {

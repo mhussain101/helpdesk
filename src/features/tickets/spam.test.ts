@@ -1,20 +1,15 @@
 // Mark as spam and its Undo (#187, baseline §1l) against real Postgres: PGlite in memory.
-import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension } from "@/features/held-messages/held-messages";
-import { receiveEmail } from "@/features/receiving/receiving";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
+import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { markAsSpam, undoDelete } from "./spam";
 import { changeCustomer, changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
-
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -22,22 +17,7 @@ const priya = { staffId: "u-priya", role: "owner" };
 const staff = [{ id: "u-priya", name: "Priya Shah" }];
 const DAY = 24 * 60 * 60 * 1000;
 
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
-
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
-
-beforeEach(async () => {
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
-});
+cleanAcmeEachTest({ bolt: {} });
 
 /** A ticket of Tom Baker's, made by Priya. */
 async function create(db: WorkspaceDb, subject = "Cheap watches") {
@@ -46,22 +26,9 @@ async function create(db: WorkspaceDb, subject = "Cheap watches") {
   return made;
 }
 
-let sent = 0;
-/** An email from Tom arrives at Acme; answers: the number of the ticket it answers. */
+/** An email from Tom arrives at Acme; answers: the number of the ticket it answers. No receipt is sent. */
 const email = (subject: string, answers: number[] = []) =>
-  receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<spam-${++sent}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: answers.length ? `Re: ${subject} [#${answers[0]}]` : subject,
-      text: `About ${subject}.`,
-      html: "",
-      answers: [],
-      automatic: null, toList: [], ccList: [], files: [], verdict: null,
-    },
-  );
+  emailArrives({ subject: answers.length ? `Re: ${subject} [#${answers[0]}]` : subject, text: `About ${subject}.` }, { store: files.store, receiptBy: null });
 
 const tom = async () => (await acme.select().from(customer).where(eq(customer.email, "tom@example.com")))[0];
 const deletedRows = async () => (await inboxList(acme, staff, { status: "deleted" })).rows;

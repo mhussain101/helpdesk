@@ -1,33 +1,27 @@
 // A verified domain that stops being verified, and comes back (#207, baseline §1k, §1l), against real Postgres (PGlite, in memory): Acme in the
 // UK, whose emails come from support@acme.com until its domain breaks. The mail service records what it is given, and refuses an email from
 // a domain that isn't verified, as the real one does.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
-import { claimedDomain, provenSupportAddress, sentStaffEmail } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sentStaffEmail } from "@/db/schema";
 import { emailCount, supportAddress, user } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { emailsToday, recordReceipt, send, type Sender } from "@/features/customer-email/customer-email";
 import { handleCall } from "@/features/receiving/handle-call";
 import { forwardedTest } from "@/features/receiving/test-notices";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { UnverifiedSender } from "@/lib/hand-over";
-import type { IncomingEmail, Mail } from "@/lib/mailer";
+import type { Mail } from "@/lib/mailer";
+import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
+import { emailFromTom } from "@/test/incoming-email";
 import { emailSettings } from "./email-settings";
 import { addOwnDomain, checkOwnDomain, checkOwnDomains, ownDomain, refuseOwnDomain, removeOwnDomain } from "./own-domain";
 import { tellOwner } from "./own-domain-emails";
 import { addSupportAddress, removeSupportAddress, sendForwardingTest, supportAddresses } from "./support-addresses";
 
-let main: MainDb;
-let regionDbs: RegionDbs;
-let workspaces: WorkspaceDirectory;
-let db: WorkspaceDb;
 let domains: ReturnType<typeof testDomains>;
 /** What sends Acme's emails to customers, and the mail service that ChatNow's go through too. */
 let service: TestSender;
@@ -42,14 +36,7 @@ const FROM_BUILT_IN = `Acme Support <${BUILT_IN}>`;
 const FROM_SUPPORT = "Acme Support <support@acme.com>";
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
-  await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  db = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com" },
-    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", role: "agent" },
-  ]);
-});
+cleanAcmeEachTest({ region: "uk", staff: [PRIYA, { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", role: "agent" }] });
 
 const store = testFileStore();
 function startService() {
@@ -86,11 +73,6 @@ const recordsAre = (there: boolean) => {
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await db.execute(sql`truncate own_domain, unproven_domain, support_address, forwarding_test, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, email_count cascade`);
-  for (const region of ["eu", "uk"]) {
-    await (await regionDbs(region)).delete(claimedDomain);
-    await (await regionDbs(region)).delete(provenSupportAddress);
-  }
   domains = testDomains();
   startService();
   // Acme's emails come from support@acme.com.
@@ -206,11 +188,7 @@ describe("the emails to the owner", () => {
 
     it("each owner has one of their own, marked as automatic, counted as an account email and remembered for its bounce", async () => {
       await db.update(user).set({ role: "owner" }).where(eq(user.id, "u-aisha"));
-      try {
-        await tell();
-      } finally {
-        await db.update(user).set({ role: "agent" }).where(eq(user.id, "u-aisha"));
-      }
+      await tell();
       const byAddress = [...mails].sort((a, b) => a.to.localeCompare(b.to));
       expect(byAddress).toMatchObject([
         { to: "aisha@example.com", idempotencyKey: `domain-${what}/u-aisha/acme.com/${at.getTime()}`, headers: { "Auto-Submitted": "auto-generated" } },
@@ -328,20 +306,7 @@ it("a customer's answer to a reply sent from the built-in address meanwhile join
   const id = await newTicket();
   recordsAre(false);
   await reply(id);
-  const answer: IncomingEmail = {
-    messageId: "<answer-1@example.com>",
-    to: [BUILT_IN],
-    toList: [{ name: null, address: BUILT_IN }],
-    ccList: [],
-    from: { name: "Tom Baker", address: "tom@example.com" },
-    subject: "Re: Where is my parcel [#1]",
-    text: "Thank you!",
-    html: "",
-    files: [],
-    answers: [],
-    automatic: null,
-    verdict: null,
-  };
+  const answer = emailFromTom({ toList: [{ name: null, address: BUILT_IN }], subject: "Re: Where is my parcel [#1]", text: "Thank you!" });
   await handleCall(deps(), { state: "received", email: answer });
   const thread = (await getTicket(db, id))!.thread;
   expect(thread).toContainEqual(expect.objectContaining({ kind: "message", body: "Thank you!" }));

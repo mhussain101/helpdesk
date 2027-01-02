@@ -1,18 +1,15 @@
 // Web form requests (#144, WEB-01, baseline §1k) against real Postgres: PGlite in memory, with a mail service that
 // records what it is given and can be told to be down.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDb } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { webFormSendByIp } from "@/db/schema";
 import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
 import { emailsToday, send as sendEmail } from "@/features/customer-email/customer-email";
 import type { Mail } from "@/lib/mailer";
+import { acme, AISHA, bolt, cleanAcmeEachTest, main, regionDb, workspaces } from "@/test/acme";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import type { BotCheckResult } from "./bot-check";
 import { asksForPhone, confirmRequest, saveRequestPhone, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "./requests";
@@ -24,33 +21,16 @@ const after = (ms: number) => new Date(start.getTime() + ms);
 
 const files = testFiles("w-acme");
 
-let regionDb: RegionDb;
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 let deps: RequestDeps;
 /** What the bot check says, and the tokens it was asked about. */
 let botCheck: BotCheckResult;
 let checked: string[];
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main, workspaces } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
-    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
-  ]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
+cleanAcmeEachTest({ staff: [AISHA], bolt: {} });
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
-  await regionDb.delete(webFormSendByIp);
   by = testSender(acme);
   botCheck = "passed";
   checked = [];
@@ -100,11 +80,7 @@ describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Ema
 
   it("are the confirm email's and the receipt's", async () => {
     await acme.update(settings).set(saved);
-    try {
-      await open(await send());
-    } finally {
-      await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
-    }
+    await open(await send());
     const [confirm, receipt] = by.mails;
     expect(confirm).toMatchObject({ from: "Acme Customer Care <acme@mail.chatnow.help>", subject: "Confirm your request to Acme Customer Care" });
     expect(confirm.text).toContain('You wrote to Acme Customer Care about "Where is my parcel".');
@@ -118,11 +94,7 @@ describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Ema
     await sendRequest(deps, tom, start);
     by.failNext(0);
     await acme.update(settings).set(saved);
-    try {
-      expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(DAY))).toBe(1);
-    } finally {
-      await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
-    }
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(DAY))).toBe(1);
     expect(by.mails[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
     expect(by.mails[0].text).not.toContain("Powered by");
   });

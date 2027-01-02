@@ -15,6 +15,12 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/test/databases.ts`: `testDatabases()`, the databases of a test, in memory: `{ main, regionDbs, workspaces, servers }`. Only the tests of `src/db`
   build theirs any other way. `asTheApps()` puts them in the app's place until the test is over, for tests of routes. A server that is down, or a
   database that fails, is passed in.
+- `src/test/acme.ts`: the clean Acme workspace most tests stand on. `cleanAcmeEachTest()` at the top of a test file makes the databases and Acme once, and puts
+  them back as they were made before each test; `acme`, `main`, `regionDbs`, `workspaces` and the rest are imported beside it. A test says what is different: who works there, the
+  data region, `bolt: {}` for a second workspace, or `keep` for a table whose rows stay. `cleanAcme()` does the same in the middle of a test. **A test file never
+  empties tables itself**, nor puts settings or staff back: which tables there are comes from the schemas, and the lint refuses a "truncate" in a test
+  (`eslint.config.mjs`; `src/test/table-list.wrong.ts` has some on purpose, and fails `npm run check` if the rule stops working). Three things are the test's own to put back: a subdomain it moved, as the main
+  database stays as it is, a trigger it added, and a table it renamed.
 - `src/db/workspace-list.ts`: who has which subdomain. It alone reads and writes the main database's `workspace` and
   `subdomain_change`. `at(main, subdomain)` answers with a workspace (`movedFrom` set when it has moved), a held subdomain or
   nothing. Tests: `hold()`, and `moveTo()` (`src/test/workspaces.ts`) for a change of subdomain, never rows by hand.
@@ -22,22 +28,22 @@ Read this before changing the database, sign-in, workspaces or files.
   call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
-  `testDatabases()`.
+  `cleanAcmeEachTest()`, or `testDatabases()` when theirs are their own.
 - `src/features/workspaces/permissions.ts`: `may(staff, "delete tickets")`, what each role may do. The function that does the work asks it,
   and a screen that hides something asks the same. `ownersAmong(staff)` there says who the owner is, for an email to them. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
   everyone is the owner: Delete, Restore, and saving Settings, Workspace.
 - `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
   Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
-  workspaces and verified owners with `src/test/workspaces.ts`.
+  verified owners, and workspaces other than Acme and Bolt, with `src/test/workspaces.ts`.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
   (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up
   page's emails may go: whatever sends one counts it there first; `lockout.ts` is the lock after 5 wrong
-  passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
+  passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `end-login.ts` ends a customer's login: nothing else deletes one; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
-- `src/features/portal/requests.ts`: every read of a customer's own requests. Each function starts from a `PortalCustomer` (a workspace's database and the
+- `src/features/portal/requests.ts`: every read of a customer's own requests, and what they do to one: `replyToRequest()`, and `sendNewRequest()`, which hold a suspended customer's, and `markAsSolved()`, which doesn't. Each function starts from a `PortalCustomer` (a workspace's database and the
   signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
   customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. A file on a request opens through `openFile()` there,
   at `/portal/files/<id>`, never at the staff's `/files/<id>`. Nothing else in the portal reads
@@ -58,10 +64,15 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. An email about a customer's login is recorded and sent after the response, by `customer-logins/actions.ts`. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
+- `src/features/upload-links/upload-links.ts`: an upload link (#505), which an agent sends with a reply. It owns the link's table and every rule about when
+  one works: `makeUploadLink()` as the reply's email is written, `openUploadLink()` for its page (`/send-files`), `canBeSentUploadLink()`. The reply box, the email
+  and the page call only that, and take its words from `upload-link-words.ts`. That a reply asked for one is on its message, as the link's row goes.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
+  Tests of receiving: `emailArrives()` hands Tom Baker's email to `receiveEmail()`, and the test says what is different about it and whether its receipt is sent.
+  `emailFromTom()` is that email alone, for `handleCall()` (both `src/test/incoming-email.ts`). Never an incoming email written out by hand.
 - `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
-  receipt and who gets one, and the news for staff. A new way in (the portal, a chat) is one more kind of `Message`, and decides for itself first
+  receipt and who gets one, and the news for staff. A new way in (a chat) is one more kind of `Message`, and decides for itself first
   whether to hold it. A held message goes through `placeHeld()` (`held-messages.ts`). Then send what is left with `sendPlaced()` (`send-placed.ts`).
 - `src/features/tickets/ticket-change.ts`: how a ticket changes. In a transaction, `openForChange()` locks it, `change()` sets its columns and updated
   time, and what that gives writes the history lines (`line()`). A ticket just made has `justMade()`, and deleting and restoring have `writeDeletion()`. No other

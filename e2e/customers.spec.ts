@@ -5,13 +5,14 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
+  addCustomer, colours, customersList, darkColours, emailsTo, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, saveChanges, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
 import { inbox } from "./inbox-list";
-import { askForLogin, menuOf } from "./customer-login";
+import { customerPanel, ticketOn, time } from "./open-ticket";
+import { askForLogin, customerPassword, customerResetLinkFor, menuOf } from "./customer-login";
+import { phoneField } from "./phone-field";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
-const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sameEmail = "Another customer has that email. Open customer";
 
 /** Signs up an owner, Priya Shah, and opens Customers at 1280 px, which has the sample customer. */
@@ -65,7 +66,7 @@ test("Customers starts with the sample customer, and leaving New customer saves 
   expect(await sheet.evaluate((e) => getComputedStyle(e, "::backdrop").backgroundColor)).toBe("rgba(28, 21, 48, 0.32)");
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   const close = sheet.getByRole("button", { name: "Close" });
-  await expectInOrder(sheet.getByRole("heading", { name: "New customer" }), email, name, sheet.getByLabel("Number"), add);
+  await expectInOrder(sheet.getByRole("heading", { name: "New customer" }), email, name, phoneField(sheet).number, add);
   await expect(sheet.getByRole("group", { name: /^Phone/ }).getByText("Optional")).toBeVisible();
   await expect(sheet.getByText("Optional")).toHaveCount(1);
   await expectCountryShown(sheet, "GB", "+44");
@@ -155,7 +156,7 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   // Choosing another country changes the phone too.
   await add.click();
   await expectOnly([email, "Enter a valid email address"], [number, "Enter a valid phone number"]);
-  await sheet.getByLabel("Country").selectOption("FR");
+  await phoneField(sheet).country.selectOption("FR");
   await expectNoMessage(number, "Enter a valid phone number");
   await expectFieldMessage(email, "Enter a valid email address");
 
@@ -166,12 +167,12 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   // The country chosen stays after a refusal, so the right number is then saved with it.
   await openNewCustomer(page);
   await expectCountryShown(sheet, "GB", "+44");
-  await sheet.getByLabel("Country").selectOption("DE");
+  await phoneField(sheet).country.selectOption("DE");
   await number.fill("030 1234567");
   await add.click();
   await expectOnly([email, "Enter a valid email address"], [name, "Enter a name"]);
   await expectCountryShown(sheet, "DE", "+49");
-  await expect(sheet.getByLabel("Country")).toHaveValue("DE");
+  await expect(phoneField(sheet).country).toHaveValue("DE");
   await expect(number).toHaveValue("030 1234567");
   await email.fill("priya@example.com");
   await name.fill("Priya Shah");
@@ -179,7 +180,7 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   await expect(title(page)).toHaveText("Priya Shah");
   const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
   await expectCountryShown(priya, "DE", "+49");
-  await expect(priya.getByLabel("Number")).toHaveValue("030 1234567");
+  await expect(phoneField(priya).number).toHaveValue("030 1234567");
 });
 
 test("a customer is added once, another with the same email is refused, and the list is in order of name", { tag: ["@TC-811", "@TC-812", "@TC-813", "@TC-814", "@TC-815", "@TC-816", "@TC-817"] }, async ({ page }) => {
@@ -199,7 +200,7 @@ test("a customer is added once, another with the same email is refused, and the 
   await expect(title(page)).toHaveText("Priya Shah");
   await expect(title(page)).toHaveCount(1);
   await expect(priya.getByRole("button", { name: "priya@example.com", exact: true })).toBeVisible();
-  await expect(priya.getByLabel("Number")).toHaveValue("020 7946 0000");
+  await expect(phoneField(priya).number).toHaveValue("020 7946 0000");
   await expectCountryShown(priya, "GB", "+44");
   await expect(rows).toHaveText([/^Priya Shah/, /^Sample customer/]);
   await page.mouse.move(0, 0);
@@ -263,11 +264,11 @@ test("staff see whether a customer has a login, on their page and beside their t
   await addCustomer(page, email, "Tom Baker", "020 7946 0000");
   const details = page.getByRole("region", { name: "Details" });
   const login = details.getByRole("group", { name: "Login" });
-  const beside = page.getByRole("region", { name: "Customer", exact: true });
+  const beside = customerPanel(page);
   const hasLogin = /^Has a login since \d{1,2} [A-Z][a-z]{2,3} \d{4}$/;
 
   // Under Phone, and nothing to type in or to press.
-  await expectInOrder(details.getByLabel("Number"), login, details.getByRole("button", { name: "Save changes" }));
+  await expectInOrder(phoneField(details).number, login, saveChanges(details));
   await expect(login.getByText("No login", { exact: true })).toBeVisible();
   await expect(login.locator("input, select, textarea, button, a")).toHaveCount(0);
   const customerPage = page.url();
@@ -298,6 +299,77 @@ test("staff see whether a customer has a login, on their page and beside their t
   await expect(beside.getByText("No login")).toHaveCount(0);
 });
 
+test("changing the email address of a customer who has a login ends it, and staff are told before saving", { tag: "@TC-867" }, async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startCustomers(page);
+  const [old, changed] = [`tom-${Date.now()}@example.com`, `tom-new-${Date.now()}@example.com`];
+  const names = { firstName: "Tom", surname: "Baker" };
+  await addCustomer(page, old, "Tom Baker", "020 7946 0000");
+  const details = page.getByRole("region", { name: "Details" });
+  const email = details.getByLabel("Email");
+  const login = details.getByRole("group", { name: "Login" });
+  const save = saveChanges(details);
+  const told = details.getByText("Tom Baker has a login for this address. If you change it, that login ends and they sign up again with the new address.", { exact: true });
+
+  // Without a login there is nothing to tell.
+  await email.fill(changed);
+  await expect(login.getByText("No login", { exact: true })).toBeVisible();
+  await expect(told).toHaveCount(0);
+
+  const customer = await otherBrowser(browser);
+  await customer.goto(await askForLogin(customer, subdomain, { ...names, email: old }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const forgetful = await otherBrowser(browser);
+  await forgetful.goto(`${site(subdomain)}/portal/forgot-password`);
+  await forgetful.getByRole("main").getByLabel("Email").fill(old);
+  await forgetful.getByRole("main").getByRole("button").click();
+  const resetLink = await customerResetLinkFor(old);
+
+  // The login is newer than the page: the first save changes nothing, and tells of it.
+  await save.click();
+  await expect(told).toBeVisible();
+  await expect(login.getByText(/^Has a login since/)).toBeVisible();
+  await expect(email).toHaveValue(changed);
+  await expect(details.getByText("Changes saved")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: old, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(login.getByText(/^Has a login since/)).toBeVisible();
+  await expect(told).toHaveCount(0);
+
+  // Told once the address differs from the saved one, until it is typed back.
+  await email.fill(changed);
+  await expectInOrder(email, told, phoneField(details).number);
+  await email.fill(old);
+  await expect(told).toHaveCount(0);
+
+  await email.fill(changed);
+  await save.click();
+  await expect(details.getByText("Changes saved")).toBeVisible();
+  await expect(login.getByText("No login", { exact: true })).toBeVisible();
+  await expect(told).toHaveCount(0);
+  await expect(details.getByLabel("Name")).toHaveValue("Tom Baker");
+  await expect(phoneField(details).number).toHaveValue("020 7946 0000");
+
+  // Signed out, and neither the old password nor the link works.
+  await customer.goto(`${site(subdomain)}/`);
+  await expect(menuOf(customer, "Tom Baker")).toHaveCount(0);
+  await customer.goto(`${site(subdomain)}/portal/sign-in`);
+  const main = customer.getByRole("main");
+  await main.getByLabel("Email").fill(old);
+  await main.getByLabel("Password").fill(customerPassword);
+  await main.getByRole("button", { name: "Sign in" }).click();
+  await expect(customer.getByText("Email or password is wrong")).toBeVisible();
+  await forgetful.goto(resetLink);
+  await expect(title(forgetful)).toHaveText("This link no longer works");
+
+  // The new address gives the same customer a login.
+  await customer.goto(await askForLogin(customer, subdomain, { ...names, email: changed }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  await page.reload();
+  await expect(login.getByText(/^Has a login since/)).toBeVisible();
+  await expect(customersList(page).getByRole("listitem")).toHaveCount(2);
+});
+
 test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-822", "@TC-823", "@TC-824", "@TC-825", "@TC-865"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startCustomers(page);
@@ -306,8 +378,9 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   const list = customersList(page);
   const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
   const details = page.getByRole("region", { name: "Details" });
-  const [name, email, country, number] = ["Name", "Email", "Country", "Number"].map((label) => details.getByLabel(label));
-  const save = details.getByRole("button", { name: "Save changes" });
+  const [name, email] = ["Name", "Email"].map((label) => details.getByLabel(label));
+  const { country, number } = phoneField(details);
+  const save = saveChanges(details);
   const saved = details.getByRole("status").filter({ hasText: "Changes saved" });
   const [created, updated] = [details.locator("dd time").first(), details.locator("dd time").last()];
 
@@ -319,7 +392,7 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await expect(country).toHaveValue("GB");
   await expect(number).toHaveValue("020 7946 0000");
   await expect(details.getByText("Optional")).toHaveCount(1);
-  for (const time of [created, updated]) await expect(time).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+  for (const shown of [created, updated]) await expect(shown).toHaveText(new RegExp(`^${time}$`));
   await page.mouse.move(0, 0);
   await expect(priya.getByRole("button", { name: "Suspend customer" })).toHaveCSS("border-top-color", colours.red);
   await expect(save).toHaveCSS("background-color", colours.violet);
@@ -523,10 +596,11 @@ test("customers fit a phone and a narrow window, and follow the device's dark mo
   const priya = page.getByRole("region", { name: "Priya Patel", exact: true });
   const ticketSheet = page.getByRole("dialog", { name: "New ticket" });
   await priya.getByRole("button", { name: "New ticket" }).click();
-  await ticketSheet.getByLabel("Subject").fill("My order 1042 has not arrived and the tracking page has said out for delivery since Monday");
+  const longSubject = "My order 1042 has not arrived and the tracking page has said out for delivery since Monday";
+  await ticketSheet.getByLabel("Subject").fill(longSubject);
   await ticketSheet.getByLabel("Customer's message").fill("Please help.");
   await ticketSheet.getByRole("button", { name: "Create ticket" }).click();
-  const ticket = page.getByRole("region", { name: /^My order 1042/ });
+  const { ticket } = ticketOn(page, longSubject);
   await expect(ticket).toBeVisible();
   const ticketUrl = page.url();
 
@@ -545,7 +619,7 @@ test("customers fit a phone and a narrow window, and follow the device's dark mo
     expect((await priya.boundingBox())!.width).toBe(width);
     const tickets = priya.getByRole("region", { name: "Tickets" });
     await expect(tickets.getByRole("table")).toBeHidden();
-    await expect(tickets.getByRole("listitem")).toHaveText([/^My order 1042.*#2 · \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d\s*New$/]);
+    await expect(tickets.getByRole("listitem")).toHaveText([new RegExp(`^My order 1042.*#2 · ${time}\\s*New$`)]);
     await expectFits(page);
     await priya.getByRole("link", { name: "Customers" }).click();
     await expect(page).toHaveURL(/\/customers$/);
@@ -577,7 +651,7 @@ test("customers fit a phone and a narrow window, and follow the device's dark mo
   await expect(sheet.getByRole("button", { name: "Cancel" })).toHaveCSS("color", darkColours.violetText);
   await expectNoLightBox(page);
   await page.goto(ticketUrl);
-  const pane = page.getByRole("region", { name: "Customer", exact: true });
+  const pane = customerPanel(page);
   await expect(pane).toHaveCSS("background-color", darkColours.card);
   await expect(pane.getByRole("heading", { name: "Priya Patel" })).toHaveCSS("color", darkColours.ink);
   await expect(pane.getByRole("button", { name: "Change customer" })).toHaveCSS("color", darkColours.violetText);
@@ -601,11 +675,11 @@ test("a customer can be added and changed with the keyboard alone", { tag: "@TC-
   await page.keyboard.type("Nora Quinn");
   // The list of countries is invisible, over the flag and code: the outline is round those.
   await page.keyboard.press("Tab");
-  await expect(sheet.getByLabel("Country")).toBeFocused();
-  await expect(sheet.getByLabel("Country").locator("+ div")).toHaveCSS("outline-style", "solid");
-  await expect(sheet.getByLabel("Country").locator("+ div")).toHaveCSS("outline-color", colours.violet);
+  await expect(phoneField(sheet).country).toBeFocused();
+  await expect(phoneField(sheet).country.locator("+ div")).toHaveCSS("outline-style", "solid");
+  await expect(phoneField(sheet).country.locator("+ div")).toHaveCSS("outline-color", colours.violet);
   await page.keyboard.press("Tab");
-  await expect(sheet.getByLabel("Number")).toBeFocused();
+  await expect(phoneField(sheet).number).toBeFocused();
   await expectOneFocusOutline(page);
   await page.keyboard.type("020 7946 0000");
   await page.keyboard.press("Enter");
@@ -613,7 +687,7 @@ test("a customer can be added and changed with the keyboard alone", { tag: "@TC-
   await expect(title(page)).toHaveText("Nora Quinn");
 
   const details = page.getByRole("region", { name: "Details" });
-  await expect(details.getByLabel("Number")).toHaveValue("020 7946 0000");
+  await expect(phoneField(details).number).toHaveValue("020 7946 0000");
   // Tab selects what is in the field, so typing replaces it.
   await tabTo(details.getByLabel("Name"));
   await expectOneFocusOutline(page);
@@ -691,10 +765,10 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   // In the ticket's panel: the button with its help. While email is down it says so, and stays.
   await page.reload();
   await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
-  const panel = page.getByRole("region", { name: "Customer", exact: true });
+  const panel = customerPanel(page);
   const button = panel.getByRole("button", { name: "Ask for details" });
   await expect(panel.getByText(`Emails ${tom} a link to add their name and phone number.`)).toBeVisible();
-  await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === tom).length).toBe(1); // the receipt
+  await expect.poll(async () => (await emailsTo(tom)).length).toBe(1); // the receipt
   chmodSync(EMAIL_DIR, 0o555);
   try {
     await button.click();
@@ -727,7 +801,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await expect(customer.getByText("Smoke Test Co Support asked for these, so they can reach you about your requests.")).toBeVisible();
   expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const name = customer.getByLabel("Your name");
-  const number = customer.getByLabel("Number", { exact: true });
+  const number = phoneField(customer).number;
   await customer.getByRole("button", { name: "Save details" }).focus();
   await customer.keyboard.press("Enter");
   await expect(customer.getByText("Enter your name")).toBeVisible();
@@ -737,7 +811,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await customer.keyboard.type("Tom Baker");
   await expectNoMessage(name, "Enter your name");
   await expect(customer.getByText("Enter a phone number")).toBeVisible();
-  await customer.getByLabel("Country").selectOption("DE");
+  await phoneField(customer).country.selectOption("DE");
   await expectNoMessage(number, "Enter a phone number");
   await number.focus();
   await customer.keyboard.type("123");
@@ -747,10 +821,10 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await expect(number).toHaveValue("123");
   await expect(number).toBeFocused();
   await expectCountryShown(customer, "DE", "+49");
-  await expect(customer.getByLabel("Country")).toHaveValue("DE");
+  await expect(phoneField(customer).country).toHaveValue("DE");
   await number.fill("020 7946 0000");
   await expectNoMessage(number, "Enter a valid phone number");
-  await customer.getByLabel("Country").selectOption("GB");
+  await phoneField(customer).country.selectOption("GB");
   await number.press("Enter");
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Details saved");
   await expect(customer.getByText("Thanks. Smoke Test Co Support has your details.")).toBeVisible();

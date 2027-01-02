@@ -4,10 +4,11 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
   addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName,
-  openAccountMenu, openHere, otherBrowser, sampleSubject, signUp, tabTo, toastsOn, verify,
+  openAccountMenu, openHere, otherBrowser, sampleSubject, saveChanges, signUp, tabTo, toastsOn, verify,
 } from "./helpers";
 import { bar, inbox, newTicketButton, rowOf, rows, sampleRow, undo } from "./inbox-list";
-import { typeInTicket } from "./new-ticket-sheet";
+import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
+import { openFromInbox, suspend, ticketOn, time, type OpenTicket } from "./open-ticket";
 
 const newCustomerHint = "New customer: they're added when you add the CC.";
 
@@ -26,56 +27,8 @@ async function start(page: Page, key: string) {
   return { at, owner, subdomain, emails };
 }
 
-/** The open ticket with this subject. A ticket that Next keeps hidden is no region, so it isn't found. */
-function ticketOn(page: Page, subject: string) {
-  const ticket = page.getByRole("region", { name: subject, exact: true });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  const conversation = ticket.getByRole("list", { name: "Conversation" });
-  const pane = page.getByRole("region", { name: "Customer", exact: true });
-  const entries = conversation.getByRole("listitem");
-  return {
-    ticket,
-    composer,
-    conversation,
-    /** The conversation: messages and history lines, oldest first. */
-    entries,
-    /** A history line with exactly these words, before its date and time. */
-    line: (words: string) => entries.filter({ hasText: new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · \\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d\\d:\\d\\d$`) }),
-    status: ticket.getByLabel("Status", { exact: true }),
-    chips: composer.getByRole("list", { name: "CCs" }).getByRole("listitem"),
-    field: composer.getByLabel("CC's email"),
-    addCc: composer.getByRole("button", { name: "Add CC", exact: true }),
-    cancel: composer.getByRole("button", { name: "Cancel", exact: true }),
-    remove: (name: string) => composer.getByRole("button", { name: `Remove ${name} from the CCs`, exact: true }),
-    asReply: composer.getByRole("radio", { name: "Reply" }),
-    asNote: composer.getByRole("radio", { name: "Internal note" }),
-    reply: composer.getByLabel("Your reply"),
-    send: composer.getByRole("button", { name: "Send reply" }),
-    /** A reply's mark, whose name is what became of its email, person by person. */
-    mark: (...lines: string[]) => conversation.getByRole("button", { name: lines.join(", "), exact: true }),
-    pane,
-    change: pane.getByRole("button", { name: "Change customer", exact: true }),
-    newEmail: pane.getByLabel("Customer email"),
-    newName: pane.getByLabel("Customer name"),
-    keep: (name: string) => pane.getByRole("checkbox", { name: `Keep ${name} copied in as a CC`, exact: true }),
-  };
-}
-type OpenTicket = ReturnType<typeof ticketOn>;
-
-/** Makes a ticket from New ticket, for someone new, and gives it, open. */
-async function createTicket(page: Page, email: string, name: string, subject: string) {
-  await typeInTicket(page, { email, name, subject, message: "It was due on Monday." });
-  return ticketOn(page, subject);
-}
-
-/** Opens a ticket from the inbox, read again first. */
-async function openTicket(page: Page, subject: string) {
-  await openHere(page, "/inbox");
-  await inbox(page).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
-  const open = ticketOn(page, subject);
-  await expect(open.ticket).toBeVisible();
-  return open;
-}
+/** A ticket for someone new. */
+const ticketFrom = (email: string, name: string, subject: string): NewTicket => ({ email, name, subject, message: "It was due on Monday." });
 
 /** Copies someone in. shown: what their chip says, their address for someone with no name. */
 async function copyIn({ addCc, field, chips }: OpenTicket, email: string, shown = email) {
@@ -106,10 +59,9 @@ async function openCustomer(page: Page, name: string) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   return page.getByRole("table", { name: "Tickets" });
 }
-async function suspend(page: Page) {
-  await page.getByRole("button", { name: "Suspend customer" }).click();
-  await expect(page.getByRole("button", { name: "Lift suspension" })).toBeVisible();
-}
+
+/** Suspends the customer whose page is open. */
+const suspendHere = (page: Page) => suspend(page, page.getByRole("button", { name: "Lift suspension" }));
 
 /** /test-email, in a browser of its own: customers' emails in, and what the mail service says of a reply. */
 async function mailOf(browser: Browser, subdomain: string) {
@@ -156,14 +108,14 @@ async function wantStaffEmails(page: Page) {
   await page.getByRole("menuitem", { name: "Your details" }).click();
   const sheet = page.getByRole("dialog", { name: "Your details" });
   await sheet.getByRole("switch", { name: "Email me about new tickets and customer replies" }).press("Space");
-  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(sheet).click();
   await expect(sheet).toHaveCount(0);
 }
 
 test("the line over the reply box says who a reply goes to, and the sample ticket and New ticket have no CCs", { tag: ["@TC-1701", "@TC-1702", "@TC-1703", "@TC-1704"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const { at } = await start(page, "cc-line");
-  const open = await createTicket(page, at("tom"), "Tom Baker", "Where is my parcel");
+  const open = await typeInTicket(page, ticketFrom(at("tom"), "Tom Baker", "Where is my parcel"));
 
   // With nobody copied in, no word "CC".
   await expectTo(open, "Tom Baker");
@@ -197,7 +149,7 @@ test("the line over the reply box says who a reply goes to, and the sample ticke
   await expect(sample.addCc).toHaveCount(0);
   await expect(sample.composer.getByText("Sample customer", { exact: true })).toHaveCount(0);
   await sample.change.click();
-  await sample.newEmail.fill(at("tom"));
+  await sample.customerEmail.fill(at("tom"));
   await expect(sample.pane.getByText("Known customer: Tom Baker")).toBeVisible();
   await expect(sample.pane.getByRole("checkbox")).toHaveCount(0);
   await sample.change.click();
@@ -211,9 +163,9 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
   test.setTimeout(90_000);
   const { at, emails } = await start(page, "cc-add");
   const [sam, ana] = [at("sam"), at("ana")];
-  await createTicket(page, at("tom"), "Tom Baker", "Where is my parcel");
-  await createTicket(page, sam, "Sam Lee", "Broken lid");
-  const open = await openTicket(page, "Where is my parcel");
+  await typeInTicket(page, ticketFrom(at("tom"), "Tom Baker", "Where is my parcel"));
+  await typeInTicket(page, ticketFrom(sam, "Sam Lee", "Broken lid"));
+  const open = await openFromInbox(page, "Where is my parcel");
   const entries = await open.entries.count();
   await open.reply.fill("Nearly ready");
 
@@ -273,7 +225,7 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
   await customersList(page).getByRole("link", { name: ana }).click();
   const details = page.getByRole("region", { name: "Details" });
   await details.getByLabel("Name").fill("Ana Diaz");
-  await details.getByRole("button", { name: "Save changes" }).click();
+  await saveChanges(details).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ana Diaz");
   await page.getByRole("table", { name: "Tickets" }).getByRole("link", { name: "Where is my parcel" }).click();
   await expect(open.chips).toHaveText(["Sam Lee", "Ana Diaz"]);
@@ -284,11 +236,11 @@ test("someone who can't be a CC is refused with the reason, which goes as soon a
   const { at, owner, subdomain } = await start(page, "cc-refused");
   await openHere(page, "/customers");
   await addCustomer(page, at("ana"), "Ana Diaz");
-  await suspend(page);
+  await suspendHere(page);
   await openHere(page, "/customers");
   await addCustomer(page, at("sam"), "Sam Lee");
   await openHere(page, "/inbox");
-  const open = await createTicket(page, at("tom"), "Tom Baker", "Where is my parcel");
+  const open = await typeInTicket(page, ticketFrom(at("tom"), "Tom Baker", "Where is my parcel"));
   await copyIn(open, at("sam"), "Sam Lee");
 
   await open.addCc.click();
@@ -341,8 +293,8 @@ test("a CC is taken off at once, and stays a customer, also when another window 
   test.setTimeout(90_000);
   const { at } = await start(page, "cc-remove");
   const [sam, ana] = [at("sam"), at("ana")];
-  await createTicket(page, sam, "Sam Lee", "Broken lid");
-  const open = await createTicket(page, at("tom"), "Tom Baker", "Where is my parcel");
+  await typeInTicket(page, ticketFrom(sam, "Sam Lee", "Broken lid"));
+  const open = await typeInTicket(page, ticketFrom(at("tom"), "Tom Baker", "Where is my parcel"));
   await copyIn(open, sam, "Sam Lee");
   await copyIn(open, ana);
   await open.reply.fill("Nearly ready");
@@ -380,7 +332,7 @@ test("a CC is taken off at once, and stays a customer, also when another window 
   await open.addCc.click();
   await open.field.fill(sam);
   await open.addCc.click();
-  await expect(bar(page)).toContainText(/Ticket #3 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
+  await expect(bar(page)).toContainText(new RegExp(`Ticket #3 deleted\\. It's deleted for good in 30 days, on ${time}\\.`));
   await undo(page).click();
   await expect(open.ticket).toBeVisible();
   await expectTo(open, "Tom Baker");
@@ -394,7 +346,7 @@ test("a reply is one email to the customer and the CCs, and its mark has a line 
   test.setTimeout(90_000);
   const { at, emails } = await start(page, "cc-reply");
   const [tom, sam, ana] = [at("tom"), at("sam"), at("ana")];
-  const open = await createTicket(page, tom, "Tom Baker", "Where is my parcel");
+  const open = await typeInTicket(page, ticketFrom(tom, "Tom Baker", "Where is my parcel"));
   await copyIn(open, sam);
   await copyIn(open, ana);
 
@@ -413,8 +365,8 @@ test("a reply is one email to the customer and the CCs, and its mark has a line 
   // A note is for staff: once the reply's toast has gone, no other comes.
   await expect(toastsOn(page).getByRole("paragraph")).toHaveCount(0, { timeout: 10_000 });
   await open.asNote.check();
-  await open.composer.getByLabel("Your internal note").fill("Ask the depot.");
-  await open.composer.getByRole("button", { name: "Add note" }).click();
+  await open.note.fill("Ask the depot.");
+  await open.addNote.click();
   await expect(open.entries.filter({ hasText: "Ask the depot." })).toBeVisible();
   await expect(toastsOn(page).getByRole("paragraph")).toHaveCount(0);
   expect(await emails()).toHaveLength(1);
@@ -435,8 +387,8 @@ test("a suspended CC is left out of replies until their suspension is lifted, an
   test.setTimeout(120_000);
   const { at, emails } = await start(page, "cc-suspended");
   const [tom, sam, ana] = [at("tom"), at("sam"), at("ana")];
-  await createTicket(page, sam, "Sam Lee", "Broken lid");
-  const open = await createTicket(page, tom, "Tom Baker", "Where is my parcel");
+  await typeInTicket(page, ticketFrom(sam, "Sam Lee", "Broken lid"));
+  const open = await typeInTicket(page, ticketFrom(tom, "Tom Baker", "Where is my parcel"));
   await copyIn(open, sam, "Sam Lee");
   await copyIn(open, ana);
 
@@ -449,7 +401,7 @@ test("a suspended CC is left out of replies until their suspension is lifted, an
   await expect(ticketOn(page, "Broken lid").pane.getByText("No other tickets")).toBeVisible();
 
   await openCustomer(page, "Sam Lee");
-  await suspend(page);
+  await suspendHere(page);
   await tickets.getByRole("link", { name: "Where is my parcel" }).click();
   await expect(open.chips).toHaveText(["Sam LeeSuspended", ana]);
   const suspended = open.chips.first().getByText("Suspended", { exact: true });
@@ -471,7 +423,7 @@ test("a suspended CC is left out of replies until their suspension is lifted, an
 
   // The ticket's customer suspended: the CCs get nothing either.
   await openCustomer(page, "Tom Baker");
-  await suspend(page);
+  await suspendHere(page);
   await tickets.getByRole("link", { name: "Where is my parcel" }).click();
   await expect(open.composer.getByText("Tom Baker is suspended, so this reply won't be emailed.", { exact: true })).toBeVisible();
   const before = (await emails()).length;
@@ -493,8 +445,8 @@ test("a ticket moves to another customer, and the old one stays as a CC only whi
   test.setTimeout(150_000);
   const { at, emails, subdomain } = await start(page, "keep-cc");
   const [tom, ana] = [at("tom"), at("ana")];
-  const open = await createTicket(page, tom, "Tom Baker", "Where is my parcel");
-  const { pane, change, newEmail } = open;
+  const open = await typeInTicket(page, ticketFrom(tom, "Tom Baker", "Where is my parcel"));
+  const { pane, change, customerEmail } = open;
   const firstMessage = open.entries.first();
   const sentWith = async (text: string) => (await emails()).filter((mail) => mail.text.includes(text)).map(({ to, cc }) => ({ to, cc: cc ?? [] }));
 
@@ -502,14 +454,14 @@ test("a ticket moves to another customer, and the old one stays as a CC only whi
   await change.click();
   await expect(open.keep("Tom Baker")).toBeChecked();
   const box = (await open.keep("Tom Baker").boundingBox())!;
-  expect(box.y).toBeGreaterThan((await newEmail.boundingBox())!.y);
+  expect(box.y).toBeGreaterThan((await customerEmail.boundingBox())!.y);
   expect(box.y).toBeLessThan((await change.boundingBox())!.y);
 
   // A refusal leaves it as it was put; Cancel changes nothing, and it is ticked again next time.
   await open.keep("Tom Baker").uncheck();
-  await newEmail.fill("ana@");
+  await customerEmail.fill("ana@");
   await change.click();
-  await expectFieldRefused(newEmail, "Enter a valid email address");
+  await expectFieldRefused(customerEmail, "Enter a valid email address");
   await expect(open.keep("Tom Baker")).not.toBeChecked();
   await pane.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(pane.getByRole("heading", { name: "Tom Baker" })).toBeVisible();
@@ -518,8 +470,8 @@ test("a ticket moves to another customer, and the old one stays as a CC only whi
   await expect(open.keep("Tom Baker")).toBeChecked();
 
   // Tom is a CC, his message stays his, and the reply goes to both.
-  await newEmail.fill(ana);
-  await open.newName.fill("Ana Diaz");
+  await customerEmail.fill(ana);
+  await open.customerName.fill("Ana Diaz");
   await change.click();
   await expect(pane.getByRole("heading", { name: "Ana Diaz" })).toBeVisible();
   await expect(open.line("Priya Shah changed customer from Tom Baker to Ana Diaz and kept Tom Baker as a CC")).toBeVisible();
@@ -532,7 +484,7 @@ test("a ticket moves to another customer, and the old one stays as a CC only whi
 
   // Back to Tom, a CC, and unticked: Tom is the customer only, and Ana is off the ticket.
   await change.click();
-  await newEmail.fill(tom);
+  await customerEmail.fill(tom);
   await expect(pane.getByText("Known customer: Tom Baker")).toBeVisible();
   await open.keep("Ana Diaz").uncheck();
   await change.click();
@@ -557,16 +509,16 @@ test("Change customer has no box when the old customer can't become a CC", { tag
   test.setTimeout(120_000);
   const { at } = await start(page, "cc-no-box");
   const [tom, ana] = [at("tom"), at("ana")];
-  const open = await createTicket(page, tom, "Tom Baker", "Where is my parcel");
-  const { pane, change, newEmail } = open;
+  const open = await typeInTicket(page, ticketFrom(tom, "Tom Baker", "Where is my parcel"));
+  const { pane, change, customerEmail } = open;
   const boxes = pane.getByRole("checkbox");
 
   // The sample customer's tickets have no CCs.
   await change.click();
   await expect(open.keep("Tom Baker")).toBeVisible();
-  await newEmail.fill("sample.customer@example.com");
+  await customerEmail.fill("sample.customer@example.com");
   await expect(boxes).toHaveCount(0);
-  await newEmail.fill(ana);
+  await customerEmail.fill(ana);
   await expect(open.keep("Tom Baker")).toBeChecked();
   await pane.getByRole("button", { name: "Cancel", exact: true }).click();
 
@@ -574,12 +526,12 @@ test("Change customer has no box when the old customer can't become a CC", { tag
   await copyIn(open, ana);
   for (let n = 2; n <= 10; n++) await copyIn(open, at(`person${n}`));
   await change.click();
-  await expect(newEmail).toBeFocused();
+  await expect(customerEmail).toBeFocused();
   await expect(boxes).toHaveCount(0);
-  await newEmail.fill(at("person11"));
-  await expect(open.newName).toBeVisible();
+  await customerEmail.fill(at("person11"));
+  await expect(open.customerName).toBeVisible();
   await expect(boxes).toHaveCount(0);
-  await newEmail.fill(ana);
+  await customerEmail.fill(ana);
   await expect(pane.getByText(`Known customer: ${ana}`)).toBeVisible();
   await expect(open.keep("Tom Baker")).toBeChecked();
   await change.click();
@@ -588,12 +540,12 @@ test("Change customer has no box when the old customer can't become a CC", { tag
 
   // Nor can a suspended one be a CC.
   await openHere(page, "/inbox");
-  const second = await createTicket(page, at("lee"), "Lee Wong", "Broken lid");
+  const second = await typeInTicket(page, ticketFrom(at("lee"), "Lee Wong", "Broken lid"));
   await second.pane.getByRole("link", { name: "Open customer" }).click();
-  await suspend(page);
+  await suspendHere(page);
   await page.getByRole("table", { name: "Tickets" }).getByRole("link", { name: "Broken lid" }).click();
   await second.change.click();
-  await expect(second.newEmail).toBeFocused();
+  await expect(second.customerEmail).toBeFocused();
   await expect(second.pane.getByRole("checkbox")).toHaveCount(0);
 });
 
@@ -602,7 +554,7 @@ test("a CC's address that fails is named in the mark, a toast and an email, and 
   const { at, owner, subdomain } = await start(page, "cc-bounce");
   const [tom, sam, ana] = [at("tom"), at("sam"), at("ana")];
   await wantStaffEmails(page);
-  const open = await createTicket(page, tom, "Tom Baker", "Where is my parcel");
+  const open = await typeInTicket(page, ticketFrom(tom, "Tom Baker", "Where is my parcel"));
   await copyIn(open, sam);
   await copyIn(open, ana);
   const mail = await mailOf(browser, subdomain);
@@ -667,7 +619,7 @@ test("people copied in on an email become CCs, but not the helpdesk, staff or an
   const [tom, sam, ana, lee, kim, max] = ["tom", "sam", "ana", "lee", "kim", "max"].map(at);
   await openHere(page, "/customers");
   await addCustomer(page, kim, "Kim Park");
-  await suspend(page);
+  await suspendHere(page);
   const mail = await mailOf(browser, subdomain);
 
   // Those on its To line too. Sam's name isn't given.
@@ -675,7 +627,7 @@ test("people copied in on an email become CCs, but not the helpdesk, staff or an
     { from: `Tom Baker <${tom}>`, to: [`Ana Diaz <${ana}>`], cc: [sam, `Priya Shah <${owner}>`, `Kim Park <${kim}>`, "Sample customer <sample.customer@example.com>", mail.address], message: "It was due on Monday." },
     "Ticket #2 made",
   );
-  const open = await openTicket(page, "Where is my parcel");
+  const open = await openFromInbox(page, "Where is my parcel");
   await expectTo(open, `Tom Baker CC Ana Diaz ${sam}`);
   await expect(open.entries).toHaveCount(3);
   await expect(open.line(`Tom Baker copied in Ana Diaz and ${sam}`)).toBeVisible();
@@ -732,7 +684,7 @@ test("an email copies in ten people at most, and each one left out is named once
   const people = (count: number) => Array.from({ length: count }, (_, i) => `Person ${i + 1}`);
   const cc = people(12).map((name, i) => `${name} <${at(`p${i + 1}`)}>`);
   await mail.send({ from, cc }, "Ticket #2 made");
-  const open = await openTicket(page, "Where is my parcel");
+  const open = await openFromInbox(page, "Where is my parcel");
   await expect(open.chips).toHaveText(people(10));
   const leftOut = (name: string) => open.line(`${name} wasn't added as a CC: a ticket can have at most 10`);
   for (const name of ["Person 11", "Person 12"]) await expect(leftOut(name)).toHaveCount(1);
@@ -758,7 +710,7 @@ test("a CC's reply joins the ticket with their tag and reopens it, and once they
   const { at, owner, subdomain, emails } = await start(page, "cc-writes");
   const [tom, sam, lee] = [at("tom"), at("sam"), at("lee")];
   await wantStaffEmails(page);
-  const open = await createTicket(page, tom, "Tom Baker", "Where is my parcel");
+  const open = await typeInTicket(page, ticketFrom(tom, "Tom Baker", "Where is my parcel"));
   await copyIn(open, sam);
   await sendReply(open, "Is this the right address?");
   await expectToast(page, `Emailed to ${tom} and 1 CC`); // its email has gone, before they are counted
@@ -812,7 +764,7 @@ test("a reply that needs more of the day's emails than are left isn't sent, unti
   await mail.send({ from: `Tom Baker <${tom}>`, cc }, "Ticket #2 made");
   await mail.close();
   await expect.poll(async () => (await emails()).length).toBe(1); // Tom's receipt, which doesn't count
-  const open = await openTicket(page, "Where is my parcel");
+  const open = await openFromInbox(page, "Where is my parcel");
   const takeOff = async (...numbers: number[]) => {
     for (const n of numbers) {
       await open.remove(`Person ${n}`).click();
@@ -865,7 +817,7 @@ test("ten CCs and the field fit on a phone, and are dark in dark mode", { tag: [
   const mail = await mailOf(browser, subdomain);
   await mail.send({ from: `Tom Baker <${at("tom")}>`, cc: [`${longest} <${at("p1")}>`, ...Array.from({ length: 9 }, (_, i) => `Person ${i + 2} <${at(`p${i + 2}`)}>`)] }, "Ticket #2 made");
   await mail.close();
-  const open = await openTicket(page, "Where is my parcel");
+  const open = await openFromInbox(page, "Where is my parcel");
   await expect(open.chips).toHaveCount(10);
 
   for (const width of [375, 320]) {
@@ -904,7 +856,7 @@ test("ten CCs and the field fit on a phone, and are dark in dark mode", { tag: [
 test("CCs are added, taken off and kept with the keyboard only", { tag: ["@TC-1782", "@TC-1783"] }, async ({ page }) => {
   test.setTimeout(90_000);
   const { at } = await start(page, "cc-keyboard");
-  const open = await createTicket(page, at("tom"), "Tom Baker", "Where is my parcel");
+  const open = await typeInTicket(page, ticketFrom(at("tom"), "Tom Baker", "Where is my parcel"));
   const { keyboard } = page;
 
   // Add CC, the field, its buttons, and back.
@@ -935,7 +887,7 @@ test("CCs are added, taken off and kept with the keyboard only", { tag: ["@TC-17
   // The box in Change customer, with Space.
   await tabTo(open.change);
   await keyboard.press("Enter");
-  await expect(open.newEmail).toBeFocused();
+  await expect(open.customerEmail).toBeFocused();
   await tabTo(open.keep("Tom Baker"));
   await expectOneFocusOutline(page);
   await keyboard.press("Space");

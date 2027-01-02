@@ -1,13 +1,14 @@
 // Tickets (#84, baseline §1d): creating, opening, changing and answering them.
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { ticketCounter } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { addMessage, changeTicket, createTicket, type TicketChange, getTicket, inboxList, knownCustomer, ticketDate, ticketTime, type NewMessage } from "./tickets";
 import { statusChoices } from "./labels";
-import { acme, addNameless, backdate, blank, bolt, create, rows, staff, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
+import { addNameless, AISHA_BEN_AND_BOLT, backdate, blank, create, rows } from "@/test/tickets";
 
-newWorkspacesEachTest();
+cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 
 describe("the workspace's staff", () => {
   it("are its members, by name, and no one from another workspace", async () => {
@@ -74,6 +75,7 @@ describe("creating a ticket", () => {
 
   it("that fails part way uses up no number and leaves no customer behind", async () => {
     await acme.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    onTestFinished(async () => void (await acme.execute(sql`drop function refuse cascade`)));
     await acme.execute(sql`create trigger refuse_messages before insert on message for each row execute function refuse()`);
     await expect(create(acme, { email: "new@example.com", name: "New Person" })).rejects.toThrow();
     expect(await rows(acme)).toEqual({ tickets: 0, customers: 0, messages: 0, events: 0 });
@@ -364,6 +366,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
   it("that fails part way saves neither the reply nor its status", async () => {
     const { id } = await create(acme);
     await acme.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    onTestFinished(async () => void (await acme.execute(sql`drop function refuse cascade`)));
     await acme.execute(sql`create trigger refuse_events before insert on ticket_event for each row execute function refuse()`);
     await expect(reply(id, "Hi")).rejects.toThrow();
     expect(await added(id)).toEqual([]);

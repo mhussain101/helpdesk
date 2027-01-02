@@ -13,6 +13,7 @@ import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { newSecret } from "./customer-logins";
+import { customerResetPresses } from "./ip-limit";
 import { endLock } from "./lockout";
 import { customerToEmail } from "./may-be-emailed";
 
@@ -24,19 +25,26 @@ const RESET_EMAIL_WAIT_MS = 60 * 1000;
 /** How Better Auth names a reset link, whose value is the login's ID. */
 const resetId = (token: string) => `reset-password:${token}`;
 
-export type RequestResetResult = { ok: true } | { ok: false; fieldErrors: { email: string } };
+export type RequestResetResult = { ok: true } | { ok: false; fieldErrors: { email: string } } | { ok: false; reason: "too-many" };
 
 /**
  * Emails a login its link. For an email without a login, a suspended customer, the sample customer, within a minute of the last email
  * and past the day's limit (#481), the answer is the same and nothing is sent.
  * afterwards: runs the work once the answer has gone, so that the time it takes doesn't tell which.
+ * ip: the browser's IP address, for the limit per address (#555). Without one, that limit doesn't apply.
  */
 export async function requestPasswordReset(
-  { by, auth, afterwards = (work) => work() }: { by: Sender; auth: CustomerAuth; afterwards?: (work: () => Promise<void>) => void | Promise<void> },
+  { by, auth, ip, afterwards = (work) => work() }: {
+    by: Sender;
+    auth: CustomerAuth;
+    ip?: string | null;
+    afterwards?: (work: () => Promise<void>) => void | Promise<void>;
+  },
   input: { email: string },
 ): Promise<RequestResetResult> {
   const email = loginEmail.safeParse(input.email);
   if (!email.success) return { ok: false, fieldErrors: { email: email.error.issues[0].message } };
+  if (ip && !(await customerResetPresses.count(by.db, ip, new Date()))) return { ok: false, reason: "too-many" };
   await afterwards(() => emailResetLink(by, auth, email.data));
   return { ok: true };
 }
@@ -78,11 +86,14 @@ async function claimResetEmail(by: Sender, address: string) {
   });
 }
 
-/** The login that a reset link is for, while it works: not used, too old or replaced. */
+/** The login that a reset link is for, while it works: not used, too old or replaced, nor of a login that has ended (./end-login). */
 async function loginIdForLink(auth: CustomerAuth, token: string): Promise<string | null> {
   if (!token) return null;
-  const found = await (await auth.$context).internalAdapter.findVerificationValue(resetId(token));
-  return found && found.expiresAt >= new Date() ? found.value : null;
+  const { internalAdapter } = await auth.$context;
+  const found = await internalAdapter.findVerificationValue(resetId(token));
+  if (!found || found.expiresAt < new Date()) return null;
+  // One that was asked for as the login ended can be kept after it.
+  return (await internalAdapter.findUserById(found.value)) ? found.value : null;
 }
 
 export async function resetLinkWorks({ auth }: { auth: CustomerAuth }, token: string): Promise<boolean> {
@@ -106,6 +117,9 @@ export async function resetPassword(
     // All of it or none: if any part fails, the old password still works with its sessions, and the link too (#453). Better Auth's own
     // transaction can't take the end of a lock in (#485), so it works inside ours here, as a setup for this one call.
     await db.transaction(async (tx) => {
+      // A sign-in with the old password can't add its session until this is over, as a session refers to this row: then it finds the new
+      // password (signIn). One added before is there to be signed out (#554).
+      await tx.select({ id: customerLogin.id }).from(customerLogin).where(eq(customerLogin.id, loginId)).for("update");
       await createCustomerAuth(tx, { nextjs: false }).api.resetPassword({ body: { token: input.token, newPassword: password.data } });
       await endLock(tx, loginId);
     });

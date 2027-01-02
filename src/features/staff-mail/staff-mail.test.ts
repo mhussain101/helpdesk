@@ -1,35 +1,26 @@
 // Emails to staff about tickets (#154, baseline §1k) against real Postgres: PGlite in memory, with a mail service that
 // records what it is given and can be told to be down. Each email starts from what really causes it: a web form request,
 // an email in, a ticket typed in, a held message let through, or a bounce.
-import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
-import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsToday, send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { acme, cleanAcmeEachTest, main, regionDb, regionDbs, workspaces } from "@/test/acme";
 import { emailsAre, testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace, moveTo } from "@/test/workspaces";
+import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
+import { emailArrives } from "@/test/incoming-email";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
-
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
-let regionDb: RegionDb;
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
 /** The emails about tickets; by sends the customers'. */
 let staffMail: TestChatNowMail;
 let by: TestSender;
@@ -42,26 +33,17 @@ const staff = [
 const priya = { staffId: "u-priya", role: "owner", staff };
 const everyone = ["aisha@example.com", "priya@example.com", "sam@example.com"];
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main, regionDbs, workspaces } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  acme = await makeWorkspace(
-    { main, workspaces },
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    staff.map(({ id, name }) => ({ id, name, email: `${id.slice(2)}@example.com`, role: id === "u-priya" ? "owner" : "member" })),
-  );
+cleanAcmeEachTest({
+  staff: staff.map(({ id, name }) => ({ id, name, email: `${id.slice(2)}@example.com`, role: id === "u-priya" ? "owner" : "member", ticketEmails: true })),
   // Another workspace's: never emailed about Acme's.
-  await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }]);
+  bolt: { staff: [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }] },
 });
 
 beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   by = testSender(acme);
   staffMail = testChatNowMail(regionDbs);
-  await switchOn("u-priya", "u-sam", "u-aisha");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -81,22 +63,9 @@ async function tell(news: TicketNews | null): Promise<Mail[]> {
 }
 const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 
-let count = 0;
+/** Tom's email arrives, in two paragraphs. No receipt is sent. */
 async function emailIn(values: Partial<IncomingEmail> = {}) {
-  const [received] = await receiveEmail(
-    { main, regionDbs, workspaces, store: files.store },
-    {
-      messageId: `<tom-${++count}@example.com>`,
-      to: ["acme@mail.chatnow.help"],
-      from: { name: "Tom Baker", address: "tom@example.com" },
-      subject: "Where is my parcel",
-      text: "It was due on Monday.\n\nIs it lost?",
-      html: "",
-      answers: [],
-      automatic: null, toList: [], ccList: [], files: [], verdict: null,
-      ...values,
-    },
-  );
+  const [received] = await emailArrives({ text: "It was due on Monday.\n\nIs it lost?", ...values }, { store: files.store, receiptBy: null });
   return received;
 }
 

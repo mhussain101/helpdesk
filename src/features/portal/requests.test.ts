@@ -3,10 +3,10 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb } from "@/db/client";
-import { customer, ticket, ticketFile } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
+import { customer, heldMessage, message, outgoingEmail, ticket, ticketFile, user } from "@/db/workspace-schema";
 import { send } from "@/features/customer-email/customer-email";
+import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
+import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { createCustomerAuth } from "@/features/customer-logins/auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signUp, type SignedInCustomer } from "@/features/customer-logins/customer-logins";
 import { suspendCustomer } from "@/features/customers/customers";
@@ -15,16 +15,16 @@ import { sortIncoming, storingFiles } from "@/features/files/incoming-files";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { place, type EmailMessage } from "@/features/tickets/place";
 import { addMessage, changeCustomer, changeTicket, createTicket, deleteTicket, getTicket, reopenUndelivered, restoreTicket, type NewMessage, type TicketChange } from "@/features/tickets/tickets";
-import { STAND_IN_PASS } from "@/features/web-form/bot-check";
+import { NOT_CHECKED, NOT_TICKED, STAND_IN_PASS, type BotCheckResult } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { readLocalFile } from "@/lib/local-file-store";
+import { acme, bolt, cleanAcmeEachTest, main, PRIYA, regionDbs } from "@/test/acme";
 import { testBrowser } from "@/test/browser";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases, type TestDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles, upload } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import * as portal from "./requests";
-import { openFile, openRequest, type PortalCustomer } from "./requests";
+import { markAsSolved, openFile, openRequest, replyToRequest, sendNewRequest, type NewRequestInput, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -33,9 +33,6 @@ const MINUTE = 60_000;
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 const files = testFiles("w-acme");
 
-let dbs: TestDatabases;
-let main: MainDb;
-let acme: WorkspaceDb;
 let by: TestSender;
 let tom: PortalCustomer;
 
@@ -45,18 +42,16 @@ function later(): Date {
   return new Date();
 }
 
+cleanAcmeEachTest({ staff: [{ ...PRIYA, firstName: "Priya", surname: "Shah" }], bolt: { staff: [PRIYA] } });
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  dbs = await testDatabases();
-  ({ main } = dbs);
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com", firstName: "Priya", surname: "Shah" },
-  ]);
   by = testSender(acme);
   tom = await signedInAs("Tom", "Baker");
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 /** A customer who signs up at this workspace, opens the emailed link, and is signed in there. */
@@ -409,6 +404,7 @@ describe("a request's page", () => {
       number: lid.number,
       subject: "Cracked kettle lid",
       status: "open",
+      solvedByYou: false,
       copiedIn: ["sam@example.com", "ana@example.com"],
       messages: [
         { id: expect.any(String), by: "you", name: "You", body: "About: Cracked kettle lid", at: times[0], files: [], leftOut: [] },
@@ -557,6 +553,451 @@ describe("a request's files", () => {
   });
 });
 
+/** Tom answers on the page of his request, as it stands now. */
+const answer = (on: Made, body = "Any news?", reader = tom) => replyToRequest(reader, files, String(on.number), body);
+/** What staff have on the ticket: its status, its customer's messages, and its history in short. */
+async function forStaff({ id }: Made) {
+  const { status, thread } = (await getTicket(acme, id))!;
+  return {
+    status,
+    wrote: thread.flatMap((entry) => (entry.kind === "message" && entry.type === "customer" ? [entry] : [])),
+    changes: thread.flatMap((entry) => (entry.kind === "changed" ? [[entry.customer, entry.from, entry.to]] : [])),
+  };
+}
+
+describe("a reply on a request's page", () => {
+  it("is on the page at once, headed You, and on the ticket with nothing that says how it came", async () => {
+    const lid = await byWebForm("Lid");
+    const at = later();
+    expect(await answer(lid, "  Any news?\r\nIt was due on Monday. ")).toMatchObject({ ok: true });
+    expect((await page(lid)).messages.at(-1)).toMatchObject({ by: "you", name: "You", body: "Any news?\nIt was due on Monday.", at });
+    const { wrote } = await forStaff(lid);
+    expect(wrote).toMatchObject([
+      { body: "About: Lid", fromPortal: false },
+      { body: "Any news?\nIt was due on Monday.", addedBy: null, byEmail: false, writtenTo: null, cc: null, fromPortal: true, at },
+    ]);
+  });
+
+  it.each(["pending", "on_hold", "solved"])("opens a ticket that is %s again, with the line an emailed reply writes", async (status) => {
+    const [mailed, answered] = [await typedIn("By email"), await typedIn("In the portal")];
+    for (const made of [mailed, answered]) await change(made, "status", status);
+    later();
+    await byEmail("Re: lid", { answers: mailed });
+    await answer(answered);
+    const after = await forStaff(answered);
+    expect(after).toMatchObject({ status: "open", changes: [[null, "new", status], ["Tom Baker", status, "open"]] });
+    expect(after.changes).toEqual((await forStaff(mailed)).changes);
+    expect((await page(answered)).status).toBe("open");
+  });
+
+  it.each(["new", "open"])("leaves one that is %s as it is, with no line", async (status) => {
+    const lid = await typedIn("Lid");
+    if (status !== "new") await change(lid, "status", status);
+    const before = await forStaff(lid);
+    await answer(lid);
+    expect(await forStaff(lid)).toMatchObject({ status, changes: before.changes });
+  });
+
+  it("is emailed to the staff who asked for that, and nothing goes to the customer", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
+    const lid = await typedIn("Lid");
+    await acme.update(user).set({ ticketEmails: true });
+    const [mails, recorded] = [by.mails.length, await acme.$count(outgoingEmail)];
+    const result = await answer(lid, "Any news?");
+    if (!result.ok || !result.placed) throw new Error("Not placed");
+    expect(result.placed).toMatchObject({ joined: true, receipt: null, news: { kind: "customer_reply", by: null } });
+    const staffMail = testChatNowMail(regionDbs);
+    await sendTicketNews({ chatNow: staffMail.chatNow, main, db: acme, workspace: by.workspace }, result.placed.news);
+    expect(staffMail.mails).toMatchObject([{ to: "priya@example.com", subject: `Tom Baker replied on #${lid.number}: Lid` }]);
+    expect(staffMail.mails[0].text).toContain("Any news?");
+    expect([by.mails.length, await acme.$count(outgoingEmail)]).toEqual([mails, recorded]);
+  });
+
+  it.each([
+    ["", "Enter a reply"],
+    [" \r\n ", "Enter a reply"],
+    ["x".repeat(20_001), "Keep it under 20,000 characters"],
+  ])("is refused when it is empty or too long (%#), and changes nothing", async (body, error) => {
+    const lid = await typedIn("Lid");
+    await change(lid, "status", "solved");
+    const before = await getTicket(acme, lid.id);
+    expect(await answer(lid, body)).toEqual({ ok: false, error });
+    expect(await getTicket(acme, lid.id)).toEqual(before);
+  });
+
+  it("may have 20,000 characters, each line break counted once", async () => {
+    const lid = await typedIn("Lid");
+    expect(await answer(lid, `${"x".repeat(19_998)}\r\nx`)).toMatchObject({ ok: true });
+  });
+});
+
+describe("a suspended customer's reply on a request's page", () => {
+  const DAY = 24 * 60 * MINUTE;
+  const held = async () => (await heldList(acme, priya, undefined))!.rows;
+  const suspendTom = async () => expect(await suspendCustomer(acme, priya, tom.customer.id)).toMatchObject({ ok: true });
+  /** His request, Solved, and then he is suspended. */
+  async function solvedThenSuspended(subject = "Lid") {
+    const lid = await typedIn(subject);
+    await change(lid, "status", "solved");
+    await suspendTom();
+    return lid;
+  }
+
+  it("is held for 14 days, which nothing tells them, and the ticket stays as it was", async () => {
+    const lid = await solvedThenSuspended();
+    const before = [await getTicket(acme, lid.id), await page(lid), await myRequests(tom)];
+    later();
+    expect(await answer(lid)).toEqual({ ok: true, placed: null });
+    expect([await getTicket(acme, lid.id), await page(lid), await myRequests(tom)]).toEqual(before);
+    const [row, ...others] = await held();
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({ subject: "Lid", senderName: "Tom Baker", senderEmail: "tom@example.com", reason: "suspended_customer", daysLeft: 14 });
+    expect(await openHeldMessage(acme, priya, row.id)).toMatchObject({ state: "held", message: { body: "Any news?", byEmail: false, fromPortal: true } });
+  });
+
+  it("is refused when it is empty, as anyone's is", async () => {
+    const lid = await solvedThenSuspended();
+    expect(await answer(lid, " ")).toEqual({ ok: false, error: "Enter a reply" });
+    expect(await held()).toEqual([]);
+  });
+
+  it("joins its ticket by Make a ticket, at the time it was sent, and opens it again", async () => {
+    const lid = await solvedThenSuspended();
+    const sentAt = later();
+    await answer(lid);
+    later();
+    const [{ id }] = await held();
+    expect(await ticketFromHeldMessage(acme, files, priya, id)).toMatchObject({ ok: true, ticketId: lid.id, receipt: null, news: { kind: "customer_reply", by: "u-priya" } });
+    const after = await forStaff(lid);
+    expect(after).toMatchObject({ status: "open", changes: [[null, "new", "solved"], ["Tom Baker", "solved", "open"]] });
+    expect(after.wrote.at(-1)).toMatchObject({ body: "Any news?", at: sentAt, fromPortal: true });
+    expect((await page(lid)).messages.at(-1)).toMatchObject({ by: "you", body: "Any news?" });
+    expect(await held()).toEqual([]);
+  });
+
+  it("is let through with their others when the suspension is lifted, the oldest first", async () => {
+    const [lid, cups] = [await typedIn("Lid"), await typedIn("Cups")];
+    await suspendTom();
+    for (const [on, body] of [[lid, "One"], [cups, "Two"], [lid, "Three"]] as const) {
+      later();
+      await answer(on, body);
+    }
+    later();
+    const lifted = await liftSuspension(acme, files, priya, tom.customer.id);
+    if (!lifted.ok) throw new Error(`Refused: ${lifted.status}`);
+    expect(lifted.placed.map(({ ticketId, joined, receipt }) => [ticketId, joined, receipt])).toEqual([[lid.id, true, null], [cups.id, true, null], [lid.id, true, null]]);
+    expect((await page(lid)).messages.map(({ body }) => body)).toEqual(["About: Lid", "One", "Three"]);
+    expect((await page(cups)).messages.map(({ body }) => body)).toEqual(["About: Cups", "Two"]);
+  });
+
+  it("joins its ticket when staff changed the customer's address meanwhile", async () => {
+    const lid = await solvedThenSuspended();
+    await answer(lid);
+    await acme.update(customer).set({ email: "thomas@example.com" }).where(eq(customer.id, tom.customer.id));
+    expect(await ticketFromHeldMessage(acme, files, priya, (await held())[0].id)).toMatchObject({ ticketId: lid.id });
+  });
+
+  // As a held email that answers such a ticket.
+  it.each<[string, (lid: Made) => Promise<unknown>]>([
+    ["was deleted", (lid) => deleteTicket(acme, priya, lid.id)],
+    [
+      "belongs to someone else by then",
+      async (lid) => {
+        await typedIn("Hers", { email: "ana@example.com", name: "Ana Diaz" });
+        await changeCustomer(acme, priya, lid.id, { customerId: await idOf("ana@example.com") }, { main, workspace: by.workspace, keepAsCc: false });
+      },
+    ],
+  ])("becomes a ticket of its own, which says what it answered, when its ticket %s", async (_, happens) => {
+    const lid = await solvedThenSuspended();
+    await answer(lid);
+    await happens(lid);
+    const made = await ticketFromHeldMessage(acme, files, priya, (await held())[0].id);
+    if (!made.ok || !made.ticketId) throw new Error("Not made");
+    expect(made).toMatchObject({ receipt: null, news: { kind: "new_ticket" } });
+    expect(made.ticketId).not.toBe(lid.id);
+    const own = (await getTicket(acme, made.ticketId))!;
+    expect(own).toMatchObject({ subject: "Lid", status: "new", customer: { email: "tom@example.com" } });
+    expect(own.thread).toMatchObject([
+      { kind: "message", body: "Any news?", fromPortal: true },
+      { kind: "created", customer: "Tom Baker" },
+      { kind: "in_reply_to", ticket: { number: lid.number } },
+      { kind: "let_through", actorId: "u-priya" },
+    ]);
+  });
+
+  it("is gone once staff delete it, or its 14 days are up", async () => {
+    const lid = await solvedThenSuspended();
+    await answer(lid, "One");
+    await deleteHeldMessage(acme, files, priya, (await held())[0].id);
+    expect(await held()).toEqual([]);
+    await answer(lid, "Two");
+    vi.setSystemTime(Date.now() + 14 * DAY);
+    expect(await held()).toEqual([]);
+    expect(await deleteExpiredHeldMessages(acme, files)).toBe(1);
+    expect((await page(lid)).messages.map(({ body }) => body)).toEqual(["About: Lid"]);
+  });
+});
+
+/** Tom fills in New request and presses "Send request". box: what the bot check says of his box. */
+const ask = (more: Partial<NewRequestInput & { botCheck: string }> = {}, box: BotCheckResult = "passed") =>
+  sendNewRequest(tom, { files, ip: null, botCheck: async () => box }, { subject: "Cracked kettle lid", message: "It broke on Monday.", botCheck: STAND_IN_PASS, ...more });
+/** The same, for one that became a ticket. */
+async function asked(more?: Partial<NewRequestInput>) {
+  const result = await ask(more);
+  if (!result.ok || !result.placed) throw new Error(`Not placed: ${JSON.stringify(result)}`);
+  return { ...result.placed, id: result.placed.ticketId };
+}
+/** What there is at all: nothing may be added by a request that is refused. */
+const all = () => Promise.all([ticket, message, heldMessage, outgoingEmail].map((table) => acme.$count(table)));
+
+describe("a new request", () => {
+  it("is first in My requests, as Open, with its message on its page", async () => {
+    await typedIn("Cups");
+    const at = later();
+    const made = await asked({ subject: " Cracked kettle lid ", message: " It broke.\r\nOn Monday. " });
+    expect((await myRequests(tom)).requests).toMatchObject([{ number: made.number, subject: "Cracked kettle lid", status: "open", lastUpdate: at }, { subject: "Cups" }]);
+    expect((await page(made)).messages).toMatchObject([{ by: "you", body: "It broke.\nOn Monday.", at }]);
+  });
+
+  it("is a New ticket that nobody has yet, and nothing on it says how it came", async () => {
+    const made = await asked();
+    const found = (await getTicket(acme, made.id))!;
+    expect(found).toMatchObject({ number: made.number, status: "new", priority: "normal", assigneeId: null, customer: { name: "Tom Baker", email: "tom@example.com" } });
+    expect(found.thread).toMatchObject([
+      { kind: "message", type: "customer", addedBy: null, byEmail: false, fromPortal: true },
+      { kind: "created", customer: "Tom Baker" },
+    ]);
+    expect(found.thread).toHaveLength(2);
+  });
+
+  it("gets the usual receipt and no email to confirm, and an emailed reply to the receipt joins it", async () => {
+    const mails = by.mails.length;
+    const made = await asked();
+    expect(await send(by, made.receipt as Exclude<typeof made.receipt, null>)).toBe(true);
+    expect(by.mails.slice(mails)).toMatchObject([{ from: expect.stringMatching(/^Acme Support </), to: "tom@example.com", subject: `Cracked kettle lid [#${made.number}]` }]);
+    const { mailMessageId } = (await acme.select().from(outgoingEmail).where(eq(outgoingEmail.ticketId, made.id)))[0];
+    const asTicket = { name: "Tom Baker", subject: "Re: Cracked kettle lid", body: "Any news?" };
+    const answered = await placed({ by: "email", from: { address: "tom@example.com", name: null }, mailMessageId: "<re@example.com>", writtenTo: null, copied: [], asTicket, answers: { tickets: { mailMessageIds: [mailMessageId], numbers: [] }, reply: "Any news?", asTicket } });
+    expect(answered.id).toBe(made.id);
+  });
+
+  it("is made past the day's 200 automatic emails too, without the receipt", async () => {
+    await emailsIn(acme, "sent", 200, { kind: "confirm" });
+    const made = await asked();
+    expect(made.receipt).toMatchObject({ refused: "limit" });
+    expect(await subjects()).toEqual(["Cracked kettle lid"]);
+  });
+
+  it("is emailed to the staff who asked for that", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
+    await acme.update(user).set({ ticketEmails: true });
+    const made = await asked();
+    expect(made.news).toMatchObject({ kind: "new_ticket", by: null });
+    const staffMail = testChatNowMail(regionDbs);
+    await sendTicketNews({ chatNow: staffMail.chatNow, main, db: acme, workspace: by.workspace }, made.news);
+    expect(staffMail.mails).toMatchObject([{ to: "priya@example.com" }]);
+    expect(staffMail.mails[0].text).toContain("It broke on Monday.");
+    expect(staffMail.mails[0].text).not.toMatch(/portal|web form/i);
+  });
+
+  it.each<[string, Parameters<typeof ask>[0], object]>([
+    ["nothing filled in", { subject: " ", message: " \r\n ", botCheck: "" }, { subject: "Enter a subject", message: "Enter a message", botCheck: NOT_TICKED }],
+    ["a long subject", { subject: "x".repeat(251) }, { subject: "Use 250 characters or fewer" }],
+    ["a long message", { message: "x".repeat(20_001) }, { message: "Keep it under 20,000 characters" }],
+    ["an unticked box", { botCheck: "" }, { botCheck: NOT_TICKED }],
+  ])("is refused for %s, each mistake by name, and nothing is saved", async (_, more, fieldErrors) => {
+    const before = await all();
+    expect(await ask(more)).toEqual({ ok: false, fieldErrors });
+    expect(await all()).toEqual(before);
+  });
+
+  it("may have 250 and 20,000 characters, each line break counted once", async () => {
+    expect(await ask({ subject: "x".repeat(250), message: `${"x".repeat(19_998)}\r\nx` })).toMatchObject({ ok: true });
+  });
+
+  it("is refused when the bot check is, or can't be made, and nothing is saved", async () => {
+    const before = await all();
+    expect(await ask({}, "refused")).toEqual({ ok: false, fieldErrors: { botCheck: NOT_TICKED } });
+    expect(await ask({}, "unreachable")).toEqual({ ok: false, problem: NOT_CHECKED });
+    expect(await all()).toEqual(before);
+  });
+
+  it("asks the bot check only once the fields are right", async () => {
+    const botCheck = vi.fn(async () => "passed" as const);
+    const send = (subject: string) => sendNewRequest(tom, { files, ip: "203.0.113.7", botCheck }, { subject, message: "Hi", botCheck: "token" });
+    await send("");
+    expect(botCheck).not.toHaveBeenCalled();
+    await send("Lid");
+    expect(botCheck.mock.calls).toEqual([["token", "203.0.113.7"]]);
+  });
+});
+
+describe("a suspended customer's new request", () => {
+  const DAY = 24 * 60 * MINUTE;
+  const held = async () => (await heldList(acme, priya, undefined))!.rows;
+  beforeEach(async () => {
+    expect(await suspendCustomer(acme, priya, tom.customer.id)).toMatchObject({ ok: true });
+  });
+
+  it("is held for 14 days, with no ticket, receipt or email to staff", async () => {
+    const before = await all();
+    expect(await ask()).toEqual({ ok: true, placed: null });
+    const [tickets, messages, heldBefore, emails] = before;
+    expect(await all()).toEqual([tickets, messages, heldBefore + 1, emails]);
+    const [row] = await held();
+    expect(row).toMatchObject({ subject: "Cracked kettle lid", senderName: "Tom Baker", senderEmail: "tom@example.com", reason: "suspended_customer", daysLeft: 14 });
+    expect(await openHeldMessage(acme, priya, row.id)).toMatchObject({ state: "held", message: { body: "It broke on Monday.", byEmail: false, fromPortal: true } });
+    vi.setSystemTime(Date.now() + 14 * DAY);
+    expect(await held()).toEqual([]);
+  });
+
+  it("is refused for the same mistakes as anyone's", async () => {
+    expect(await ask({ subject: "" })).toEqual({ ok: false, fieldErrors: { subject: "Enter a subject" } });
+    expect(await ask({}, "refused")).toEqual({ ok: false, fieldErrors: { botCheck: NOT_TICKED } });
+    expect(await held()).toEqual([]);
+  });
+
+  it("becomes a New ticket by Make a ticket, at the time it was sent, without its receipt while they are suspended", async () => {
+    const sentAt = later();
+    await ask();
+    later();
+    const made = await ticketFromHeldMessage(acme, files, priya, (await held())[0].id);
+    if (!made.ok || !made.ticketId) throw new Error("Not made");
+    expect(made).toMatchObject({ receipt: { refused: "suspended" }, news: { kind: "new_ticket", by: "u-priya" } });
+    const found = (await getTicket(acme, made.ticketId))!;
+    expect(found).toMatchObject({ subject: "Cracked kettle lid", status: "new", assigneeId: null, createdAt: sentAt, customer: { email: "tom@example.com" } });
+    expect(found.thread).toMatchObject([
+      { kind: "message", body: "It broke on Monday.", at: sentAt, fromPortal: true },
+      { kind: "created", customer: "Tom Baker", at: sentAt },
+      { kind: "let_through", actorId: "u-priya" },
+    ]);
+    expect(await held()).toEqual([]);
+  });
+
+  it("is let through with the rest when the suspension is lifted, the oldest first, with its receipt", async () => {
+    await ask({ subject: "One" });
+    later();
+    await ask({ subject: "Two" });
+    later();
+    const lifted = await liftSuspension(acme, files, priya, tom.customer.id);
+    if (!lifted.ok) throw new Error(`Refused: ${lifted.status}`);
+    const mails = by.mails.length;
+    for (const { receipt } of lifted.placed) expect(await send(by, receipt as Exclude<typeof receipt, null>)).toBe(true);
+    const [one, two] = lifted.placed.map(({ number }) => number);
+    expect(two).toBe(one + 1);
+    expect(by.mails.slice(mails).map(({ subject }) => subject)).toEqual([`One [#${one}]`, `Two [#${two}]`]);
+    expect(await subjects()).toEqual(["Two", "One"]);
+  });
+
+  it("is still theirs when staff changed their address meanwhile", async () => {
+    await ask();
+    await acme.update(customer).set({ email: "thomas@example.com" }).where(eq(customer.id, tom.customer.id));
+    await ticketFromHeldMessage(acme, files, priya, (await held())[0].id);
+    expect(await subjects()).toEqual(["Cracked kettle lid"]);
+  });
+});
+
+describe("Mark as solved", () => {
+  const solve = (on: Made, reader = tom) => markAsSolved(reader, String(on.number));
+  /** The lines of the ticket's history, as staff have them, after the one that made it. */
+  const lines = async ({ id }: Made) => (await getTicket(acme, id))!.thread.filter((entry) => entry.kind !== "message" && entry.kind !== "created");
+
+  it.each(["new", "open", "on_hold", "pending"])("solves a ticket that is %s, for the customer and for staff, with its own line", async (status) => {
+    const lid = await typedIn("Lid");
+    if (status !== "new") await change(lid, "status", status);
+    const before = await lines(lid);
+    const at = later();
+    expect(await solve(lid)).toBe(true);
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: true });
+    expect((await getTicket(acme, lid.id))!).toMatchObject({ status: "solved", updatedAt: at });
+    expect(await lines(lid)).toEqual([...before, { kind: "solved_by_customer", id: expect.any(String), at }]);
+  });
+
+  it("brings the request to the top of My requests, with that time as its last update", async () => {
+    const lid = await typedIn("Lid");
+    later();
+    await typedIn("Cups");
+    const at = later();
+    await solve(lid);
+    expect(await subjects()).toEqual(["Lid", "Cups"]);
+    expect(await only()).toMatchObject({ status: "solved", lastUpdate: at });
+  });
+
+  it("changes nothing on a request that staff solved in the meantime, nor when it is pressed twice", async () => {
+    const [byStaff, twice] = [await typedIn("Lid"), await typedIn("Cups")];
+    await change(byStaff, "status", "solved");
+    await solve(twice);
+    for (const made of [byStaff, twice]) {
+      const before = [await getTicket(acme, made.id), await page(made), await myRequests(tom)];
+      later();
+      expect(await solve(made)).toBe(true);
+      expect([await getTicket(acme, made.id), await page(made), await myRequests(tom)]).toEqual(before);
+    }
+    expect((await page(byStaff)).solvedByYou).toBe(false);
+  });
+
+  it("changes nothing on a closed ticket, which is solved to them", async () => {
+    const lid = await typedIn("Lid");
+    // Nothing in the app closes a ticket yet.
+    await acme.update(ticket).set({ status: "closed" }).where(eq(ticket.id, lid.id));
+    expect(await solve(lid)).toBe(true);
+    expect((await acme.select().from(ticket).where(eq(ticket.id, lid.id)))[0].status).toBe("closed");
+    expect(await lines(lid)).toEqual([]);
+  });
+
+  it("is undone by a reply, with the usual line", async () => {
+    const lid = await typedIn("Lid");
+    await solve(lid);
+    later();
+    await answer(lid);
+    expect(await page(lid)).toMatchObject({ status: "open", solvedByYou: false });
+    expect(await forStaff(lid)).toMatchObject({ status: "open", changes: [["Tom Baker", "solved", "open"]] });
+  });
+
+  it("says who solved it last", async () => {
+    const lid = await typedIn("Lid");
+    await solve(lid);
+    later();
+    await answer(lid);
+    later();
+    await change(lid, "status", "solved");
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: false });
+    later();
+    await answer(lid);
+    later();
+    await solve(lid);
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: true });
+  });
+
+  it("isn't said to be the doing of the customer that staff then move the request to", async () => {
+    const sam = await signedInAs("Sam", "Lee");
+    const lid = await typedIn("Lid");
+    await solve(lid);
+    await changeCustomer(acme, priya, lid.id, { customerId: await idOf("sam@example.com") });
+    expect(await page(lid, sam)).toMatchObject({ status: "solved", solvedByYou: false });
+  });
+
+  it("is real for a suspended customer, and holds nothing", async () => {
+    const lid = await typedIn("Lid");
+    await suspendCustomer(acme, priya, tom.customer.id);
+    later();
+    expect(await solve(lid)).toBe(true);
+    expect(await page(lid)).toMatchObject({ status: "solved", solvedByYou: true });
+    expect((await getTicket(acme, lid.id))!.status).toBe("solved");
+    expect(await lines(lid)).toMatchObject([{ kind: "solved_by_customer" }]);
+    expect(await acme.$count(heldMessage)).toBe(0);
+  });
+
+  it("emails nobody: not the customer, a CC or staff", async () => {
+    await acme.update(user).set({ ticketEmails: true });
+    const lid = await typedIn("Lid");
+    await copyIn(lid, "sam@example.com");
+    const before = [by.mails.length, await acme.$count(outgoingEmail)];
+    await solve(lid);
+    expect([by.mails.length, await acme.$count(outgoingEmail)]).toEqual(before);
+  });
+});
+
 it("shows nothing of an internal note, a file on it or a history line, in the list or on the page", async () => {
   const lid = await typedIn("Lid");
   await add(lid, { kind: "note", body: "Secret: he always complains" }, { files: await attached("secret.pdf") });
@@ -568,17 +1009,19 @@ it("shows nothing of an internal note, a file on it or a history line, in the li
   expect(thread.flatMap((entry) => (entry.kind === "message" ? entry.files : []))).toMatchObject([{ name: "secret.pdf" }]);
 
   const [list, request] = [await myRequests(tom), await page(lid)];
-  expect(Object.keys(request).sort()).toEqual(["copiedIn", "messages", "number", "status", "subject"]);
+  expect(Object.keys(request).sort()).toEqual(["copiedIn", "messages", "number", "solvedByYou", "status", "subject"]);
   expect(request.messages.map(({ body }) => body)).toEqual(["About: Lid"]);
   expect(JSON.stringify([list, request])).not.toMatch(/secret|urgent|priority|u-priya|Shah/i);
 });
 
 describe("the wall", () => {
+  /** Those that take no reference, as they are about no request there is. */
+  const ABOUT_NONE = ["sendNewRequest"] as const;
   /**
    * Every function of the portal, asked as Tom about the request with this reference: what it gives when the request is his, and the
    * one answer it gives when it isn't. A function that isn't here fails the first test below.
    */
-  const portalFunctions: Record<keyof typeof portal | "myRequests, searching", { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
+  const portalFunctions: Record<Exclude<keyof typeof portal, (typeof ABOUT_NONE)[number]> | "myRequests, searching", { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
     myRequests: {
       ask: async (reference) => (await myRequests(tom, { show: "1000" })).requests.filter(({ number }) => String(number) === reference),
       his: [expect.objectContaining({ subject: "His" })],
@@ -591,6 +1034,12 @@ describe("the wall", () => {
     },
     openRequest: { ask: (reference) => openRequest(tom, reference), his: expect.objectContaining({ subject: "His" }), refused: null },
     openFile: { ask: async (reference) => openFile(tom, files, await fileOn(reference)), his: expect.stringContaining("/api/file-store?"), refused: null },
+    markAsSolved: { ask: (reference) => markAsSolved(tom, reference), his: true, refused: false },
+    replyToRequest: {
+      ask: (reference) => replyToRequest(tom, files, reference, "Any news?"),
+      his: { ok: true, placed: expect.objectContaining({ joined: true }) },
+      refused: { ok: false, error: null },
+    },
   };
 
   const NEVER = "4040";
@@ -627,7 +1076,7 @@ describe("the wall", () => {
   ];
 
   it("has every function of the portal in its table", () => {
-    expect(Object.keys(portalFunctions)).toEqual(expect.arrayContaining(Object.keys(portal)));
+    expect([...Object.keys(portalFunctions), ...ABOUT_NONE]).toEqual(expect.arrayContaining(Object.keys(portal)));
   });
 
   describe.each(Object.entries(portalFunctions))("%s", (_, { ask, his, refused }) => {
@@ -641,13 +1090,24 @@ describe("the wall", () => {
     });
   });
 
+  it.each(cases)("lets no reply or Mark as solved on %s change anything, from a suspended customer either", async (_, made) => {
+    const reference = await made();
+    const everything = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.$count(heldMessage)]);
+    const before = await everything();
+    await replyToRequest(tom, files, reference, "Any news?");
+    await markAsSolved(tom, reference);
+    await suspendCustomer(acme, priya, tom.customer.id);
+    expect(await replyToRequest(tom, files, reference, "Any news?")).toEqual({ ok: false, error: null });
+    expect(await markAsSolved(tom, reference)).toBe(false);
+    expect(await everything()).toEqual(before);
+  });
+
   it.each(["", "0", "abc", "1.0", " 1", "01", "+1", "-1", "99999999999999999999", "1;2"])("takes %j for no request at all", async (reference) => {
     await typedIn("His");
     expect(await openRequest(tom, reference)).toBeNull();
   });
 
   it("stands between two businesses where one person is a customer", async () => {
-    const bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
     const there = await signedInAs("Tom", "Baker", testSender(bolt, { workspace: { ...by.workspace, id: "w-bolt", slug: "bolt" } }));
     const atAcme = await typedIn("At Acme", { attach });
     await typedIn("At Bolt", { db: bolt });
