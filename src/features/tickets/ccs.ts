@@ -2,6 +2,7 @@
 // adds someone in the portal (#524), and a staff member adds and removes them above the reply box. Each change is saved at once, with a line in the ticket's history, whether or not a reply follows. Who a
 // reply then goes to is src/features/customer-email's to say.
 import { and, asc, eq, sql } from "drizzle-orm";
+import type { MainDb } from "@/db/client";
 import { CCS_MAX, customer, ticket, ticketCc } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerFor, customerName, customerWithEmail, emailInput, emailOf, fillName, isId } from "@/features/customers/customers";

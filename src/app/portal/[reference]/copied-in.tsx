@@ -33,7 +33,7 @@ export function CopiedIn({ reference, copiedIn, senderName }: { reference: numbe
     );
   }
   return (
-    <div className="mt-1.5 flex max-w-115 flex-wrap items-center justify-center gap-x-1 text-sm text-ink">
+    <div className="mt-1.5 flex max-w-115 flex-wrap items-center justify-center gap-x-1 gap-y-1.5 text-sm text-ink">
       {copiedIn.length > 0 && <p className="min-w-0 text-center [overflow-wrap:anywhere]">Copied in: {copiedIn.join(", ")}</p>}
       <Button ref={addButton} look="text" onClick={() => setAdding(true)}>
         Add someone
