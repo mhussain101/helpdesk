@@ -160,6 +160,7 @@ The Action also tells the owner in Slack what happened and the one thing to do n
 | A ticket PR | it opened (⚪) · a high-risk one can be tested and merged (🔴) · it merged into the batch (⚪) · CI failed (⚪), and still does an hour later (🔴) · it has a conflict (🔴) |
 | A batch | it closed (⚪) · it can be merged (🔴) · its suite failed twice (⚪) · Claude's fix is high risk (🔴) · a ticket is taken out (⚪) · it is stuck (🔴) · it merged, with what to look at (🔴) |
 | The live site | its smoke test failed, or CI failed on `main` (🔴) |
+| Our other workflows | one failed, such as "Ticket in progress" or "Sync test sheet" (🔴). "Batch" itself: when it still does an hour later |
 | Planning | a release's last spec closed (🔴) · an issue got the label `ready-for-human` (🔴) · a spec has had no tickets for an hour (🔴) |
 
 - **A new comment that calls the owner** (`tellOwner` in `tick.mts`) goes to Slack by itself, as its first sentence and a link. Give it a message of
@@ -168,6 +169,8 @@ The Action also tells the owner in Slack what happened and the one thing to do n
 - **Once each.** What Slack was told is kept in one comment on the newest batch PR, "For the automation", and goes along to the next batch. Don't edit or
   delete it: without it, Slack starts afresh and isn't told of what there is by then. What Slack didn't take is tried again on
   each run, for as long as it is still so: what is over by then isn't sent.
+- **A new workflow** goes in one of the two lists in `scripts/batch/workflow-news.mts`, and in `batch.yml` if it is watched: a test checks it. A failed
+  workflow is told once, until it has worked again.
 - **Nothing waits for it.** With Slack down, or `SLACK_WEBHOOK_URL` missing, the batches carry on.
 - GitHub doesn't say when a PR gets a conflict, so that can come half an hour late, as can "still fails" and what is about planning.
 

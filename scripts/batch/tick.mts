@@ -18,6 +18,7 @@ import {
   nextBatch, PREVIEW, readRepeated, type Result, REVERT, ticketsOf, whatToLookAt,
 } from "./rules.mts";
 import { type News, type Send, sendNews, startNews } from "./slack.mts";
+import { findWorkflowNews } from "./workflow-news.mts";
 
 export type Context = {
   github: GitHub;
@@ -71,6 +72,10 @@ async function tellSlack({ github, slack, news, now, log }: Look, complete: bool
     await findIssueNews({ github, news, now }).catch((error) => {
       complete = false;
       log(`Slack: couldn't read the issues: ${error}`);
+    });
+    await findWorkflowNews({ github, news, now }).catch((error) => {
+      complete = false;
+      log(`Slack: couldn't read the workflows' runs: ${error}`);
     });
   }
   await sendNews({ github, send: slack ?? null, now, log }, await github.batches(), news, complete);

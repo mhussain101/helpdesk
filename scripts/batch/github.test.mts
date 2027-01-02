@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { connect } from "./github.mts";
+import { WATCHED } from "./workflow-news.mts";
 
 type Answers = Record<string, unknown>;
 function answering(answers: Answers) {
@@ -64,6 +65,20 @@ it("knows a run by the commit it is on, or by how its name ends", async () => {
   expect(await running({ head_sha: "abc", status: "completed" })).toBe(false);
   // Waits for a person's approval, which nobody gives on a PR the automation opened.
   expect(await running({ head_sha: "abc", status: "action_required" })).toBe(false);
+});
+
+it("goes by a workflow's newest run that ended with an answer, and never by a fork's", async () => {
+  const ended = (conclusion: string, more: object = {}) => ({
+    conclusion, html_url: `https://github.test/${conclusion}`, updated_at: "2027-01-02T01:18:12Z", head_repository: { full_name: "o/r" }, ...more,
+  });
+  const last = (...list: object[]) => answering({ "GET actions/workflows/a.yml/runs": { workflow_runs: list } }).github.lastRun("a.yml");
+  const failed = { failed: true, url: "https://github.test/failure", at: new Date("2027-01-02T01:18:12Z") };
+  expect(await last()).toBeNull();
+  expect(await last(ended("skipped"), ended("cancelled"), ended("action_required"), ended("failure"), ended("success"))).toEqual(failed);
+  expect(await last(ended("success"), ended("failure"))).toMatchObject({ failed: false });
+  expect(await last(ended("timed_out"))).toMatchObject({ failed: true });
+  expect(await last(ended("startup_failure"))).toMatchObject({ failed: true });
+  expect(await last(ended("success", { head_repository: { full_name: "stranger/r" } }), ended("success", { head_repository: null }), ended("failure"))).toEqual(failed);
 });
 
 it("assigns a PR to someone", async () => {
@@ -311,7 +326,8 @@ describe("the workflows", () => {
   it("have the names that wake the batch", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
     const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml", "production-smoke.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
-    expect(woken).toEqual(names);
+    // GitHub starts no workflow after its own run.
+    expect(woken).toEqual([...names, ...Object.keys(WATCHED).filter((name) => name !== "Batch")]);
   });
 
   it("started twice for one branch or PR, run once", () => {

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { TOLD_OTHERWISE, WATCHED } from "./batch/workflow-news.mts";
 
 const folder = path.join(import.meta.dirname, "../.github/workflows");
 const files = readdirSync(folder).filter((file) => /\.ya?ml$/.test(file));
@@ -54,7 +55,24 @@ describe("workflows on a public repository", () => {
   });
 
   it("doesn't start the batch automation for a fork's PR", () => {
-    expect(condition(jobs("batch.yml")[0].job)).toBe("${{ !inputs.slack_test && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) }}");
+    expect(condition(jobs("batch.yml")[0].job)).toMatch(/^>- \$\{\{ !inputs\.slack_test && \(github\.event_name != 'workflow_run' \|\| \(github\.event\.workflow_run\.head_repository\.full_name == github\.repository && /);
+  });
+
+  it("starts the batch automation after a workflow that it only watches when that failed, and after the others each time", () => {
+    const text = condition(jobs("batch.yml")[0].job).replace(/^(>- )?\$\{\{ | \}\}$/g, "");
+    const starts = (name: string, conclusion: string, from = "o/r") =>
+      new Function("github", "inputs", "contains", "fromJSON", `return ${text}`)(
+        { event_name: "workflow_run", repository: "o/r", event: { workflow_run: { name, conclusion, head_repository: { full_name: from } } } },
+        {}, (list: string[], one: string) => list.includes(one), JSON.parse,
+      );
+    for (const name of Object.keys(WATCHED)) {
+      expect(["failure", "timed_out", "startup_failure", "success", "skipped", "cancelled"].map((conclusion) => starts(name, conclusion)), name).toEqual([true, true, true, false, false, false]);
+      expect(starts(name, "failure", "stranger/r")).toBe(false);
+    }
+    for (const name of ["CI", "PR changed", "Claude Code Review", "Batch fix", "Production smoke test"]) {
+      expect(["success", "failure", "cancelled"].map((conclusion) => starts(name, conclusion)), name).toEqual([true, true, true]);
+      expect(starts(name, "success", "stranger/r")).toBe(false);
+    }
   });
 
   it("gives Slack's webhook to no workflow that runs a PR's own code: only to the batch automation, which runs the batch's", () => {
@@ -79,6 +97,13 @@ describe("workflows on a public repository", () => {
       if (!action.startsWith("actions/")) expect(version, action).toMatch(/^[0-9a-f]{40}$/);
     }
   });
+});
+
+it("tells the owner when any workflow fails: a new one goes in one of the two lists", () => {
+  const names = Object.fromEntries(files.map((file) => [file, code(file).match(/^name: (.*)$/m)![1]]));
+  const watched = Object.entries(WATCHED).map(([name, { file }]) => [file, name]);
+  const otherwise = Object.entries(names).filter(([, name]) => TOLD_OTHERWISE.includes(name));
+  expect(Object.fromEntries([...watched, ...otherwise])).toEqual(names);
 });
 
 it("tells the owner when CI fails on main, as the new version then isn't released", () => {

@@ -22,6 +22,7 @@ const gh = (body: string) => {
 type Labelled = { number: number; labels?: string[]; touches?: string; blocked?: number; assigned?: boolean };
 const issue = ({ number, labels = [], touches = "no schema; settings", blocked = 0, assigned = false }: Labelled) => ({
   number,
+  node_id: `ISSUE-${number}`,
   title: `Ticket ${number}`,
   body: `## Touches\n\n${touches}\n`,
   state: "open",
@@ -85,12 +86,19 @@ beforeEach(() => {
   for (const name of ["bin", "answers", "repo"]) mkdirSync(path.join(dir, name));
   execFileSync("git", ["init", "-q"], { cwd: path.join(dir, "repo") });
   execFileSync("git", ["remote", "add", "origin", "https://github.com/owner/app.git"], { cwd: path.join(dir, "repo") });
-  // gh api <path>, which also assigns a ticket, and gh project, which moves it on the board
+  // gh api <path>, which also assigns a ticket, and moves it on the board with GraphQL. `gh project` always asks for an organization's
+  // name too, so GitHub refuses it with the workflow's token, which has only the scope `project` (2 Jan 2027).
   gh(`echo "$*" >> "${dir}/calls"
 if [ "$1" = project ]; then
-  if [ -f "${dir}/no-board" ]; then cat "${dir}/no-board" >&2; exit 1; fi
-  echo '{"id":"ITEM"}'; exit 0
+  echo "error: your authentication token is missing required scopes [read:org read:discussion]" >&2; exit 1
 fi
+case "$*" in
+  *"mutation "*) if [ -f "${dir}/no-board" ]; then cat "${dir}/no-board" >&2; exit 1; fi;;
+esac
+case "$*" in
+  *addProjectV2ItemById*) echo '{"data":{"addProjectV2ItemById":{"item":{"id":"ITEM"}}}}'; exit 0;;
+  *updateProjectV2ItemFieldValue*) echo '{"data":{}}'; exit 0;;
+esac
 case "$4" in */assignees)
   if [ -f "${dir}/no-assigning" ]; then cat "${dir}/no-assigning" >&2; exit 1; fi
   echo '{}'; exit 0;;
@@ -237,7 +245,7 @@ describe("/implement #<n>", () => {
 describe("the ticket, when /implement runs", () => {
   const ticket = (one: Labelled) => answer(`issues/${one.number}`, issue(one));
   const calls = () => (existsSync(path.join(dir, "calls")) ? readFileSync(path.join(dir, "calls"), "utf8") : "").split("\n");
-  const boardCalls = () => calls().filter((call) => call.startsWith("project "));
+  const boardCalls = () => calls().filter((call) => call.startsWith("project ") || call.includes("mutation "));
   const assignCalls = () => calls().filter((call) => call.includes("/assignees"));
   const cloud = { CLAUDE_CODE_REMOTE: "true" };
 
@@ -247,9 +255,8 @@ describe("the ticket, when /implement runs", () => {
     expect(assignCalls()).toEqual(["api -X POST /repos/owner/app/issues/5/assignees -f assignees[]=owner"]);
     const [add, edit, ...more] = boardCalls();
     expect(more).toEqual([]);
-    expect(add).toBe("project item-add 1 --owner @me --url https://github.com/owner/app/issues/5 --format json");
-    expect(edit).toContain("project item-edit --id ITEM --project-id ");
-    expect(edit).toContain("--single-select-option-id 9c73b742");
+    expect(add).toMatch(/addProjectV2ItemById.* -f issue=ISSUE-5\b/);
+    expect(edit).toMatch(/updateProjectV2ItemFieldValue.* -f item=ITEM\b.* -f option=9c73b742$/);
   });
 
   it.each(["5", "5 anyway"])("is only assigned in a cloud session, which can't reach the board: /implement %s", (args) => {
@@ -296,9 +303,11 @@ describe("the ticket, when /implement runs", () => {
 describe("move-ticket.mts, which the workflow \"Ticket in progress\" runs", () => {
   const move = () => node([path.join(import.meta.dirname, "move-ticket.mts"), "5"]);
 
-  it("moves the card", () => {
-    expect(move().status).toBe(0);
-    expect(readFileSync(path.join(dir, "calls"), "utf8")).toMatch(/^project item-add .*issues\/5 .*\nproject item-edit .*9c73b742\n$/);
+  beforeEach(() => answer("issues/5", issue({ number: 5 })));
+
+  it("moves the card, with a token that has only the scope `project`", () => {
+    expect(move()).toMatchObject({ stderr: "", status: 0 });
+    expect(readFileSync(path.join(dir, "calls"), "utf8")).toMatch(/addProjectV2ItemById.* issue=ISSUE-5\n.*updateProjectV2ItemFieldValue.* item=ITEM .*9c73b742\n$/);
   });
 
   it("fails, and says why, when it can't", () => {

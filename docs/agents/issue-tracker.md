@@ -91,7 +91,7 @@ The Action "Ticket in progress" needs the secret `BOARD_TOKEN`, and "Batch" read
    expiry and press "Generate token". It has to be a classic token: fine-grained ones can't reach a person's own board.
 2. Save it at <https://github.com/mhussain101/helpdesk/settings/secrets/actions/new>, with the name `BOARD_TOKEN`. Never paste it into a chat.
 
-Without it, or once it has expired, the Action fails and cards started from a cloud session stay where they are. Slack's "Next" then goes by who is
+Without it, or once it has expired, the Action fails, Slack says so, and cards started from a cloud session stay where they are. Slack's "Next" then goes by who is
 assigned and the open PRs. Nothing else stops.
 
 ## Pull requests as a triage surface
