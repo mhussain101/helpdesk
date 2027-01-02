@@ -3,8 +3,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { outgoingEmail } from "@/db/workspace-schema";
-import { addCc } from "@/features/tickets/ccs";
-import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
+import { changeTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
 import { heldList } from "@/features/held-messages/held-messages";
 import { reopenItsTicket } from "@/features/receiving/bounces";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
@@ -13,6 +12,7 @@ import { testSender, type TestSender } from "@/test/customer-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailArrives } from "@/test/incoming-email";
+import { repliedTicket, sendReply, tomsTicket } from "@/test/replied-ticket";
 import { emailsToday, lastSentReply, recordAgain, recordOutcome, send } from "./customer-email";
 
 const files = testFiles("w-acme");
@@ -29,20 +29,6 @@ beforeEach(async () => {
 
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
-async function newTicket(db = acme): Promise<string> {
-  const made = await createTicket(db, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "u-priya" });
-  if (!made.ok) throw new Error("refused");
-  return made.id;
-}
-
-/** Priya's public reply, sent: the mail service's ID for its email. */
-async function reply(id: string, { body = "It's on its way.", status = "pending", db = acme } = {}): Promise<string> {
-  const added = await addMessage(db, priya, id, { kind: "reply", body, status });
-  if (!added.ok || !added.email) throw new Error("not emailed");
-  await send({ ...by, db }, added.email);
-  return lastId();
-}
-
 const open = async (id: string, db = acme): Promise<OpenTicket> => (await getTicket(db, id))!;
 const setStatus = async (id: string, status: string) =>
   expect(await changeTicket(acme, priya, id, { field: "status", value: status })).toEqual({ ok: true, changed: true });
@@ -58,19 +44,17 @@ const failedOf = async (serviceId: string) =>
 
 describe("a reply that couldn't be delivered", () => {
   it("says so on its own line and no other, and reopens the ticket", async () => {
-    const id = await newTicket();
-    await reply(id, { body: "One" });
-    const second = await reply(id, { body: "Two" });
-    await reply(id, { body: "Three" });
-    await bounce(second);
+    const { id } = await repliedTicket(by, { body: "One" });
+    const second = await sendReply(by, id, { body: "Two" });
+    await sendReply(by, id, { body: "Three" });
+    await bounce(second.serviceId);
     const after = await open(id);
     expect(lines(after)).toEqual(["One sent tom@example.com", "Two bounced tom@example.com", "Three sent tom@example.com"]);
     expect(after.status).toBe("open");
   });
 
   it.each(["pending", "on_hold", "solved"])("makes a %s ticket Open, keeping the assignee, with one history line", async (status) => {
-    const id = await newTicket();
-    const sent = await reply(id, { status });
+    const { id, serviceId: sent } = await repliedTicket(by, { status });
     const before = await open(id);
     expect(await bounce(sent)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: "first" });
     const after = await open(id);
@@ -80,8 +64,7 @@ describe("a reply that couldn't be delivered", () => {
   });
 
   it.each(["new", "open"])("leaves a ticket that is %s as it is, with no history line, and moves its updated time", async (status) => {
-    const id = await newTicket();
-    const sent = await reply(id, { status });
+    const { id, serviceId: sent } = await repliedTicket(by, { status });
     const before = await open(id);
     await bounce(sent);
     const after = await open(id);
@@ -92,9 +75,8 @@ describe("a reply that couldn't be delivered", () => {
   });
 
   it("moves the ticket up the inbox", async () => {
-    const first = await newTicket();
-    const sent = await reply(first);
-    const second = await newTicket();
+    const { id: first, serviceId: sent } = await repliedTicket(by);
+    const second = await tomsTicket(acme);
     const order = async () => (await inboxList(acme, priya.staff)).rows.map((row) => row.id);
     expect(await order()).toEqual([second, first]);
     await bounce(sent);
@@ -102,8 +84,7 @@ describe("a reply that couldn't be delivered", () => {
   });
 
   it("told twice, one after the other or at once, adds one history line and changes nothing more", async () => {
-    const id = await newTicket();
-    const sent = await reply(id);
+    const { id, serviceId: sent } = await repliedTicket(by);
     const told = await Promise.all([bounce(sent), bounce(sent)]);
     expect(told.map((outcome) => outcome?.bounced).sort()).toEqual(["again", "first"]);
     const before = await open(id);
@@ -116,8 +97,7 @@ describe("a reply that couldn't be delivered", () => {
   });
 
   it("records each address that failed, in one notice or in several, and only the first notice is news", async () => {
-    const id = await newTicket();
-    const sent = await reply(id);
+    const { id, serviceId: sent } = await repliedTicket(by);
     expect(await failedOf(sent)).toEqual([]);
     expect(await bounce(sent, undefined, ["tom@example.com", "ana@example.com"])).toMatchObject({ bounced: "first", step: { kind: "undelivered" } });
     expect(await failedOf(sent)).toEqual(["tom@example.com", "ana@example.com"]);
@@ -131,20 +111,20 @@ describe("a reply that couldn't be delivered", () => {
   });
 
   it("records addresses told of at once, none of them lost", async () => {
-    const sent = await reply(await newTicket());
+    const { serviceId: sent } = await repliedTicket(by);
     await Promise.all([bounce(sent, undefined, ["tom@example.com"]), bounce(sent, undefined, ["ana@example.com"])]);
     expect((await failedOf(sent)).sort()).toEqual(["ana@example.com", "tom@example.com"]);
   });
 
   it("records the address it was for when the mail service names none", async () => {
-    const sent = await reply(await newTicket());
+    const { serviceId: sent } = await repliedTicket(by);
     await bounce(sent, undefined, []);
     expect(await failedOf(sent)).toEqual(["tom@example.com"]);
   });
 
   it("can't be sent again, and still counts towards the day's 100", async () => {
-    const id = await newTicket();
-    await bounce(await reply(id));
+    const { id, serviceId } = await repliedTicket(by);
+    await bounce(serviceId);
     const bounced = (await open(id)).thread.find((entry) => entry.kind === "message" && entry.type === "reply")!;
     expect(await recordAgain(acme, { reply: bounced.id })).toMatchObject({ refused: "nothing" });
     expect(lines(await open(id))).toEqual(["It's on its way. bounced tom@example.com"]);
@@ -152,8 +132,7 @@ describe("a reply that couldn't be delivered", () => {
   });
 
   it("on a deleted ticket changes only the reply's line, which shows once it is restored", async () => {
-    const id = await newTicket();
-    const sent = await reply(id);
+    const { id, serviceId: sent } = await repliedTicket(by);
     const before = await open(id);
     const owner = { staffId: "u-priya", role: "owner" };
     await deleteTicket(acme, owner, id);
@@ -173,29 +152,25 @@ describe("a bounce that isn't this workspace's to know", () => {
     ["ChatNow's own emails", "accounts@chatnow.help"],
     ["an address no workspace has", "nobody@mail.chatnow.help"],
   ])("of %s changes nothing", async (_, from) => {
-    const id = await newTicket();
-    await reply(id);
+    const { id } = await repliedTicket(by);
     const before = await open(id);
     expect(await bounce("service-unknown", from)).toBeNull();
     expect(await open(id)).toEqual(before);
   });
 
   it("of another workspace's email changes nothing in either", async () => {
-    const [ours, theirs] = [await newTicket(), await newTicket(bolt)];
-    await reply(ours);
-    const sent = await reply(theirs, { db: bolt });
+    const { id: ours } = await repliedTicket(by);
+    const { id: theirs, serviceId: sent } = await repliedTicket({ ...by, db: bolt }, { staffId: "u-bo" });
     const before = [await open(ours), await open(theirs, bolt)];
     expect(await bounce(sent, "acme@mail.chatnow.help")).toBeNull();
     expect([await open(ours), await open(theirs, bolt)]).toEqual(before);
   });
 
   it("is refused while an email's ID isn't saved yet, so that the mail service tells us again", async () => {
-    const id = await newTicket();
-    const added = await addMessage(acme, priya, id, { kind: "reply", body: "Hello", status: "pending" });
-    if (!added.ok || !added.email) throw new Error("not emailed");
+    const { id, email } = await repliedTicket(by, { body: "Hello", unsent: true });
     // The service knows its ID, and we don't.
     await expect(bounce("service-1")).rejects.toThrow("being sent");
-    await send(by, added.email);
+    await send(by, email);
     await bounce(lastId());
     expect(lines(await open(id))).toEqual(["Hello bounced tom@example.com"]);
   });
@@ -226,11 +201,10 @@ describe("an email that went by itself and couldn't be delivered", () => {
 });
 
 it("a bounce of an email sent from the old address, before a change of subdomain, still reaches its reply (#152)", async () => {
-  const id = await newTicket();
-  const email = await reply(id);
+  const { id, serviceId } = await repliedTicket(by);
   await moveTo(main, "w-acme", "acme-help");
   try {
-    expect(await bounce(email)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: "first" });
+    expect(await bounce(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: "first" });
     expect((await open(id)).status).toBe("open");
   } finally {
     await moveTo(main, "w-acme", "acme");
@@ -239,15 +213,11 @@ it("a bounce of an email sent from the old address, before a change of subdomain
 
 describe("a reply that bounces for a CC (#192)", () => {
   /** A ticket with Sam and Ana copied in, and Priya's reply to all three: its ID, and the mail service's for the email. */
-  async function repliedToAll() {
-    const id = await newTicket();
-    for (const email of ["sam@example.com", "ana@example.com"]) await addCc({ main, db: acme, workspace: { slug: "acme", region: "eu" } }, priya, id, email);
-    return { id, sent: await reply(id) };
-  }
+  const repliedToAll = () => repliedTicket(by, { copiedIn: ["sam@example.com", "ana@example.com"] });
   const delivery = async (id: string) => (await open(id)).thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0];
 
   it("names that address, reopens the ticket and is news for staff; a later one for someone else is only recorded", async () => {
-    const { id, sent } = await repliedToAll();
+    const { id, serviceId: sent } = await repliedToAll();
     expect(await bounce(sent, undefined, ["sam@example.com"])).toMatchObject({ bounced: "first", step: { kind: "undelivered", reopened: true } });
     expect(await delivery(id)).toMatchObject({ state: "bounced", failed: ["sam@example.com"] });
     expect((await open(id)).status).toBe("open");
@@ -259,7 +229,7 @@ describe("a reply that bounces for a CC (#192)", () => {
   });
 
   it("is found for the test page by its ticket's number, with everyone it was sent to", async () => {
-    const { sent } = await repliedToAll();
+    const { serviceId: sent } = await repliedToAll();
     const from = "acme@mail.chatnow.help";
     expect(await lastSentReply({ main, workspaces }, from, 1)).toEqual({ serviceId: sent, from, to: "tom@example.com", cc: ["sam@example.com", "ana@example.com"] });
     expect(await lastSentReply({ main, workspaces }, from, 2)).toBeNull();

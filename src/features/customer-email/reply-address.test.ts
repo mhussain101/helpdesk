@@ -10,7 +10,7 @@ import { emailSettings } from "@/features/settings/email-settings";
 import { addOwnDomain, checkOwnDomain, ownDomain, removeOwnDomain } from "@/features/settings/own-domain";
 import { addSupportAddress, chooseReplyAddress, removeSupportAddress, sendForwardingTest, supportAddresses } from "@/features/settings/support-addresses";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/tickets";
 import { sendRequest } from "@/features/web-form/requests";
 import type { Mail } from "@/lib/mailer";
 import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
@@ -19,11 +19,11 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
 import { emailFromTom } from "@/test/incoming-email";
+import { repliedTicket, saveReply, tomsTicket } from "@/test/replied-ticket";
 import { emailsToday, recordReceipt, send } from "./customer-email";
 import { limitInSettings } from "./daily-limit";
 
 const BUILT_IN = "acme@mail.chatnow.help";
-const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
 let by: TestSender;
 let domains: ReturnType<typeof testDomains>;
@@ -71,17 +71,8 @@ async function tested(...addresses: string[]) {
   by.mails.length = 0;
 }
 
-async function newTicket(): Promise<string> {
-  const made = await createTicket(db, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "u-priya" });
-  if (!made.ok) throw new Error("refused");
-  return made.id;
-}
 /** Priya's public reply: whether it went. */
-async function reply(id: string, now?: Date) {
-  const added = await addMessage(db, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" }, { now });
-  if (!added.ok || !added.email) throw new Error("not recorded");
-  return send(by, added.email);
-}
+const reply = async (id: string, now?: Date) => send(by, await saveReply(db, id, { now }));
 const sender = ({ from, replyTo }: Mail) => ({ from, replyTo });
 const FROM_SUPPORT = { from: "Acme Support <support@acme.com>", replyTo: "support@acme.com" };
 
@@ -184,7 +175,7 @@ describe("emails to customers", () => {
   it("come from it, all four kinds, and replies to them go there", async () => {
     await verifiedDomain();
     await tested("support@acme.com");
-    const id = await newTicket();
+    const id = await tomsTicket(db);
     expect(await reply(id)).toBe(true);
     await send(by, await recordReceipt(db, id, "tom@example.com", new Date()));
     const request = { firstName: "Ana", surname: "Diaz", email: "ana@example.com", subject: "Refund", message: "Please.", botCheck: "a-token", trap: "" };
@@ -199,15 +190,14 @@ describe("emails to customers", () => {
   it("come from the built-in address while there is none", async () => {
     await verifiedDomain();
     await add("support@acme.com");
-    await reply(await newTicket());
+    await repliedTicket(by);
     expect(by.mails.map(sender)).toEqual([{ from: `Acme Support <${BUILT_IN}>`, replyTo: BUILT_IN }]);
   });
 
   it("don't change who an email to staff comes from", async () => {
     await verifiedDomain();
     await tested("support@acme.com");
-    const id = await newTicket();
-    await reply(id);
+    await repliedTicket(by);
     await db.update(user).set({ ticketEmails: true });
     const { bounced: about } = await handleCall(deps(), (await bouncedReply(deps(), BUILT_IN, 1))!);
     by.mails.length = 0;
@@ -221,8 +211,7 @@ describe("emails to customers", () => {
   it("find their workspace when they bounce or are delivered, by the address they came from", async () => {
     await verifiedDomain();
     await tested("support@acme.com");
-    const id = await newTicket();
-    await reply(id);
+    const { id } = await repliedTicket(by);
     const delivery = async () => (await getTicket(db, id))!.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery!] : []))[0];
 
     const delivered = (await deliveredReply(deps(), BUILT_IN, 1))!;
@@ -239,7 +228,7 @@ describe("emails to customers", () => {
   it("aren't found by an address that isn't proven, or no longer is", async () => {
     await verifiedDomain();
     await tested("support@acme.com");
-    await reply(await newTicket());
+    await repliedTicket(by);
     const call = (await deliveredReply(deps(), BUILT_IN, 1))!;
     expect((await handleCall(deps(), { ...call, email: { ...call.email, from: "billing@acme.com" } })).delivered).toBeNull();
     await removeSupportAddress(deps(), owner, await idOf("support@acme.com"));
@@ -249,7 +238,7 @@ describe("emails to customers", () => {
   it("are answered as before: the answer, forwarded in, joins its ticket", async () => {
     await verifiedDomain();
     await tested("support@acme.com");
-    await reply(await newTicket());
+    await repliedTicket(by);
     const [{ headers }] = by.mails;
     const email = emailFromTom({
       toList: [{ name: null, address: "support@acme.com" }],
@@ -276,7 +265,7 @@ describe("the day's limit", () => {
   const noon = new Date("2026-12-26T12:00:00Z");
 
   it("is 1,000 with a reply address and 100 without, whatever has gone", async () => {
-    const id = await newTicket();
+    const id = await tomsTicket(db);
     await emailsIn(db, "sent", 100, { repliesOn: id }, noon);
     expect(await emailsToday(db, noon)).toEqual({ used: 100, limit: 100 });
     expect(await reply(id, noon)).toBe(false);

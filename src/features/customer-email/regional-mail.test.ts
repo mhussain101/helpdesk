@@ -6,7 +6,7 @@ import { outgoingEmail, user } from "@/db/workspace-schema";
 import { sendSubdomainChanged } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
-import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/web-form/requests";
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
 import { cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
@@ -15,6 +15,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailArrives } from "@/test/incoming-email";
+import { repliedTicket } from "@/test/replied-ticket";
 import { recordAgain, send } from "./customer-email";
 
 const files = testFiles("w-acme");
@@ -41,16 +42,10 @@ afterEach(() => {
 
 const open = async (slug: string): Promise<PublicWorkspace> => (await findPublicWorkspace({ main, workspaces }, slug))!;
 
-/** Priya's reply on a new ticket, handed to the mail service. */
-async function reply(slug: string) {
+/** What sends this workspace's emails. */
+async function senderAt(slug: string) {
   const { db, workspace } = await open(slug);
-  const by = { staffId: `u-${slug}`, staff: [{ id: `u-${slug}`, name: "Priya Shah" }] };
-  const made = await createTicket(db, by, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "Hello", priority: "normal", assignee: "" });
-  if (!made.ok) throw new Error("refused");
-  const added = await addMessage(db, by, made.id, { kind: "reply", body: "It's on its way.", status: "pending" });
-  if (!added.ok || !added.email) throw new Error("not emailed");
-  await send(mail.sender({ db, workspace }), added.email);
-  return { db, workspace, ticketId: made.id };
+  return mail.sender({ db, workspace });
 }
 
 /** Tom's email to this address arrives. receiptBy: what sends its receipt, or null for none. */
@@ -71,7 +66,7 @@ describe.each([
   const fromHere = { region, from: `${name} Support <${address}>`, replyTo: address };
 
   it("a reply goes from its region, from its regional address", async () => {
-    await reply(slug);
+    await repliedTicket(await senderAt(slug), { staffId: `u-${slug}` });
     expect(mail.mails).toHaveLength(1);
     expect(mail.mails[0]).toMatchObject({ ...fromHere, to: "tom@example.com", subject: "Re: Where is my parcel [#1]" });
     expect(mail.mails[0].text).toContain(`It's on its way.\n\nPriya\n${name} Support`);
@@ -138,7 +133,7 @@ describe.each([
 
   it("under Resend everything keeps the one address, and the regional ones reach nobody", async () => {
     vi.stubEnv("MAIL_SERVICE", "");
-    await reply(slug);
+    await repliedTicket(await senderAt(slug), { staffId: `u-${slug}` });
     expect(mail.mails).toMatchObject([{ from: `${name} Support <${slug}@mail.chatnow.help>`, replyTo: `${slug}@mail.chatnow.help` }]);
     expect(await arrivesAt(address, null)).toEqual([]);
     expect(await arrivesAt(`${slug}@mail.chatnow.help`, null)).toMatchObject([{ workspace: { slug } }]);
@@ -146,14 +141,17 @@ describe.each([
 });
 
 it("a reply that Amazon refuses three times is kept, says Not sent, and goes with Send again, its ID kept for bounces", async () => {
+  const sender = await senderAt("acme");
+  const { db } = sender;
+  const { id, email } = await repliedTicket(sender, { staffId: "u-acme", unsent: true });
   mail.failNext(Infinity);
-  const { db, workspace, ticketId } = await reply("acme");
+  await send(sender, email);
   expect(mail.tries).toHaveLength(3);
-  const line = async () => (await getTicket(db, ticketId))!.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry] : []))[0];
+  const line = async () => (await getTicket(db, id))!.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry] : []))[0];
   expect(await line()).toMatchObject({ body: "It's on its way.", delivery: { state: "failed" } });
 
   mail.failNext(0);
-  await send(mail.sender({ db, workspace }), await recordAgain(db, { reply: (await line()).id }));
+  await send(sender, await recordAgain(db, { reply: (await line()).id }));
   expect(await line()).toMatchObject({ delivery: { state: "sent" } });
   expect(await db.select({ serviceId: outgoingEmail.serviceId }).from(outgoingEmail)).toEqual([{ serviceId: "service-1" }]);
 });

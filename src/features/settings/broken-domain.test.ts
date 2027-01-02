@@ -8,7 +8,7 @@ import { emailCount, supportAddress, user } from "@/db/workspace-schema";
 import { emailsToday, recordReceipt, send, type Sender } from "@/features/customer-email/customer-email";
 import { handleCall } from "@/features/receiving/handle-call";
 import { forwardedTest } from "@/features/receiving/test-notices";
-import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/tickets";
 import { UnverifiedSender } from "@/lib/hand-over";
 import type { Mail } from "@/lib/mailer";
 import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
@@ -17,6 +17,7 @@ import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
 import { emailFromTom } from "@/test/incoming-email";
+import { repliedTicket, saveReply, tomsTicket } from "@/test/replied-ticket";
 import { emailSettings } from "./email-settings";
 import { addOwnDomain, checkOwnDomain, checkOwnDomains, ownDomain, refuseOwnDomain, removeOwnDomain } from "./own-domain";
 import { tellOwner } from "./own-domain-emails";
@@ -34,7 +35,6 @@ let builtInIsDown: boolean;
 const BUILT_IN = "acme@mail.chatnow.help";
 const FROM_BUILT_IN = `Acme Support <${BUILT_IN}>`;
 const FROM_SUPPORT = "Acme Support <support@acme.com>";
-const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
 cleanAcmeEachTest({ region: "uk", staff: [PRIYA, { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", role: "agent" }] });
 
@@ -88,16 +88,8 @@ beforeEach(async () => {
   await (await regionDbs("uk")).delete(sentStaffEmail); // that test email's
 });
 
-async function newTicket(): Promise<string> {
-  const made = await createTicket(db, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "u-priya" });
-  if (!made.ok) throw new Error("refused");
-  return made.id;
-}
-async function reply(id: string) {
-  const added = await addMessage(db, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
-  if (!added.ok || !added.email) throw new Error("not recorded");
-  return send(by(), added.email);
-}
+/** Priya's public reply: whether it went. */
+const reply = async (id: string) => send(by(), await saveReply(db, id));
 
 it("isn't news when a domain is verified for the first time, checked again or removed", async () => {
   await checkOwnDomain(deps(), owner());
@@ -120,7 +112,7 @@ describe.each([
     expect(domain.records.map(({ found }) => found)).toEqual([true, false, false]);
     expect(await replyAddress()).toBeNull();
     expect((await emailsToday(db)).limit).toBe(100);
-    expect(await reply(await newTicket())).toBe(true);
+    expect(await reply(await tomsTicket(db))).toBe(true);
     expect(mails.at(-1)).toMatchObject({ to: "tom@example.com", from: FROM_BUILT_IN, replyTo: BUILT_IN });
   });
 
@@ -137,7 +129,7 @@ describe.each([
     expect(subjects()).toEqual([BROKE, WORKS]);
     expect(await replyAddress()).toBe("support@acme.com");
     expect((await emailsToday(db)).limit).toBe(1000);
-    await reply(await newTicket());
+    await repliedTicket(by());
     expect(mails.at(-1)).toMatchObject({ from: FROM_SUPPORT, replyTo: "support@acme.com" });
 
     // The next break is another.
@@ -242,7 +234,7 @@ it("is found verified by the daily job when it never was, without an email", asy
 
 describe("an email that the mail service refuses because of the domain", () => {
   it("goes out from the built-in address in the same try, and marks the domain not verified", async () => {
-    const id = await newTicket();
+    const id = await tomsTicket(db);
     recordsAre(false); // and nobody has looked yet
     expect(await reply(id)).toBe(true);
     const toTom = () => tries.filter(({ to }) => to === "tom@example.com").map(({ from }) => from);
@@ -266,7 +258,7 @@ describe("an email that the mail service refuses because of the domain", () => {
   });
 
   it("goes out though more than 100 went today, while the next is stopped at 100", async () => {
-    const id = await newTicket();
+    const id = await tomsTicket(db);
     await emailsIn(db, "sent", 150, { repliesOn: id });
     recordsAre(false);
     expect(await reply(id)).toBe(true);
@@ -276,7 +268,7 @@ describe("an email that the mail service refuses because of the domain", () => {
   });
 
   it("is the same for one that goes by itself", async () => {
-    const id = await newTicket();
+    const id = await tomsTicket(db);
     const receipt = await db.transaction((tx) => recordReceipt(tx, id, "tom@example.com", new Date()));
     recordsAre(false);
     expect(await send(by(), receipt)).toBe(true);
@@ -284,26 +276,24 @@ describe("an email that the mail service refuses because of the domain", () => {
   });
 
   it("two at once give the owner one email", async () => {
-    const id = await newTicket();
+    const id = await tomsTicket(db);
     recordsAre(false);
     expect(await Promise.all([reply(id), reply(id)])).toEqual([true, true]);
     expect(subjects()).toEqual([BROKE]);
   });
 
   it("isn't sent when the mail service is down for the built-in address too", async () => {
-    const id = await newTicket();
+    const id = await tomsTicket(db);
     recordsAre(false);
     builtInIsDown = true;
-    const added = await addMessage(db, priya, id, { kind: "reply", body: "Hi", status: "pending" });
-    if (!added.ok || !added.email) throw new Error("not recorded");
-    expect(await send(by(), added.email)).toBe(false);
+    expect(await reply(id)).toBe(false);
     // The owner is told all the same.
     expect(subjects()).toEqual([BROKE]);
   });
 });
 
 it("a customer's answer to a reply sent from the built-in address meanwhile joins its ticket", async () => {
-  const id = await newTicket();
+  const id = await tomsTicket(db);
   recordsAre(false);
   await reply(id);
   const answer = emailFromTom({ toList: [{ name: null, address: BUILT_IN }], subject: "Re: Where is my parcel [#1]", text: "Thank you!" });
