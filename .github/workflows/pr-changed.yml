@@ -2,7 +2,7 @@
 # itself: that takes pull_request_target, which GitHub blocks on public repositories
 # (docs/adr/0012-production-needs-less-watching.md, "What strangers can start").
 #
-# On the way it checks that "Decisions logged" in a ticket PR's description matches the rows the PR adds to docs/decisions.md
+# On the way it checks that "Decisions logged" in a ticket PR's description matches the rows the PR adds to the decision log
 # (docs/agents/batches.md, "Your ticket PR"). It is here because an edited description has to start the check, and then Batch, which may
 # have waited for it, but not CI or the review.
 #

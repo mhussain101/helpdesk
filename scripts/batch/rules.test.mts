@@ -173,6 +173,10 @@ it("finds the decisions a batch adds", () => {
   expect(newDecisions(`${before}\n| 2 | 29 Dec 2026 | #199 | Sort by \\| name | By date | D |`, before)).toEqual([
     { number: "2", ticket: "#199", chosen: "Sort by \\| name", insteadOf: "By date" },
   ]);
+  // A ticket's own file.
+  expect(newDecisions(`${before}\n| 199.1 | 29 Dec 2026 | #199 | By name | By date | D |`, before)).toEqual([
+    { number: "199.1", ticket: "#199", chosen: "By name", insteadOf: "By date" },
+  ]);
 });
 
 describe("a ticket PR's \"Decisions logged\"", () => {
@@ -225,6 +229,18 @@ describe("a ticket PR's \"Decisions logged\"", () => {
   ])("finds each decision in %j", (section) => {
     expect(wrong(`## Decisions logged\n\n${section}`, two)).toBeNull();
     expect(wrong(`## Decisions logged\n\n${section}`, log(177, 178, 179, 189))).toContain("names 190");
+  });
+
+  it("knows the decisions of a ticket's own file by their whole number", () => {
+    const own = log(177, 178, 179, "467.1", "467.2");
+    for (const right of ["- 467.1: A\n- 467.2: B", "467.1: A\n467.2: B", "467.1. A\n467.2. B", "1. 467.1: A\n2. 467.2: B", "- **467.1** (#467): the first 20\n- `467.2`: B", "**467.1: A**\n\n**467.2: B**", "467.1, 467.2."]) {
+      expect(wrong(`## Decisions logged\n\n${right}`, own), right).toBeNull();
+    }
+    expect(wrong("## Decisions logged\n\n- 467.1: A", own)).toContain("doesn't name 467.2");
+    // "#467.1" is no number, as "#558" isn't, and its ".1" isn't decision 1.
+    expect(wrong("## Decisions logged\n\n- #467.1: A\n- 467.2: B", own)).toMatch(/doesn't name 467\.1, which this PR adds\. Write/);
+    expect(wrong("## Decisions logged\n\n- 467: A", own)).toContain("doesn't name 467.1 and 467.2");
+    expect(wrong("## Decisions logged\n\n- 467.1: A\n- 467.2: B\n- 467.10: C", own)).toContain("names 467.10");
   });
 
   it("may name a row that the PR changes, but needn't", () => {

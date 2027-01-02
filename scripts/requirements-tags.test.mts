@@ -9,12 +9,12 @@ const rules = "docs/requirements/";
 
 // The log's rows by number: whose choice each was, and what its "Looked in" column says.
 function decisions(log: string) {
-  const rows = new Map<number, { byOwner: boolean; lookedIn: string }>();
+  const rows = new Map<string, { byOwner: boolean; lookedIn: string }>();
   for (const line of log.split("\n")) {
-    if (!/^\| \d+ \|/.test(line)) continue;
+    if (!/^\| \d+(\.\d+)? \|/.test(line)) continue;
     const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
     const byOwner = /^\*\*(The owner's choice|Confirmed by the owner|Chosen by the owner)/.test(cells[3]);
-    rows.set(Number(cells[0]), { byOwner, lookedIn: cells.at(-1)! });
+    rows.set(cells[0], { byOwner, lookedIn: cells.at(-1)! });
   }
   return rows;
 }
@@ -41,8 +41,8 @@ function ruleNamed(file: string, name: string) {
 // The decisions cited in the tags of `text`, and whether each tag is the owner's.
 function citations(text: string) {
   return [...text.matchAll(/\[([^[\]]*)\]/g)].flatMap(([, tag]) => {
-    const numbers = tag.match(/\bdecisions?\s+([\d,\s]+)/)?.[1].match(/\d+/g) ?? [];
-    return numbers.map((n) => ({ n: Number(n), byOwner: /\bowner\b/.test(tag) }));
+    const numbers = tag.match(/\bdecisions?\s+([\d.,\s]+)/)?.[1].match(/\d+(\.\d+)?/g) ?? [];
+    return numbers.map((n) => ({ n, byOwner: /\bowner\b/.test(tag) }));
   });
 }
 
@@ -51,7 +51,7 @@ function problems(log: string, files: Record<string, string>) {
   const found: string[] = [];
   for (const [name, text] of Object.entries(files)) {
     for (const { n, byOwner } of citations(text)) {
-      if (!rows.has(n)) found.push(`${name} cites decision ${n}, which isn't in docs/decisions.md`);
+      if (!rows.has(n)) found.push(`${name} cites decision ${n}, which isn't in the decision log`);
       else if (byOwner && !rows.get(n)!.byOwner) found.push(`${name} tags decision ${n} as the owner's, and it was Claude's choice`);
     }
   }
@@ -62,10 +62,10 @@ function problems(log: string, files: Record<string, string>) {
     for (const [, name, quoted = ""] of lookedIn.matchAll(/`(later\/[^`]+\.md)`(?: \(([^)]*)\))?/g)) {
       // The log quotes each rule's name, and a name can have quote marks of its own.
       const named = [...quoted.matchAll(/"("[^"]+"[^"]*|[^"]+)"/g)].map(([, rule]) => rule);
-      if (named.length === 0) found.push(`docs/decisions.md ${n}: name the rule of ${name} that holds this choice`);
+      if (named.length === 0) found.push(`decision ${n}: name the rule of ${name} that holds this choice`);
       for (const rule of named) {
         const text = ruleNamed(files[name] ?? "", rule);
-        if (!text) found.push(`docs/decisions.md ${n}: ${name} has no rule called "${rule}"`);
+        if (!text) found.push(`decision ${n}: ${name} has no rule called "${rule}"`);
         else if (!citations(text).some((cited) => cited.n === n)) {
           found.push(`${name} ("${rule}") doesn't cite decision ${n}: end Claude's sentences with [#<issue>, decision ${n}]`);
         }
@@ -106,11 +106,11 @@ describe("the check", () => {
 
   it("refuses a log row whose rule isn't there, or that names none", () => {
     expect(check("- **Another rule**: nothing. [§1k]")).toEqual([
-      'docs/decisions.md 1: later/portal.md has no rule called "Limits"',
+      'decision 1: later/portal.md has no rule called "Limits"',
     ]);
     const unnamed = "| 1 | 1 Jan 2027 | #9 | A limit of 5 | 10 | `later/portal.md` |";
     expect(problems(unnamed, { "later/portal.md": "" })).toEqual([
-      "docs/decisions.md 1: name the rule of later/portal.md that holds this choice",
+      "decision 1: name the rule of later/portal.md that holds this choice",
     ]);
   });
 
@@ -126,7 +126,17 @@ describe("the check", () => {
 
   it("refuses a decision that isn't in the log", () => {
     expect(check("- **Limits**: 5. [#9, decision 1] [#9, decision 3]")).toEqual([
-      "later/portal.md cites decision 3, which isn't in docs/decisions.md",
+      "later/portal.md cites decision 3, which isn't in the decision log",
+    ]);
+  });
+
+  it("knows a decision of a ticket's own file by its whole number", () => {
+    const own = [log, `| 9.1 | 1 Jan 2027 | #9 | At most 5 | 10 | \`later/portal.md\` ("Limits") |`].join("\n");
+    const text = (tag: string) => ({ "later/portal.md": `- **Limits**: 5. [#9, decisions 1${tag}]` });
+    expect(problems(own, text(", 9.1"))).toEqual([]);
+    expect(problems(own, text(", 9.2"))).toEqual([
+      "later/portal.md cites decision 9.2, which isn't in the decision log",
+      'later/portal.md ("Limits") doesn\'t cite decision 9.1: end Claude\'s sentences with [#<issue>, decision 9.1]',
     ]);
   });
 });
@@ -134,5 +144,6 @@ describe("the check", () => {
 it("the rules tag no choice of Claude's as the owner's", () => {
   const names = globSync("**/*.md", { cwd: path.join(root, rules) }).filter((name) => !name.startsWith("archive"));
   const files = Object.fromEntries(names.map((name) => [name, readFileSync(path.join(root, rules, name), "utf8")]));
-  expect(problems(readFileSync(path.join(root, "docs/decisions.md"), "utf8"), files)).toEqual([]);
+  const log = globSync(["docs/decisions.md", "docs/decisions/*.md"], { cwd: root }).map((name) => readFileSync(path.join(root, name), "utf8"));
+  expect(problems(log.join("\n"), files)).toEqual([]);
 });

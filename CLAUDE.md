@@ -26,9 +26,10 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 
 ## Decisions
 
-1. Search the area's rules, `docs/DESIGN.md`, `docs/decisions.md` and the ticket. If there is a rule, follow it and cite it
-   (`D73`, `TKT-09`, `§1k`).
-2. No rule, and easy to undo: take your own recommendation, add a line to `docs/decisions.md` in the same PR, carry on.
+1. Search the area's rules, `docs/DESIGN.md`, the decision log (`docs/decisions.md` and `docs/decisions/`) and the ticket. If there is a rule,
+   follow it and cite it (`D73`, `TKT-09`, `§1k`).
+2. No rule, and easy to undo: take your own recommendation, add a row to your ticket's own file, `docs/decisions/<ticket>.md`
+   (how: the top of `docs/decisions.md`), in the same PR, carry on.
    Easy to undo means on-screen wording, layout, sort order, empty states and the like.
 3. Otherwise ask, all at once before building (AskUserQuestion, your recommendation first): the wording of emails,
    limits, what is stored or deleted, who can see what, security, money, and anything that contradicts a rule or where

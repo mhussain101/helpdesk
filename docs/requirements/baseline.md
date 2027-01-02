@@ -26,7 +26,7 @@ Colours, layout and components are in `docs/DESIGN.md`.
 
 **The owner's tag**: `[owner, <date>, #<issue>]` means that the owner chose or confirmed every sentence it ends, so a
 session builds them without asking. Claude's own choice is never under it: its sentences end with
-`[#<issue>, decision N]`, until the owner confirms it. The row in `docs/decisions.md` then says so by opening with
+`[#<issue>, decision N]`, until the owner confirms it. The row in the decision log (`docs/decisions.md` and `docs/decisions/`) then says so by opening with
 "**The owner's choice**", "**Confirmed by the owner**" or "**Chosen by the owner**".
 `scripts/requirements-tags.test.mts` checks it.
 

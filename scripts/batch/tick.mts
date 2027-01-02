@@ -15,7 +15,7 @@ import {
 import { sayWhatIsMissing } from "./missing.mts";
 import { riskOf, type Risk } from "./risk.mts";
 import {
-  AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions,
+  AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, isDecisionLog, mayMerge, type Merged, newDecisions,
   nextBatch, PREVIEW, readRepeated, type Result, REVERT, ticketsOf, whatToLookAt,
 } from "./rules.mts";
 import { type News, type Send, sendNews, startNews } from "./slack.mts";
@@ -138,8 +138,7 @@ async function lookAtAll(context: Look): Promise<boolean> {
 async function runBatch(context: Look, batch: Pull): Promise<void> {
   const { github, log } = context;
   const merged = await mergedInto(context, batch);
-  const path = "docs/decisions.md";
-  const decisions = newDecisions(await github.fileAt(path, batch.head), await github.fileAt(path, "main"));
+  const decisions = await decisionsIn(context, batch);
   await fillIn(context, batch, merged, decisions);
   if (merged.takenOut.length > 0) findTakenOut(context, batch, merged.takenOut.map(({ pull }) => pull));
   merged.tickets.forEach(({ pull }, i) => context.news.tell(`merged ${pull.number}`, async () => pullMerged(pull, i + 1, await context.next())));
@@ -391,6 +390,14 @@ async function mergedInto({ github }: Context, batch: Pull): Promise<InBatch> {
       }),
   );
   return { tickets: all.filter(({ pull }) => !out.has(pull.number)), takenOut: all.filter(({ pull }) => out.has(pull.number)), closed };
+}
+
+/** The decisions that the batch adds to the log, ticket by ticket. */
+async function decisionsIn({ github }: Context, batch: Pull): Promise<Decision[]> {
+  const paths = (await github.files(batch.number)).map(({ path }) => path).filter(isDecisionLog)
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const logAt = async (ref: string) => (await Promise.all(paths.map((path) => github.fileAt(path, ref)))).join("\n");
+  return newDecisions(await logAt(batch.head), await logAt("main"));
 }
 
 /** Brings the lists in the batch PR's description up to date. */

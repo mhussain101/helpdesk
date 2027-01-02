@@ -38,7 +38,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   const slack: string[] = [];
   /** Issues the automation filed. */
   const filed: { title: string; body: string; labels: string[] }[] = [];
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, deletes: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: "", slack: null as { problem: string; answered: boolean } | null };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, deletes: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: {} as Record<string, string>, slack: null as { problem: string; answered: boolean } | null };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -160,7 +160,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
       if (!world.runs) throw new Error("GitHub answered 502");
       return ended.get(workflow) ?? [];
     },
-    fileAt: async (_, ref) => (ref === "main" ? "" : world.decisions),
+    fileAt: async (path, ref) => (ref === "main" ? "" : (world.decisions[path] ?? "")),
   };
   function push(branch: string, call: string): string | null {
     gitCalls.push(call);
@@ -643,14 +643,20 @@ describe("closing", () => {
 
   it("says then what to look at, and the decisions", async () => {
     const w = setUp();
-    const batch = w.openBatch({ draft: false });
-    w.world.decisions = "| 7 | 29 Dec 2026 | #10 | Sorted by name | By date | D |";
+    const files = ["docs/decisions.md", "docs/decisions/10.md", "docs/decisions/9.md", "docs/DESIGN.md"].map((path) => ({ path }));
+    const batch = w.openBatch({ draft: false, files });
+    w.world.decisions = {
+      "docs/decisions.md": "| 7 | 29 Dec 2026 | #8 | Sorted by name | By date | D |",
+      "docs/decisions/10.md": "| 10.1 | 29 Dec 2026 | #10 | Red | Blue | D |",
+      "docs/decisions/9.md": "| 9.1 | 29 Dec 2026 | #9 | Big | Small | D |",
+      "docs/DESIGN.md": "| 3 | not | a | decision | at | all |",
+    };
     w.mergeNow(w.ticket(10, { body: "## Look at\n\nOpen the inbox: the badge is easy to see" }));
     w.suite(batch.sha, "passed");
     await w.tick();
     for (const text of [w.said(batch), batch.body]) {
       expect(text).toContain("- Open the inbox: the badge is easy to see ([PR 2](");
-      expect(text).toContain("- **7** (#10): Sorted by name. Instead of: By date.");
+      expect(text).toContain("- **7** (#8): Sorted by name. Instead of: By date.\n- **9.1** (#9): Big. Instead of: Small.\n- **10.1** (#10): Red. Instead of: Blue.\n");
     }
   });
 });
