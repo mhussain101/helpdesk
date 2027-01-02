@@ -72,10 +72,10 @@ export function Composer({
   // Suspended CCs are left off a reply.
   const copied = (ccs ?? []).filter((cc) => !cc.suspended).length;
   const warning = sample ? null : customer.suspended ? `${customer.name} is suspended, so this reply won't be emailed.` : tooFewLeft(1 + copied, emailsLeft, emailLimit);
-  // Not for a customer who is emailed nothing.
-  const asLinks = !note && !sample && !customer.suspended && goAsLinks(attachments.files);
-  const offersUploadLink = !note && !sample && !customer.suspended;
-  const uploadLink = offersUploadLink && withUploadLink;
+  /** A reply that is emailed: no other goes as links, or can carry an upload link. */
+  const emailed = !note && !sample && !customer.suspended;
+  const asLinks = emailed && goAsLinks(attachments.files);
+  const uploadLink = emailed && withUploadLink;
   const choices = statusChoices(status);
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
@@ -160,7 +160,7 @@ export function Composer({
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
         <div className="mr-auto flex flex-wrap items-center gap-x-4">
           <AttachButton attachments={attachments} button={attachButton} saving={saving} className="-ml-2" />
-          {offersUploadLink && (
+          {emailed && (
             <CheckboxField
               label="Include an upload link"
               id={`${fieldId}-upload-link`}

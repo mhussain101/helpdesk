@@ -19,7 +19,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const found = await publicWorkspace();
   if (!found) return {};
   const request = await openLink(await tokenOf(searchParams));
-  return { title: `${request ? "Send files" : GONE} · ${found.workspace.name}`, description: null };
+  // The address holds the link's token, which no other site may be told.
+  return { title: `${request ? "Send files" : GONE} · ${found.workspace.name}`, description: null, referrer: "no-referrer" };
 }
 
 // The button in the email of a reply with an upload link (#505). Outside /portal: it works for whoever has it, with no sign-in.

@@ -112,7 +112,7 @@ describe("a reply with an upload link", () => {
 describe("an upload link is refused, and nothing saved,", () => {
   it("on an internal note", async () => {
     const before = await rows(acme);
-    expect(await addMessage(acme, aisha, id, { kind: "note", body: "Hi", withUploadLink: true } as unknown as NewMessage)).toEqual({ ok: false, status: 400 });
+    expect(await addMessage(acme, aisha, id, { kind: "note", body: "Hi", withUploadLink: true })).toEqual({ ok: false, status: 400 });
     expect(await rows(acme)).toEqual(before);
   });
 

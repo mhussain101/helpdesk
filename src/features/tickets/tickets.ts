@@ -483,7 +483,7 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
 }
 
 /** What the composer sends (#87): a public reply with the status to set, and whether its email carries an upload link (#505), or an internal note, which has neither. */
-export type NewMessage = { kind: "reply"; body: string; status: string; withUploadLink?: boolean } | { kind: "note"; body: string; withUploadLink?: undefined };
+export type NewMessage = { kind: "reply"; body: string; status: string; withUploadLink?: boolean } | { kind: "note"; body: string; withUploadLink?: boolean };
 
 export type AddMessageResult =
   /** email: a public reply's, saved with it and now to be sent, or why it won't be. None for a note. */

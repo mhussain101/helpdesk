@@ -163,7 +163,9 @@ export async function addMessageAction(id: string, input: NewMessage, chosen: Ch
   const inWorkspace = await requireWorkspace();
   const { db, staff } = inWorkspace;
   const body = String(input.body);
-  const message: NewMessage = input.kind === "reply" ? { kind: "reply", body, status: input.status, withUploadLink: input.withUploadLink === true } : { kind: input.kind, body };
+  // A note's too, so that addMessage refuses it.
+  const withUploadLink = input.withUploadLink === true;
+  const message: NewMessage = input.kind === "reply" ? { kind: "reply", body, status: input.status, withUploadLink } : { kind: input.kind, body, withUploadLink };
   const result = await addMessage(db, { staffId: staff.id }, id, message, { files: filesFor(inWorkspace.workspace, chosen) });
   if (!result.ok) {
     if ("fileErrors" in result) return { fileErrors: result.fileErrors };
