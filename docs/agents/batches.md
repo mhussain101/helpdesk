@@ -150,6 +150,37 @@ Vercel puts the version live once `checks` passes on `main`, and the production 
 When starting on a new batch, read the Dependabot alerts
 (`gh api "repos/mhussain101/helpdesk/dependabot/alerts?state=open"`) and offer the owner a ticket PR for any there are.
 
+## Slack
+
+The Action also tells the owner in Slack what happened and the one thing to do next, in one channel. 🔴 means that they have to do something, and tags them;
+⚪ that they don't. The wording is the owner's (#559), in `scripts/batch/messages.mts`. Change it only if they ask.
+
+| About | It tells when |
+| --- | --- |
+| A ticket PR | it opened (⚪) · a high-risk one can be tested and merged (🔴) · it merged into the batch (⚪) · CI failed (⚪), and still does an hour later (🔴) · it has a conflict (🔴) |
+| A batch | it closed (⚪) · it can be merged (🔴) · its suite failed twice (⚪) · Claude's fix is high risk (🔴) · a ticket is taken out (⚪) · it is stuck (🔴) · it merged, with what to look at (🔴) |
+| The live site | its smoke test failed, or CI failed on `main` (🔴) |
+| Planning | a release's last spec closed (🔴) · an issue got the label `ready-for-human` (🔴) · a spec has had no tickets for an hour (🔴) |
+
+- **A new comment that calls the owner** (`tellOwner` in `tick.mts`) goes to Slack by itself, as its first sentence and a link. Give it a message of
+  its own if the owner has wording for it.
+- **"Next"** comes from the same rules as a new session's and `/implement`'s (`scripts/claude-hooks/ticket-rules.mts`).
+- **Once each.** What Slack was told is kept in one comment on the newest batch PR, "For the automation", and goes along to the next batch. Don't edit or
+  delete it: without it, Slack starts afresh and isn't told of what there is by then. What Slack didn't take is tried again on
+  each run, for as long as it is still so: what is over by then isn't sent.
+- **Nothing waits for it.** With Slack down, or `SLACK_WEBHOOK_URL` missing, the batches carry on.
+- GitHub doesn't say when a PR gets a conflict, so that can come half an hour late, as can "still fails" and what is about planning.
+
+Only the owner can set it up. None of these values is ever pasted into a chat:
+
+1. Open <https://api.slack.com/apps>, press "Create New App", then "From scratch". Name it "Helpdesk" and choose your workspace. Under "Incoming Webhooks", switch
+   it on, press "Add New Webhook to Workspace" and choose the channel. Copy the webhook's URL.
+2. Save it at <https://github.com/mhussain101/helpdesk/settings/secrets/actions/new>, with the name `SLACK_WEBHOOK_URL`.
+3. In Slack, open your own profile, press the three dots and "Copy member ID". Save it at
+   <https://github.com/mhussain101/helpdesk/settings/variables/actions/new>, with the name `SLACK_OWNER_ID`.
+4. In Slack, open the channel's notification settings and choose mentions only.
+5. Try it: `gh workflow run batch.yml -f slack_test=true` sends two messages, and the second tags you.
+
 ## By hand, if the Action can't
 
 - **Start**: `git switch -c <batch> --no-track origin/main`, where `<batch>` is `batch/<today>`, then `batch/<today>-2`…;

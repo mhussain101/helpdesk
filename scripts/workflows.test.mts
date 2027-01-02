@@ -32,8 +32,8 @@ describe("workflows on a public repository", () => {
     expect(condition(jobs("claude.yml")[0].job)).toContain("github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner &&");
   });
 
-  it("gives the board's token only to the step that moves a card, for an open issue given to the owner", () => {
-    expect(files.filter((file) => code(file).includes("BOARD_TOKEN"))).toEqual(["ticket-in-progress.yml"]);
+  it("gives the board's token only to the batch automation, and to the step that moves a card, for an open issue given to the owner", () => {
+    expect(files.filter((file) => code(file).includes("BOARD_TOKEN"))).toEqual(["batch.yml", "ticket-in-progress.yml"]);
     const [{ job }, ...others] = jobs("ticket-in-progress.yml");
     expect(others).toEqual([]);
     expect(condition(job)).toContain("github.event.assignee.login == github.repository_owner && github.event.issue.state == 'open'");
@@ -54,7 +54,24 @@ describe("workflows on a public repository", () => {
   });
 
   it("doesn't start the batch automation for a fork's PR", () => {
-    expect(condition(jobs("batch.yml")[0].job)).toBe("${{ github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository }}");
+    expect(condition(jobs("batch.yml")[0].job)).toBe("${{ !inputs.slack_test && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) }}");
+  });
+
+  it("gives Slack's webhook to no workflow that runs a PR's own code: only to the batch automation, which runs the batch's", () => {
+    expect(files.filter((file) => /SLACK_WEBHOOK_URL|secrets: inherit|toJSON\(secrets\)/.test(code(file)))).toEqual(["batch.yml"]);
+    expect(triggers("batch.yml")).not.toMatch(/^ {2}(pull_request\w*|push|issues|issue_comment):/m);
+    const [tick, test, ...others] = jobs("batch.yml");
+    expect(others).toEqual([]);
+    // What the "Find the open batch" step gives: a batch branch of this repository, or main.
+    expect(tick.job.match(/uses: actions\/checkout/g)).toHaveLength(1);
+    expect(tick.job).toContain("ref: ${{ steps.batch.outputs.branch }}");
+    expect(tick.job).toContain('(.isCrossRepository | not) and (.headRefName | startswith("batch/"))');
+    expect(condition(test.job)).toBe("${{ github.event_name == 'workflow_dispatch' && inputs.slack_test }}");
+    for (const { job } of [tick, test]) {
+      const given = job.split(/^ {6}- /m).filter((step) => step.includes("secrets."));
+      expect(given).toHaveLength(1);
+      expect(given[0]).toMatch(/^run: node scripts\/batch\/run\.mts (tick|slack-test)\n/);
+    }
   });
 
   it.each(files)("%s pins every action that isn't GitHub's own to one exact commit", (file) => {

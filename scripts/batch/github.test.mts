@@ -128,16 +128,42 @@ it("lists open issues without the PRs that GitHub counts among them", async () =
     "GET issues": [
       {
         number: 5, title: "A page", body: "Part of #39", labels: [{ name: "bug" }], parent_issue_url: "https://api.github.com/repos/o/r/issues/39",
-        issue_dependencies_summary: { blocked_by: 1, total_blocked_by: 2 },
+        issue_dependencies_summary: { blocked_by: 1, total_blocked_by: 2 }, sub_issues_summary: { total: 3 }, assignees: [{ login: "o" }],
+        html_url: "https://github.com/o/r/issues/5", author_association: "OWNER", user: { login: "o" },
       },
-      { number: 6, title: "Another", body: null, labels: [] },
+      { number: 6, title: "Another", body: null, labels: [], html_url: "", author_association: "NONE", user: { login: "someone" } },
       { number: 7, labels: [], pull_request: {} },
     ],
   });
   expect(await github.openIssues()).toEqual([
-    { number: 5, title: "A page", body: "Part of #39", labels: ["bug"], parent: 39, blockers: 2 },
-    { number: 6, title: "Another", body: "", labels: [], parent: null, blockers: 0 },
+    {
+      number: 5, title: "A page", body: "Part of #39", url: "https://github.com/o/r/issues/5", labels: ["bug"], parent: 39, blockers: 2, openBlockers: 1,
+      children: 3, assigned: true, ours: true,
+    },
+    { number: 6, title: "Another", body: "", url: "", labels: [], parent: null, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: false },
   ]);
+});
+
+it("knows an issue that our own bots opened as ours", async () => {
+  const by = (login: string) => ({ number: 1, labels: [], author_association: "NONE", user: { login } });
+  const { github } = answering({ "GET issues": [by("github-actions[bot]"), by("claude[bot]"), by("claude")] });
+  expect((await github.openIssues()).map(({ ours }) => ours)).toEqual([true, true, false]);
+});
+
+it("lists what was closed as done since a date: not what only changed since, nor what was given up", async () => {
+  const closed = (number: number, closed_at: string, more = {}) => ({ number, labels: [], closed_at, state_reason: "completed", ...more });
+  const { github, asked } = answering({ "GET issues": [
+    closed(1, "2027-01-02T00:00:00Z"), closed(2, "2026-12-01T00:00:00Z"), closed(3, "2027-01-02T00:00:00Z", { state_reason: "not_planned" }),
+    closed(4, "2027-01-02T00:00:00Z", { pull_request: {} }),
+  ] });
+  expect((await github.doneSince(new Date("2027-01-01T00:00:00Z"))).map(({ number }) => number)).toEqual([1]);
+  expect(asked[0].query).toMatchObject({ state: "closed", since: "2027-01-01T00:00:00.000Z" });
+});
+
+it("says of a PR's conflicts that GitHub hasn't worked them out, rather than that there are none", async () => {
+  const conflicts = async (mergeable: boolean | null) =>
+    (await answering({ "GET pulls/7": { number: 7, state: "open", labels: [], mergeable, head: { ref: "a", sha: "a", repo: { full_name: "o/r" } }, base: { ref: "b" } } }).github.pull(7)).conflicts;
+  expect([await conflicts(true), await conflicts(false), await conflicts(null)]).toEqual([false, true, null]);
 });
 
 it("lists the closed issues that still have a label, without the PRs", async () => {
@@ -284,7 +310,7 @@ describe("the workflows", () => {
 
   it("have the names that wake the batch", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
-    const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
+    const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml", "production-smoke.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
     expect(woken).toEqual(names);
   });
 

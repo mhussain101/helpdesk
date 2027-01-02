@@ -85,13 +85,14 @@ to the board itself: it tells the owner which tickets to move to Ready or Backlo
 
 ### The board's token
 
-The Action "Ticket in progress" needs the secret `BOARD_TOKEN`. Only the owner can make it, and again when it expires:
+The Action "Ticket in progress" needs the secret `BOARD_TOKEN`, and "Batch" reads with it which tickets are started, for Slack's "Next". Only the owner can make it, and again when it expires:
 
 1. Open <https://github.com/settings/tokens/new?scopes=project&description=Helpdesk%20board>. Only `project` is ticked: leave it so. Choose an
    expiry and press "Generate token". It has to be a classic token: fine-grained ones can't reach a person's own board.
 2. Save it at <https://github.com/mhussain101/helpdesk/settings/secrets/actions/new>, with the name `BOARD_TOKEN`. Never paste it into a chat.
 
-Without it, or once it has expired, the Action fails and cards started from a cloud session stay where they are. Nothing else stops.
+Without it, or once it has expired, the Action fails and cards started from a cloud session stay where they are. Slack's "Next" then goes by who is
+assigned and the open PRs. Nothing else stops.
 
 ## Pull requests as a triage surface
 
