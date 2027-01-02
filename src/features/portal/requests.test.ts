@@ -51,6 +51,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 /** A customer who signs up at this workspace, opens the emailed link, and is signed in there. */
@@ -609,7 +610,6 @@ describe("a reply on a request's page", () => {
     expect(staffMail.mails).toMatchObject([{ to: "priya@example.com", subject: `Tom Baker replied on #${lid.number}: Lid` }]);
     expect(staffMail.mails[0].text).toContain("Any news?");
     expect([by.mails.length, await acme.$count(outgoingEmail)]).toEqual([mails, recorded]);
-    vi.unstubAllEnvs();
   });
 
   it.each([
