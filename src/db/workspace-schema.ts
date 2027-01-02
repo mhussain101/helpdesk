@@ -553,7 +553,7 @@ export const uploadLink = pgTable("upload_link", {
   tokenHash: text("token_hash").notNull().unique(),
   madeAt: timestamp("made_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  /** When files were sent through it (#506), which it is good for once. */
+  /** When files were sent through it (#506), which it is good for once. Before madeAt: through the link it replaced. */
   usedAt: timestamp("used_at", { withTimezone: true }),
 });
 

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { customer, message, ticket, ticketFile } from "@/db/workspace-schema";
+import { customer, message, ticket, ticketFile, uploadLink } from "@/db/workspace-schema";
 import { rememberAddress, suspendCustomer } from "@/features/customers/customers";
 import { openPass, startUploads } from "@/features/files/public-uploads";
 import { storageUsed } from "@/features/files/storage-used";
@@ -156,6 +156,16 @@ describe("the link", () => {
     token = await link(after(DAY));
     expect(await send([video], after(DAY))).toMatchObject({ state: "sent" });
     expect(await fromTom()).toHaveLength(2);
+  });
+
+  // That version replaces a ticket's link without clearing when the one before it was used.
+  it("works once when the app's version before #506 made it, after a rollback, on a ticket whose last link was used", async () => {
+    await send([lid]);
+    token = await link(after(DAY));
+    await acme.update(uploadLink).set({ usedAt: MADE });
+    expect(await openUploadLink(acme, token, after(DAY))).not.toBeNull();
+    expect(await send([video], after(DAY))).toMatchObject({ state: "sent" });
+    expect(await openUploadLink(acme, token, after(DAY))).toBeNull();
   });
 
   it("gives one message when two send by it at once", async () => {

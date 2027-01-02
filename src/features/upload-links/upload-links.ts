@@ -2,7 +2,7 @@
 // page where whoever has it sends files for that one ticket, with no sign-in. This area owns the link's table and every rule about when one
 // works; the reply, its email and the page only call it. It takes one workspace's database, so a link works only at its own subdomain.
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { customer, ticket, uploadLink } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -35,6 +35,12 @@ export async function makeUploadLink(
   return { link: `${workspaceOrigin(workspace.slug, deployment())}/send-files?token=${token}`, until };
 }
 
+/**
+ * Nothing was sent by the link that is there now. A mark from before it was made is of the link it replaced: the app's version before #506,
+ * which a rollback brings back, doesn't clear it.
+ */
+const unused = or(isNull(uploadLink.usedAt), lt(uploadLink.usedAt, uploadLink.madeAt));
+
 /** The request that a link is for, and its customer, or null when the link doesn't work, or never existed: the only place that decides it. */
 export async function requestOf(db: Pick<WorkspaceDb, "select">, token: string, now: Date) {
   const [found] = await db
@@ -42,7 +48,7 @@ export async function requestOf(db: Pick<WorkspaceDb, "select">, token: string, 
     .from(uploadLink)
     .innerJoin(ticket, eq(uploadLink.ticketId, ticket.id))
     .innerJoin(customer, eq(ticket.customerId, customer.id))
-    .where(and(eq(uploadLink.tokenHash, hashOf(token)), isNull(uploadLink.usedAt), gt(uploadLink.expiresAt, now), isNull(ticket.deletedAt), isNull(customer.suspendedAt)));
+    .where(and(eq(uploadLink.tokenHash, hashOf(token)), unused, gt(uploadLink.expiresAt, now), isNull(ticket.deletedAt), isNull(customer.suspendedAt)));
   return found ?? null;
 }
 
@@ -57,6 +63,6 @@ export async function openUploadLink(db: Pick<WorkspaceDb, "select">, token: str
 
 /** Uses a link up, as it is good for one sending. False when a newer link has taken its place meanwhile. */
 export async function useUp(tx: Pick<WorkspaceDb, "update">, token: string, now: Date): Promise<boolean> {
-  const used = await tx.update(uploadLink).set({ usedAt: now }).where(and(eq(uploadLink.tokenHash, hashOf(token)), isNull(uploadLink.usedAt))).returning({ ticketId: uploadLink.ticketId });
+  const used = await tx.update(uploadLink).set({ usedAt: now }).where(and(eq(uploadLink.tokenHash, hashOf(token)), unused)).returning({ ticketId: uploadLink.ticketId });
   return used.length > 0;
 }
