@@ -4,6 +4,7 @@ import { cache } from "react";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { getCustomerAuth } from "./auth";
 import { signedInCustomer, signOut, waitingSignUp, type SignedInCustomer } from "./customer-logins";
+import { nextSignUpEmail, type NextSignUpEmail } from "./sign-up-emails";
 
 /** The browser's cookie while it waits for a sign-up's link. Only a random secret is in it. */
 export const WAITING_COOKIE = "portal_waiting";
@@ -14,10 +15,11 @@ export const customerHere = cache(async (): Promise<SignedInCustomer | null> => 
   return found && signedInCustomer({ db: found.db, auth: getCustomerAuth(found.db), headers: await headers() });
 });
 
-/** The sign-up that this browser waits on here, or null. */
-export async function waitingSignUpHere(): Promise<{ email: string } | null> {
+/** The sign-up that this browser waits on here, or null. next: when its email may be sent again. */
+export async function waitingSignUpHere(): Promise<{ email: string; next: NextSignUpEmail } | null> {
   const { db } = await requirePublicWorkspace();
-  return waitingSignUp(db, (await cookies()).get(WAITING_COOKIE)?.value);
+  const waiting = await waitingSignUp(db, (await cookies()).get(WAITING_COOKIE)?.value);
+  return waiting && { ...waiting, next: await nextSignUpEmail(db, waiting.email) };
 }
 
 /** Signs the customer out of this browser. A staff member signed in there too stays so. */

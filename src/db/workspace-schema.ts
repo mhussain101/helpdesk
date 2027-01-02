@@ -312,6 +312,23 @@ export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
+// When the sign-up page's emails went to each address in the last 24 hours (#486), whichever sign-up they were for. One that was asked for and
+// kept back (a suspended customer's, one past the day's 200) is here too, as the page mustn't tell. Kept by
+// features/customer-logins/sign-up-emails; the next such email deletes an address with none in the last 24 hours.
+export const customerSignUpEmails = pgTable("customer_sign_up_emails", {
+  /** In lower case. */
+  email: text("email").primaryKey(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull(),
+});
+
+// Limit per IP address on a customer's "Send the email again" (#486, ADR 0007): presses here from one IP address in its current hour, which
+// starts at its first. Kept by features/customer-logins/ip-limit; the next press here after a row's hour has passed deletes it.
+export const customerResendPressByIp = pgTable("customer_resend_press_by_ip", {
+  ip: text("ip").primaryKey(),
+  presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
 // The business's own addresses that forward to the built-in one (#203, "Support address" in CONTEXT.md). Kept by
 // features/settings/support-addresses, as is forwarding_test.
 export const supportAddress = pgTable("support_address", {

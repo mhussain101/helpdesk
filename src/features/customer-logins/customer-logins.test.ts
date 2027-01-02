@@ -120,7 +120,7 @@ describe("signing up", () => {
     const [before, counted] = [by.tries.length, await acme.$count(outgoingEmail)];
     for (const email of ["tom@example.com", "sue@example.com", "sample.customer@example.com"]) {
       const result = await signedUp({ email });
-      expect(result).toEqual({ ok: true, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
+      expect(result).toEqual({ ok: true, signUpId: expect.any(String), emailDue: true, waiting: expect.any(String), mail: null, token: null });
       expect(await waitingSignUp(acme, result.waiting)).toEqual({ email });
     }
     expect(by.tries).toHaveLength(before);
@@ -180,7 +180,7 @@ describe("the limit of 200 emails a day about customers' logins", () => {
     for (const ms of [0, MIDNIGHT - 1]) {
       at(ms);
       const past = await signedUp({ email: "ann@example.com" });
-      expect(past).toEqual({ ok: true, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
+      expect(past).toEqual({ ok: true, signUpId: expect.any(String), emailDue: true, waiting: expect.any(String), mail: null, token: null });
       expect(await waitingSignUp(acme, past.waiting)).toEqual({ email: "ann@example.com" });
     }
     expect(await acme.$count(outgoingEmail)).toBe(200);

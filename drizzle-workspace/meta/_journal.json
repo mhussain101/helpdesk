@@ -288,6 +288,13 @@
       "when": 1798859555174,
       "tag": "0040_handy_forge",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798862011477,
+      "tag": "0041_glossy_firelord",
+      "breakpoints": true
     }
   ]
 }

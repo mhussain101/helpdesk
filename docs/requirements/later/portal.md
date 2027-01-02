@@ -145,10 +145,14 @@ from and what it replaced: `docs/requirements/archive/`.
   (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
   it the pages look the same and nothing is sent. Per address the staff limits: 3 emails from the sign-up page in 24
   hours (confirm emails, and "You already have a login", below), after which "Check your email" says so as the staff
-  page does ("Wording", below), for any address alike; and one reset a minute. [owner, 1 Jan 2027, #168, #458]
+  page does ("Wording", below), for any address alike; and one reset a minute. [owner, 1 Jan 2027, #168, #458] An email
+  that was asked for and kept back counts as one that went, here and per IP address (below), so that nothing tells. [#486,
+  decision 486.1]
 - **"Send the email again" per IP address**: the staff page's limit (`sign-in.md`, "Verifying the email, and the holding
   page"), 5 presses an hour that would send an email, counted for each workspace by itself, then "That's too many tries
-  for now. Try again in an hour." [owner, 1 Jan 2027, #458]
+  for now. Try again in an hour." [owner, 1 Jan 2027, #458] The minute between two emails is the address's, whichever
+  sign-up they were for; a new sign-up waits for none [#486, decision 486.4]. The browser then waits for the link for 24
+  hours more [#486, decision 486.3]. If the new email can't go, the last link still works [#486, decision 486.2].
 - **A suspended customer is never emailed about their login** either: the 3b rule has no exception
   (`web-form-and-held.md`, "Suspending"). The pages look the same to them and nothing is sent. One who has a login still
   signs in with the password they have. [owner, 1 Jan 2027, #458] Nor is the sample customer, whose address gets no mail
