@@ -4,13 +4,13 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
 import { emailCount } from "@/db/workspace-schema";
-import { signUpOwner } from "@/features/auth/sign-up";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/open-ticket";
 import { acme, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { repliedTicket } from "@/test/replied-ticket";
+import { signedUpOwner } from "@/test/workspaces";
 import { handleCall } from "./handle-call";
 
 const from = "acme@mail.chatnow.help";
@@ -30,8 +30,7 @@ describe("an email of ours that couldn't be delivered", () => {
   const undelivered = async (serviceId: string, sender: string, failed: string[]) => (await handleCall({ main, workspaces, regionDbs, store: by.store }, { state: "undelivered", email: { serviceId, from: sender, failed } })).bounced;
   /** Someone's sign-up, whose verification email the mail service took as "service-1". */
   async function signingUp() {
-    const values = { email: "olu@olus.example", password: "correct-horse-1", workspaceName: "Olu's", workspaceAddress: "olus", timezone: "Europe/London", dataRegion: "eu" };
-    expect(await signUpOwner({ regionDbs, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, values)).toMatchObject({ ok: true });
+    await signedUpOwner({ regionDbs, main, chat: testChatNowMail(regionDbs, { through: by.mailer }) }, { email: "olu@olus.example" });
     return async () => (await (await regionDbs("eu")).select({ at: unfinishedSignUp.emailBouncedAt }).from(unfinishedSignUp))[0].at;
   }
 

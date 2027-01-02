@@ -21,12 +21,12 @@ import { deleteTicket, restoreTicket } from "@/features/tickets/deleted-tickets"
 import { createTicket } from "@/features/tickets/new-ticket";
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { ACME } from "@/test/acme";
 import { testBrowser, type TestBrowser } from "@/test/browser";
 import { testSender } from "@/test/customer-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
-import { makeWorkspace, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { makeWorkspace, signedUpOwner, signUpValues, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { cleanUpRegions, runDailyCleanup } from "./daily-cleanup";
@@ -41,6 +41,7 @@ let db: RegionDb;
 let main: MainDb;
 let eu: MemoryServer;
 let workspaces: WorkspaceDirectory;
+let chat: TestChatNowMail;
 let chatNow: ChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
@@ -62,7 +63,8 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = dbs);
   eu = dbs.servers.eu;
   db = await regionDbs("eu");
-  ({ chatNow } = testChatNowMail(regionDbs));
+  chat = testChatNowMail(regionDbs);
+  ({ chatNow } = chat);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -70,9 +72,8 @@ const password = "correct-horse-1";
 const deps = () => ({ db, region: "eu", chatNow });
 
 async function signUp(email: string, workspaceAddress: string) {
-  const result = await signUpOwner({ regionDbs, main, chatNow }, { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
-  if (!result.ok) throw new Error(`sign-up failed: ${JSON.stringify(result.fieldErrors)}`);
-  return { ...result, signUpId: result.workspaceId };
+  const { workspaceId: signUpId } = await signedUpOwner({ regionDbs, main, chat }, { email, workspaceAddress });
+  return { signUpId };
 }
 
 const newOwner = (email: string, workspaceAddress: string) =>
@@ -80,14 +81,7 @@ const newOwner = (email: string, workspaceAddress: string) =>
 
 /** Whether a new sign-up can take this workspace address. */
 async function addressIsFree(workspaceAddress: string): Promise<boolean> {
-  const result = await signUpOwner({ regionDbs, main, chatNow }, {
-    email: `new-${workspaceAddress}@example.com`,
-    password,
-    workspaceName: "New",
-    workspaceAddress,
-    timezone: "Europe/London",
-    dataRegion: "eu",
-  });
+  const result = await signUpOwner({ regionDbs, main, chatNow }, signUpValues({ email: `new-${workspaceAddress}@example.com`, workspaceAddress }));
   return result.ok;
 }
 

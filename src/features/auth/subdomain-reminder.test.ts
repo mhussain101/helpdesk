@@ -12,11 +12,10 @@ import type { WorkspaceDirectory } from "@/db/workspaces";
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { verifiedOwner } from "@/test/workspaces";
+import { signedUpOwner, verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
 import { runDailyCleanup } from "./daily-cleanup";
 import { getResendStatus } from "./verification-email";
-import { signUpOwner } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 
 let regionDbs: RegionDbs;
@@ -51,18 +50,9 @@ afterEach(() => {
 const HOME = "203.0.113.7";
 const OTHER = "198.51.100.20";
 
-const emailsTo = (to: string) => chat.mails.filter((m) => m.to === to);
-const reminderTo = (to: string) => emailsTo(to).find((m) => m.subject === "Your helpdesk's address")!;
+const emailsTo = (to: string) => chat.mailsTo(to);
+const reminderTo = (to: string) => chat.mailsTo(to, "Your helpdesk's address")[0];
 const emailCount = () => chat.mails.length;
-
-async function signUp(email: string, subdomain: string) {
-  const result = await signUpOwner(
-    { regionDbs, main, chatNow },
-    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
-  );
-  if (!result.ok) throw new Error("sign-up failed");
-  return result;
-}
 
 const owner = (email = "priya@example.com", subdomain = "acme") =>
   verifiedOwner({ regionDbs, main, workspaces, chat }, { email, workspaceAddress: subdomain });
@@ -105,7 +95,7 @@ describe("a verified staff login", () => {
 });
 
 describe("an email with logins at several helpdesks (#217)", () => {
-  const several = (to: string) => emailsTo(to).filter((m) => m.subject === "Your helpdesks' addresses");
+  const several = (to: string) => chat.mailsTo(to, "Your helpdesks' addresses");
 
   it("gets one email naming each, A to Z, with its address and its own sign-in link", async () => {
     await owner("priya@example.com", "bolt");
@@ -113,7 +103,7 @@ describe("an email with logins at several helpdesks (#217)", () => {
     await owner("priya@example.com", "acme");
     at(4 * MINUTE);
     await owner("sam@example.com", "someone-elses");
-    await signUp("priya@example.com", "aardvark"); // unfinished: not a login, so not named or counted
+    await signedUpOwner({ regionDbs, main, chat }, { email: "priya@example.com", workspaceAddress: "aardvark" }); // unfinished: not a login, so not named or counted
     const before = emailCount();
     expect(await remind("priya@example.com")).toEqual(SENT);
     expect(emailCount()).toBe(before + 1);
@@ -176,7 +166,7 @@ describe("the same answer, and no email,", () => {
   });
 
   it("for an unfinished sign-up's email", async () => {
-    await signUp("priya@example.com", "acme");
+    await signedUpOwner({ regionDbs, main, chat }, { email: "priya@example.com", workspaceAddress: "acme" });
     at(MINUTE);
     expect(await remind("priya@example.com")).toEqual(SENT);
     expect(emailsTo("priya@example.com")).toHaveLength(1); // only the sign-up's own email

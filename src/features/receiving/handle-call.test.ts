@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { unfinishedSignUp } from "@/db/schema";
 import { outgoingEmail } from "@/db/workspace-schema";
-import { signUpOwner } from "@/features/auth/sign-up";
 import { getTicket } from "@/features/tickets/open-ticket";
 import { readWebhook, type WebhookCall } from "@/lib/mail-service";
 import { acme, cleanAcme, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
@@ -12,7 +11,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { testSender } from "@/test/customer-emails";
 import { testFileStore } from "@/test/files";
 import { repliedTicket } from "@/test/replied-ticket";
-import { moveTo } from "@/test/workspaces";
+import { moveTo, signedUpOwner } from "@/test/workspaces";
 import { handleCall } from "./handle-call";
 import { bouncedReply, bouncedSignUps, deliveredReply } from "./test-notices";
 
@@ -70,8 +69,7 @@ it("a reply that was delivered", async () => {
 
 it("a sign-up email that bounced", async () => {
   const uk = await regionDbs("uk");
-  const values = { email: "olu@olus.example", password: "correct-horse-1", workspaceName: "Olu's", workspaceAddress: "olus", timezone: "Europe/London", dataRegion: "uk" };
-  expect(await signUpOwner({ regionDbs, main, chatNow: testChatNowMail(regionDbs, { serviceId: () => ID }).chatNow }, values)).toMatchObject({ ok: true });
+  await signedUpOwner({ regionDbs, main, chat: testChatNowMail(regionDbs, { serviceId: () => ID }) }, { email: "olu@olus.example", dataRegion: "uk" });
   const outcomes = [];
   for (const says of [async () => (await bouncedSignUps(regionDbs, " Olu@Olus.example "))[0], () => amazonSays(bounced({ from: "ChatNow <accounts@chatnow.help>", failed: ["olu@olus.example"] }))]) {
     await uk.update(unfinishedSignUp).set({ emailBouncedAt: null });

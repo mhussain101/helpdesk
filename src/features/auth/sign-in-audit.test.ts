@@ -8,11 +8,10 @@ import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { signedUpOwner, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { signIn as signInAt } from "./sign-in";
 import { recentSignIns, signInTime } from "./sign-in-audit";
-import { signUpOwner } from "./sign-up";
 import { takeHandover } from "./handover";
 import { verifyLink } from "./verification";
 
@@ -161,8 +160,7 @@ describe("a password reset", () => {
 
     at(10 * MINUTE);
     await requestPasswordReset({ workspace: { auth, db: own } }, { email });
-    const mail = chat.mails.filter((m) => m.subject === "Reset your password").at(-1)!;
-    const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+    const { token } = chat.resetLinkTo(email);
     at(12 * MINUTE);
     const result = await resetPassword({ auth, db: own, headers: browserAt("192.0.2.50", FIREFOX_WINDOWS) }, { token, password: "brand-new-horse-2" });
     expect(result).toMatchObject({ ok: true });
@@ -184,17 +182,11 @@ describe("a password reset", () => {
 
 describe("the verification link", () => {
   it("writes Signed in when it signs in the browser that signed up, with that browser's IP address", async () => {
-    const result = await signUpOwner(
-      { regionDbs, main, chatNow: chat.chatNow },
-      { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
-    );
-    if (!result.ok) throw new Error("sign-up failed");
-    const mail = chat.mails.at(-1)!;
-    const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+    const result = await signedUpOwner({ regionDbs, main, chat }, { email });
     at(3 * MINUTE);
     const verified = await verifyLink(
       { regionDbs, main, workspaces, headers: browserAt("203.0.113.7") },
-      { region: "eu", token, cookie: result.pendingCookie },
+      { ...result.link, cookie: result.pendingCookie },
     );
     expect(verified.status).toBe("hand-over");
     // The session opens at the subdomain, through the hand-over (#78).
