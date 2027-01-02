@@ -47,20 +47,14 @@ export async function verifiedOwner(
   { regionDbs, main, workspaces, mailer }: { regionDbs: RegionDbs; main: MainDb; workspaces: WorkspaceDirectory; mailer: Mailer },
   { email, ...values }: { email: string } & Partial<SignUpInput>,
 ): Promise<VerifiedOwner> {
-  let link: string | undefined;
-  const reading: Mailer = {
-    send(mail) {
-      link = mail.text.match(/\S+\/verify-email\?\S+/)?.[0] ?? link;
-      return mailer.send(mail);
-    },
-  };
+  const signingUp = testChatNowMail(regionDbs, { through: mailer });
   const signedUp = await signUpOwner(
-    { regionDbs, main, mailer: reading },
+    { regionDbs, main, chatNow: signingUp.chatNow },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: email.split("@")[0], timezone: "Europe/London", dataRegion: DEFAULT_REGION, ...values },
   );
   if (!signedUp.ok) throw new Error(`Sign-up refused: ${JSON.stringify(signedUp.fieldErrors)}`);
-  if (!link) throw new Error("No verification email.");
-  const verified = await verifyLink({ regionDbs, main, workspaces }, linkIn(link));
+  if (signingUp.mails.length === 0) throw new Error("No verification email.");
+  const verified = await verifyLink({ regionDbs, main, workspaces }, linkIn(signingUp.mails[0].text));
   if (verified.status !== "verified") throw new Error(`Not verified: ${verified.status}`);
   const { workspaceId, workspaceSlug: subdomain } = signedUp;
   const db = await workspaces.open(workspaceId);

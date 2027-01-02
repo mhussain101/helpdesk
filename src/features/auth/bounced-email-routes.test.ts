@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { POST as testSend } from "@/app/test-email/route";
 import { amazonCall, amazonEnv, amazonNetwork, bounced, bounceTopicIn } from "@/test/amazon";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
@@ -22,7 +23,7 @@ beforeEach(async () => {
   const { main, regionDbs } = dbs;
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
   const result = await signUpOwner(
-    { regionDbs, main, mailer: { send: async () => ({ id: "sent-1" }) } },
+    { regionDbs, main, chatNow: testChatNowMail(regionDbs).chatNow },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "uk" },
   );
   if (!result.ok) throw new Error("sign-up failed");
@@ -45,7 +46,7 @@ describe("the webhook", () => {
   };
 
   it("records a bounce that Resend tells of", async () => {
-    expect((await resend("sent-1")).status).toBe(200);
+    expect((await resend("service-1")).status).toBe(200);
     expect(await isBounced()).toBe(true);
   });
 
@@ -61,7 +62,7 @@ describe("the webhook", () => {
   ])("records one that Amazon tells of, for good or not (%s)", async (type, subType) => {
     for (const [name, value] of Object.entries(amazonEnv)) vi.stubEnv(name, value);
     vi.stubGlobal("fetch", amazonNetwork("").options.fetch);
-    const call = amazonCall(bounced({ id: "sent-1", from: FROM, failed: [email], type, subType }), { values: { TopicArn: bounceTopicIn("uk") } });
+    const call = amazonCall(bounced({ id: "service-1", from: FROM, failed: [email], type, subType }), { values: { TopicArn: bounceTopicIn("uk") } });
     expect((await webhook(call)).status).toBe(200);
     expect(await isBounced()).toBe(true);
   });

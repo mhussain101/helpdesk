@@ -4,12 +4,16 @@
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import { sentStaffEmail } from "@/db/schema";
+import { emailCount } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { countSend } from "@/features/web-form/ip-limit";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { REGIONS, type Region } from "@/lib/regions";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -36,6 +40,7 @@ let regionDbs: RegionDbs;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let mails: Mail[];
+let chatNow: ChatNowMail;
 const mailer: Mailer = {
   async send(mail) {
     mails.push(mail);
@@ -54,12 +59,14 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", "");
   mails = [];
   ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk", "us"] }));
+  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
 });
 afterEach(() => {
   const added = REGIONS.indexOf(third);
   if (added >= 0) REGIONS.splice(added, 1);
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const email = "priya@example.com";
@@ -70,7 +77,7 @@ const from = (ip: string) => new Headers({ "x-forwarded-for": ip });
 
 async function signUp(dataRegion: string, subdomain = `acme-${dataRegion}`, as = email) {
   const made = await signUpOwner(
-    { regionDbs, main, mailer },
+    { regionDbs, main, chatNow },
     { email: as, password, workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion },
   );
   if (!made.ok) throw new Error(`Sign-up refused: ${JSON.stringify(made.fieldErrors)}`);
@@ -81,7 +88,7 @@ const open = (link: URL, cookie?: string) =>
   verifyLink({ regionDbs, main, workspaces }, { region: link.searchParams.get("region"), token: link.searchParams.get("token") ?? "", cookie });
 const owner = (dataRegion: string, subdomain: string, as = email) =>
   verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: as, password, workspaceAddress: subdomain, dataRegion });
-const remind = (ip: string | null = null) => sendSubdomainReminder({ regionDbs, main, mailer, ip }, { email });
+const remind = (ip: string | null = null) => sendSubdomainReminder({ regionDbs, main, chatNow, ip }, { email });
 
 /** The tables of a region database that name this text, whichever tables it really has. */
 async function tablesNaming(db: RegionDb, text: string): Promise<string[]> {
@@ -229,7 +236,38 @@ describe("\"Forgot your subdomain?\"", () => {
   it("still sends the other regions' reminders when one region's database can't be reached", async () => {
     await owner("uk", "acme");
     const lost: RegionDbs = (region) => (region === "eu" ? Promise.reject(new Error("eu is down")) : regionDbs(region));
-    await expect(sendSubdomainReminder({ regionDbs: lost, main, mailer }, { email })).rejects.toThrow("eu is down");
+    await expect(sendSubdomainReminder({ regionDbs: lost, main, chatNow }, { email })).rejects.toThrow("eu is down");
+    expect(reminders()).toEqual([{ region: "uk", names: ["acme"] }]);
+  });
+
+  it("tries each region's three times under a key of its own, and leaves it out of the workspace's count and the records for a bounce (#464)", async () => {
+    const { db: acme } = await owner("uk", "acme");
+    await owner("eu", "nordwind");
+    const by = testChatNowMail(regionDbs);
+    by.failNext(2);
+    expect(await sendSubdomainReminder({ regionDbs, main, chatNow: by.chatNow }, { email })).toEqual({ ok: true });
+    expect(by.tries).toHaveLength(4);
+    expect(by.mails.map((mail) => mail.region).sort()).toEqual(["eu", "uk"]);
+    for (const mail of by.mails) expect(mail.headers).toEqual({ "Auto-Submitted": "auto-generated" });
+    const keysOf = (region: string) => [...new Set(by.tries.filter((mail) => mail.region === region).map((mail) => mail.idempotencyKey!))];
+    const keys = [...keysOf("eu"), ...keysOf("uk")];
+    expect(new Set(keys).size).toBe(2);
+    expect(keys).toHaveLength(2);
+    for (const key of keys) expect(key).not.toContain("@");
+    expect(await acme.$count(emailCount)).toBe(0);
+    for (const region of ["eu", "uk"]) expect(await (await regionDbs(region)).$count(sentStaffEmail)).toBe(0);
+  });
+
+  it("still sends the other regions' when one region's can't be sent, and then says that something went wrong, with no address (#464)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await owner("uk", "acme");
+    await owner("eu", "nordwind");
+    const euIsDown: Mailer = { send: (mail) => (mail.region === "eu" ? Promise.reject(new Error(`down for ${mail.to}`)) : mailer.send(mail)) };
+    const by = testChatNowMail(regionDbs, { through: euIsDown });
+    const asked = sendSubdomainReminder({ regionDbs, main, chatNow: by.chatNow }, { email });
+    await expect(asked).rejects.toThrow("eu");
+    await expect(asked).rejects.not.toThrow("@");
+    expect(by.tries.filter((mail) => mail.region === "eu")).toHaveLength(3);
     expect(reminders()).toEqual([{ region: "uk", names: ["acme"] }]);
   });
 });
@@ -254,7 +292,7 @@ describe("a limit for each IP address", () => {
   it("counts the holding page's presses across a region's sign-ups and not another's", async () => {
     const press = async (region: string, name: string) => {
       const { workspaceId } = await signUp(region, name, `${name}@example.com`);
-      return changeEmail({ db: await regionDbs(region), region, mailer, ip: IP }, workspaceId, { email: `${name}-new@example.com` });
+      return changeEmail({ db: await regionDbs(region), region, chatNow, ip: IP }, workspaceId, { email: `${name}-new@example.com` });
     };
     for (const name of ["a-one", "b-two", "c-three", "d-four", "e-five"]) expect(await press("uk", name)).toMatchObject({ ok: true });
     expect(await press("uk", "f-six")).toEqual({ ok: false, reason: "too-many" });
@@ -279,7 +317,7 @@ describe("a limit for each IP address", () => {
 
 it("an address's emails are counted in each region: 3 a day in one leave it 3 in the other", async () => {
   const { workspaceId } = await signUp("uk");
-  const resend = async (region: string, id: string) => resendFromHoldingPage({ db: await regionDbs(region), region, mailer }, id);
+  const resend = async (region: string, id: string) => resendFromHoldingPage({ db: await regionDbs(region), region, chatNow }, id);
   for (const minutes of [2, 4]) {
     at(minutes * MINUTE);
     expect(await resend("uk", workspaceId)).toMatchObject({ status: "sent" });
@@ -314,7 +352,7 @@ describe("the daily job", () => {
       await owner(region, `kept-${region}`, "sam@example.com");
       await signUp(region);
     }
-    await sendSubdomainReminder({ regionDbs, main, mailer }, { email: "sam@example.com" });
+    await sendSubdomainReminder({ regionDbs, main, chatNow }, { email: "sam@example.com" });
     at(7 * DAY);
     expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 2, failedRegions: 0, failedWorkspaces: 0 });
     for (const region of ["eu", "uk"]) {

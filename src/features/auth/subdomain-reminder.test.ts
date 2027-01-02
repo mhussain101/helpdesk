@@ -12,8 +12,10 @@ import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { subdomainReminderSent } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -28,6 +30,7 @@ let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
+let chatNow: ChatNowMail;
 let emailDir: string;
 
 const start = new Date("2026-12-22T09:00:00Z");
@@ -44,6 +47,7 @@ beforeEach(async () => {
   db = await regionDbs("eu");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
+  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -59,7 +63,7 @@ const emailCount = async () => (await readCapturedEmails(emailDir)).length;
 
 async function signUp(email: string, subdomain: string) {
   const result = await signUpOwner(
-    { regionDbs, main, mailer },
+    { regionDbs, main, chatNow },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
@@ -69,7 +73,7 @@ async function signUp(email: string, subdomain: string) {
 const owner = (email = "priya@example.com", subdomain = "acme") =>
   verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, workspaceAddress: subdomain });
 
-const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ regionDbs, main, mailer, ip }, { email });
+const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ regionDbs, main, chatNow, ip }, { email });
 const SENT = { ok: true };
 const TOO_MANY = { ok: false, reason: "too-many" };
 

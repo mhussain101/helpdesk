@@ -2,11 +2,11 @@
 import { z } from "zod";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { hold, isFree, letGo } from "@/db/workspace-list";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { createLeakedPasswords, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isRegion } from "@/lib/regions";
 import { loginEmail } from "./login-email";
 import { leakedPasswordError, newPassword } from "./password-rule";
-import type { Mailer } from "@/lib/mailer";
 import { makeSignUp, rememberBrowser, sendVerificationEmail } from "./unfinished-sign-ups";
 import { claimEmailSend } from "./verification-email";
 import { TAKEN, checkAddress } from "./workspace-address";
@@ -54,9 +54,9 @@ export async function signUpOwner(
   {
     regionDbs,
     main,
-    mailer,
+    chatNow,
     leakedPasswords = createLeakedPasswords(),
-  }: { regionDbs: RegionDbs; main: MainDb; mailer: Mailer; leakedPasswords?: LeakedPasswords },
+  }: { regionDbs: RegionDbs; main: MainDb; chatNow: ChatNowMail; leakedPasswords?: LeakedPasswords },
   raw: SignUpInput,
 ): Promise<SignUpResult> {
   const parsed = signUpInput.safeParse(raw);
@@ -90,7 +90,7 @@ export async function signUpOwner(
   }
 
   // An address that has had its 3 emails today gets no more: the holding page says so.
-  if ((await claimEmailSend(db, email, { wait: false })).status === "sent") await sendVerificationEmail({ db, region, mailer }, { id, email });
+  if ((await claimEmailSend(db, email, { wait: false })).status === "sent") await sendVerificationEmail({ db, region, chatNow }, { id, email });
   return { ok: true, email, workspaceId: id, workspaceSlug: workspaceAddress, pendingCookie: await rememberBrowser({ db, region }, id) };
 }
 

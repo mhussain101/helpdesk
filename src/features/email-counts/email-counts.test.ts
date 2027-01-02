@@ -178,7 +178,7 @@ describe("sent to staff", () => {
 
   it("Forgot your subdomain? is in no workspace's count", async () => {
     const { db } = await verifiedOwner({ regionDbs, main, workspaces, mailer: by.mailer }, { email: "ivy@ivys.example" });
-    await sendSubdomainReminder({ regionDbs, main, mailer: by.mailer }, { email: "ivy@ivys.example" });
+    await sendSubdomainReminder({ regionDbs, main, chatNow: newsBy().chatNow }, { email: "ivy@ivys.example" });
     expect(by.mails).toHaveLength(2);
     expect(await counts(db)).toEqual({});
   });

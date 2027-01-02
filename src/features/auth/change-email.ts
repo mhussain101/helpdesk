@@ -6,7 +6,7 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { RegionDb } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
-import type { Mailer } from "@/lib/mailer";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { holdingPagePresses } from "./holding-page-ip-limit";
 import { signUpInput } from "./sign-up";
 import { findSignUp, sendVerificationEmail, type UnfinishedSignUp } from "./unfinished-sign-ups";
@@ -16,7 +16,7 @@ export const EMAIL_CHANGES_ALLOWED = 3;
 export const SAME_ADDRESS = "This is the address we already have. Change it, or go back and send the email again.";
 
 /** db: the database of the sign-up's data region (region). ip: the client's IP address, for the per-IP limit (#45). Null if unknown: then the limit doesn't apply. */
-type Deps = { db: RegionDb; region: string; mailer: Mailer; ip?: string | null };
+type Deps = { db: RegionDb; region: string; chatNow: ChatNowMail; ip?: string | null };
 
 const ipBlocked = (deps: Deps) => (deps.ip ? holdingPagePresses.isUsedUp(deps.db, deps.ip, new Date()) : Promise.resolve(false));
 const countPress = async (deps: Deps) => {

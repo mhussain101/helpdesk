@@ -1,7 +1,6 @@
 // The one list of data regions (#213, baseline §1m): what each entry decides, that a new entry is all a new region
 // needs, and that no other source file names one.
 import { cpSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createElement } from "react";
@@ -14,10 +13,9 @@ import { unfinishedSignUp } from "@/db/schema";
 import { serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
-import { readCapturedEmails } from "./captured-emails";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { linkIn } from "@/test/workspaces";
-import { fileMailer } from "./mailer";
 import { isRegion, REGIONS, regionLabel, suggestedRegion, type Region } from "./regions";
 
 // The form is only drawn here, never submitted: its actions need a running Next.js server.
@@ -98,16 +96,14 @@ describe("a third region added to the list", () => {
     });
 
     const cwd = mkdtempSync(path.join(tmpdir(), "regions-"));
-    const emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
     const { main, regionDbs, workspaces } = await testDatabases({ servers: serversFromEnv({}, cwd) });
-    const mailer = fileMailer(emailDir);
+    const by = testChatNowMail(regionDbs);
     const result = await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow: by.chatNow },
       { email: "sam@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "America/New_York", dataRegion: "us" },
     );
     if (!result.ok) throw new Error("sign-up failed");
-    const [mail] = await readCapturedEmails(emailDir);
-    await verifyLink({ regionDbs, main, workspaces }, { ...linkIn(mail.text), cookie: result.pendingCookie });
+    await verifyLink({ regionDbs, main, workspaces }, { ...linkIn(by.mails[0].text), cookie: result.pendingCookie });
 
     const [made] = await list.workspaces(main);
     expect(made.region).toBe("us");

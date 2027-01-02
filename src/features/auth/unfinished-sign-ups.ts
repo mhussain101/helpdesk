@@ -4,13 +4,13 @@
 // ./daily-cleanup.
 // It is kept in the region database of the data region picked (#219), and nowhere else. So its link and its browsers'
 // cookies name that region; one that names none, or one that isn't on the list, finds nothing.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { RegionDb, RegionDbs } from "@/db/client";
 import { signingUpBrowser, unfinishedSignUp } from "@/db/schema";
+import type { ChatNowEmail, ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { deployment } from "@/features/tenancy/site";
-import type { Mail, Mailer } from "@/lib/mailer";
 import { isRegion } from "@/lib/regions";
 import { supportEmail } from "./support-email";
 
@@ -103,31 +103,31 @@ export const signUpIdIn = (token: string) => token.split(".")[0];
 export const linkWorks = (signUp: UnfinishedSignUp, token: string) =>
   signUp.linkHash === hashToken(token) && signUp.linkExpiresAt !== null && signUp.linkExpiresAt > new Date();
 
-/** Emails the sign-up a new link, which becomes the only one that works. Its caller has claimed the send (./verification-email). */
+/**
+ * Emails the sign-up a new link, which becomes the only one that works once the email has gone. If it can't go, the sign-up
+ * stands, and so does its last link: "Send the email again" is on the holding page. Its caller has claimed the send
+ * (./verification-email).
+ */
 export async function sendVerificationEmail(
-  { db, region, mailer }: { db: RegionDb; region: string; mailer: Mailer },
+  { db, region, chatNow }: { db: RegionDb; region: string; chatNow: ChatNowMail },
   { id, email }: Pick<UnfinishedSignUp, "id" | "email">,
 ): Promise<void> {
   const token = `${id}.${randomBytes(32).toString("base64url")}`;
   const linkExpiresAt = new Date(Date.now() + VERIFICATION_LINK_MS);
-  let serviceId: string | null;
-  try {
-    const link = `${deployment().rootUrl}/verify-email?region=${region}&token=${encodeURIComponent(token)}`;
-    ({ id: serviceId } = await mailer.send({ ...verificationEmail(email, link), region }));
-  } catch (error) {
-    // The sign-up stands, and so does its last link: "Send the email again" is on the holding page.
-    console.error("Verification email not sent for sign-up:", id, String(error));
-    return;
-  }
+  const link = `${deployment().rootUrl}/verify-email?region=${region}&token=${encodeURIComponent(token)}`;
+  const [answer] = await chatNow.send([
+    { ...verificationEmail(email, link), kind: "account", key: `confirm-email/${randomUUID()}`, whose: { noWorkspaceIn: region } },
+  ]);
+  if (!answer.taken) return;
   // Not if its address changed meanwhile: this link went to the old one.
   await db
     .update(unfinishedSignUp)
-    .set({ linkHash: hashToken(token), linkExpiresAt, emailServiceId: serviceId, emailBouncedAt: null })
+    .set({ linkHash: hashToken(token), linkExpiresAt, emailServiceId: answer.serviceId, emailBouncedAt: null })
     .where(and(eq(unfinishedSignUp.id, id), eq(unfinishedSignUp.email, email)));
 }
 
 // Apple refused a shorter version, which was little more than its link (#274): test any new wording on a real iCloud inbox.
-function verificationEmail(to: string, link: string): Omit<Mail, "region"> {
+function verificationEmail(to: string, link: string): Pick<ChatNowEmail, "to" | "subject" | "text" | "html"> {
   const why =
     "Thanks for signing up to ChatNow, the shared inbox for your team's customer emails. " +
     "Before we open your helpdesk, we need to know that this email address is yours.";

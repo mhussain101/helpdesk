@@ -71,7 +71,7 @@ Read this before changing the database, sign-in, workspaces or files.
   A new kind of email calls it too, never inside a transaction. One that ChatNow itself sends, from its own address, doesn't: it goes through ChatNow email.
 - `src/features/chatnow-email/chatnow-email.ts`: ChatNow email, which sends what ChatNow itself sends: to staff about a ticket, about an account, or a forwarding
   test. It does the tries, the "automatic" mark, the count and the record for a bounce. The app's is `liveChatNowMail()` (`live.ts`); tests use
-  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Ticket news, the forwarding test, "subdomain changed", the own-domain emails to the owner, "account locked" and "reset your password" go through it.
-  Sign-up's emails and the subdomain reminder still take a mailer until they move (#457); a new email doesn't.
+  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Every email of ChatNow's own goes through it. "Confirm your email" and the subdomain
+  reminder belong to no workspace: they go from a data region, and are neither counted nor remembered for a bounce.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

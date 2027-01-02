@@ -54,7 +54,7 @@ describe("an email of ours that couldn't be delivered", () => {
   /** Someone's sign-up, whose verification email the mail service took as "service-1". */
   async function signingUp() {
     const values = { email: "olu@olus.example", password: "correct-horse-1", workspaceName: "Olu's", workspaceAddress: "olus", timezone: "Europe/London", dataRegion: "eu" };
-    expect(await signUpOwner({ regionDbs, main, mailer: by.mailer }, values)).toMatchObject({ ok: true });
+    expect(await signUpOwner({ regionDbs, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, values)).toMatchObject({ ok: true });
     return async () => (await (await regionDbs("eu")).select({ at: unfinishedSignUp.emailBouncedAt }).from(unfinishedSignUp))[0].at;
   }
 

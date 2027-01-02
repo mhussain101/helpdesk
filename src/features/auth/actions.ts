@@ -9,7 +9,7 @@ import { getStaffAuth } from "@/lib/auth";
 import { requestIp } from "@/lib/auth-parts";
 import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
-import { createMailer } from "@/lib/mailer";
+import { liveChatNowMail } from "@/features/chatnow-email/live";
 import { emailBouncedForRequest, signOutHere, waitingSignUp } from "./current-user";
 import { signIn } from "./sign-in";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
@@ -39,7 +39,7 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     dataRegion: String(formData.get("dataRegion") ?? ""),
   };
   const result = await signUpOwner(
-    { regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer() },
+    { regionDbs: getRegionDb, main: await getMainDb(), chatNow: liveChatNowMail() },
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
@@ -131,7 +131,7 @@ export type ResendState = { state: ResendStatus["state"]; until?: string; sent?:
 
 /** The holding page's dependencies in its sign-up's data region, with the client's IP address for the per-IP limit (#45). */
 async function holdingPageDeps({ region }: { region: string }) {
-  return { db: await getRegionDb(region), region, mailer: createMailer(), ip: requestIp(await headers()) };
+  return { db: await getRegionDb(region), region, chatNow: liveChatNowMail(), ip: requestIp(await headers()) };
 }
 
 export async function resendVerificationAction(): Promise<ResendState> {
@@ -197,7 +197,7 @@ export type SubdomainReminderState = { email: string; answered?: boolean; error?
 export async function subdomainReminderAction(_prev: SubdomainReminderState, formData: FormData): Promise<SubdomainReminderState> {
   const email = String(formData.get("email") ?? "");
   const result = await sendSubdomainReminder(
-    { regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer(), ip: requestIp(await headers()) },
+    { regionDbs: getRegionDb, main: await getMainDb(), chatNow: liveChatNowMail(), ip: requestIp(await headers()) },
     { email },
   );
   if (result.ok) return { email, answered: true };

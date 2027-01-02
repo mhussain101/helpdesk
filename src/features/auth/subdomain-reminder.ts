@@ -10,14 +10,15 @@
 // - Per IP: at most 5 presses an hour, the hour starting at the first. Every press with a well-formed email counts,
 //   whether or not it sends: counting only the ones that send would tell who has an account. Counted once, in the main
 //   database, by the address scrambled (#218).
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { subdomainReminderSent, verifiedStaffEmail } from "@/db/schema";
 import { workspaces } from "@/db/workspace-list";
+import type { ChatNowEmail, ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { ipLimit } from "@/lib/ip-limit";
-import type { Mail, Mailer } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 import { scramble } from "@/lib/secret";
 import { signUpInput } from "./sign-up";
@@ -37,7 +38,7 @@ export const forgetOldPresses = reminderPresses.forgetOld;
 export type ReminderResult = { ok: true } | { ok: false; fieldErrors: { email: string } } | { ok: false; reason: "too-many" };
 
 /** ip: the client's IP address, for the per-IP limit. Null if unknown: then that limit doesn't apply. */
-type Deps = { regionDbs: RegionDbs; main: MainDb; mailer: Mailer; ip?: string | null };
+type Deps = { regionDbs: RegionDbs; main: MainDb; chatNow: ChatNowMail; ip?: string | null };
 
 export async function sendSubdomainReminder(deps: Deps, raw: { email: string }): Promise<ReminderResult> {
   // The sign-up form's check and message. Trimmed first, so a pasted address with spaces is still well formed.
@@ -47,7 +48,7 @@ export async function sendSubdomainReminder(deps: Deps, raw: { email: string }):
 
   if (deps.ip && !(await reminderPresses.count(deps.main, scrambledIp(deps.ip), new Date()))) return { ok: false, reason: "too-many" };
 
-  // One region that can't be reached doesn't keep the others from sending; then the page says that something went wrong.
+  // One region that can't be reached, or whose reminder can't be sent, doesn't keep the others from sending; then the page says that something went wrong.
   const regions = await Promise.allSettled(REGIONS.map(({ code }) => remindFrom(deps, code, email)));
   const failed = regions.find((region) => region.status === "rejected");
   if (failed) throw failed.reason;
@@ -55,10 +56,14 @@ export async function sendSubdomainReminder(deps: Deps, raw: { email: string }):
 }
 
 /** One region's reminder, if it has helpdesks where this email signs in, and its wait and daily limit allow. */
-async function remindFrom({ regionDbs, main, mailer }: Deps, region: string, email: string): Promise<void> {
+async function remindFrom({ regionDbs, main, chatNow }: Deps, region: string, email: string): Promise<void> {
   const db = await regionDbs(region);
   const subdomains = await staffSubdomains({ db, main }, email);
-  if (subdomains.length > 0 && (await claimReminder(db, email))) await mailer.send({ ...reminderEmail(email, subdomains), region });
+  if (subdomains.length === 0 || !(await claimReminder(db, email))) return;
+  const [answer] = await chatNow.send([
+    { ...reminderEmail(email, subdomains), kind: "account", key: `subdomain-reminder/${randomUUID()}`, whose: { noWorkspaceIn: region } },
+  ]);
+  if (!answer.taken) throw new Error(`Subdomain reminder not sent. Region: ${region}`);
 }
 
 /** The subdomain of each of a region's workspaces where this email has a verified staff login, A to Z. */
@@ -70,7 +75,7 @@ async function staffSubdomains({ db, main }: { db: RegionDb; main: MainDb }, ema
 }
 
 /** One email, however many helpdesks (at least one). */
-function reminderEmail(to: string, subdomains: string[]): Omit<Mail, "region"> {
+function reminderEmail(to: string, subdomains: string[]): Pick<ChatNowEmail, "to" | "subject" | "text" | "html"> {
   const here = deployment();
   const helpdesks = subdomains.map((subdomain) => ({
     subdomain,
