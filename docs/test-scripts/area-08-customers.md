@@ -1047,7 +1047,7 @@ Steps:
    workspace, first sign in there as the owner and sign out again, so that it remembers the workspace. Sign up as Tom Baker with the
    customer's first address and the password `customers-horse-1`, and open the link from the email in that window
 3. In a second private window, open /portal/forgot-password in the same way, ask for a link for the first address, and don't open it yet
-4. Reload Tom Baker's page, and type the new address in "Email"
+4. Don't reload Tom Baker's page, where the new address is still in "Email". Click "Save changes"
 5. Type the first address back
 6. Type the new address again, and click "Save changes"
 7. In the first private window, reload the page. Then go to /portal/sign-in, and sign in with the first address and `customers-horse-1`
@@ -1057,7 +1057,7 @@ Steps:
 Expected:
 - Step 1: no message under "Email". "Login" says "No login".
 - Step 4: under "Email", in a box with a grey edge: "Tom Baker has a login for this address. If you change it, that login ends and they sign up
-  again with the new address."
+  again with the new address." "Login" says "Has a login since" and today's date. Nothing is saved: the address under the name is still the first one.
 - Step 5: the box is gone.
 - Step 6: "Changes saved", the box is gone, and "Login" says "No login". The name and the phone number are as they were.
 - Step 7: the customer isn't signed in any more, and the sign-in is refused: "Email or password is wrong".

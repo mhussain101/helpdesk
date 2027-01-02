@@ -6,13 +6,14 @@ import type { WorkspaceDb } from "@/db/workspaces";
 
 /**
  * Ends this customer's login, if they have one: their password, sessions and links go with it. The customer and their tickets stay, nobody is
- * emailed, and they can sign up again. tx: the caller's transaction, so that it ends together with what ended it.
+ * emailed, and they can sign up again. Returns whether they had one. tx: the caller's transaction, so that it ends together with what ended it.
  */
-export async function endLogin(tx: Pick<WorkspaceDb, "select" | "delete">, customerId: string): Promise<void> {
+export async function endLogin(tx: Pick<WorkspaceDb, "select" | "delete">, customerId: string): Promise<boolean> {
   // The login first, then its links, as a reset locks them (./password-reset).
   const [login] = await tx.select({ id: customerLogin.id }).from(customerLogin).where(eq(customerLogin.customerId, customerId)).for("update");
-  if (!login) return;
+  if (!login) return false;
   // Nothing ties a link's row to the login; the password and the sessions are deleted with it.
   await tx.delete(customerVerification).where(eq(customerVerification.value, login.id));
   await tx.delete(customerLogin).where(eq(customerLogin.id, login.id));
+  return true;
 }

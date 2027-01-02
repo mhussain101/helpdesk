@@ -324,10 +324,18 @@ test("changing the email address of a customer who has a login ends it, and staf
   await forgetful.getByRole("main").getByRole("button").click();
   const resetLink = await customerResetLinkFor(old);
 
-  // Told once the address differs from the saved one, until it is typed back.
+  // The login is newer than the page: the first save changes nothing, and tells of it.
+  await save.click();
+  await expect(told).toBeVisible();
+  await expect(login.getByText(/^Has a login since/)).toBeVisible();
+  await expect(email).toHaveValue(changed);
+  await expect(details.getByText("Changes saved")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: old, exact: true })).toBeVisible();
   await page.reload();
   await expect(login.getByText(/^Has a login since/)).toBeVisible();
   await expect(told).toHaveCount(0);
+
+  // Told once the address differs from the saved one, until it is typed back.
   await email.fill(changed);
   await expectInOrder(email, told, details.getByLabel("Number"));
   await email.fill(old);

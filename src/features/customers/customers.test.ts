@@ -256,6 +256,7 @@ describe("editing a customer", () => {
 describe("changing the email address of a customer who has a login (#487)", () => {
   const [old, changed] = ["tom@example.com", "tom@new.example"];
   const details = { email: old, name: "Tom Baker", country: "GB", number: "020 7946 0000" };
+  const told = { toldLoginEnds: true };
 
   /** Tom, with a phone number, a login, and a browser signed in to it. */
   async function tomWithLogin() {
@@ -274,7 +275,7 @@ describe("changing the email address of a customer who has a login (#487)", () =
     const resetLink = await logins.resetLink(old);
     const sent = logins.mails.length;
 
-    expect(await saveCustomer(acme, id, { ...details, email: changed })).toEqual({ ok: true });
+    expect(await saveCustomer(acme, id, { ...details, email: changed }, told)).toEqual({ ok: true });
 
     expect(await loginSince(acme, id)).toBeNull();
     for (const email of [old, changed]) expect(await logins.signIn(testBrowser(), email)).toEqual({ ok: false, error: "wrong" });
@@ -287,7 +288,7 @@ describe("changing the email address of a customer who has a login (#487)", () =
 
   it("ties a new login, by a sign-up with the new address, to the same customer", async () => {
     const { id, logins } = await tomWithLogin();
-    await saveCustomer(acme, id, { ...details, email: changed });
+    await saveCustomer(acme, id, { ...details, email: changed }, told);
     await logins.withLogin(changed);
     expect(await logins.whoIsIn(await logins.signedIn(changed))).toMatchObject({ id, email: changed });
     expect(await count(acme)).toBe(1);
@@ -299,10 +300,21 @@ describe("changing the email address of a customer who has a login (#487)", () =
     expect(await logins.whoIsIn(browser)).toMatchObject({ id, name: "Thomas Baker" });
   });
 
+  it("saves nothing until staff have been told, as when the login was made after they opened the page", async () => {
+    const { id, logins, browser } = await tomWithLogin();
+    const before = await getCustomer(acme, id);
+    expect(await saveCustomer(acme, id, { ...details, name: "Thomas Baker", email: changed })).toEqual({ ok: false, fieldErrors: {}, endsLogin: true });
+    expect(await getCustomer(acme, id)).toEqual(before);
+    expect(await logins.whoIsIn(browser)).toMatchObject({ id, email: old });
+    // Another customer's address is refused as that, whether or not they were told.
+    await add(acme, { email: "sam@example.com" });
+    expect(await saveCustomer(acme, id, { ...details, email: "sam@example.com" })).toMatchObject({ fieldErrors: { email: "Another customer has that email." } });
+  });
+
   it("leaves the login alone when the change is refused", async () => {
     const { id, logins, browser } = await tomWithLogin();
     await add(acme, { email: "sam@example.com" });
-    for (const email of ["sam@example.com", "tom@", ""]) expect(await saveCustomer(acme, id, { ...details, email }), email).toMatchObject({ ok: false });
+    for (const email of ["sam@example.com", "tom@", ""]) expect(await saveCustomer(acme, id, { ...details, email }, told), email).toMatchObject({ ok: false });
     expect(await saveCustomer(acme, id, { ...details, email: changed, name: "" })).toMatchObject({ ok: false });
     expect(await logins.whoIsIn(browser)).toMatchObject({ id, email: old });
     expect(await logins.signIn(testBrowser(), old)).toEqual({ ok: true });
@@ -317,7 +329,7 @@ describe("changing the email address of a customer who has a login (#487)", () =
     onTestFinished(async () => void (await acme.execute(sql`drop function refuse cascade`)));
     await acme.execute(sql.raw(`create trigger refuse ${when} for each row execute function refuse()`));
 
-    await expect(saveCustomer(acme, id, { ...details, email: changed })).rejects.toThrow();
+    await expect(saveCustomer(acme, id, { ...details, email: changed }, told)).rejects.toThrow();
 
     expect(await getCustomer(acme, id)).toMatchObject({ email: old });
     expect(await logins.whoIsIn(browser)).toMatchObject({ id, email: old });

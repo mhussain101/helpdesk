@@ -98,7 +98,7 @@ describe("one browser signed in as staff and as a customer", () => {
     const [{ id, name }] = await acme.db.select().from(customer).where(eq(customer.email, from));
     const before = await staffRows();
 
-    expect(await saveCustomer(acme.db, id, { email: to, name: name!, country: "GB", number: "" })).toEqual({ ok: true });
+    expect(await saveCustomer(acme.db, id, { email: to, name: name!, country: "GB", number: "" }, { toldLoginEnds: true })).toEqual({ ok: true });
 
     expect(await customerIn(browser)).toBeNull();
     expect(await staffIn(browser)).toBe(email);

@@ -145,6 +145,7 @@ export function CustomerDetailsForm({
             answer={state}
           />
           {/* Always on the page, empty when there is nothing to say, so a screen reader announces the words as they appear. */}
+          <input type="hidden" name="toldLoginEnds" value={endsLogin ? "yes" : ""} />
           <div role="status">
             {endsLogin && (
               <p className="mt-1.5 rounded-field border border-field-border px-4 py-3 text-sm text-ink [overflow-wrap:anywhere]">

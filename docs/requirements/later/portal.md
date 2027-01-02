@@ -174,8 +174,9 @@ from and what it replaced: `docs/requirements/archive/`.
   3 emails in 24 hours. [owner, 1 Jan 2027, #168, #458]
 - **When staff change the email address of a customer who has a login**, the login ends and they are signed out
   everywhere: it was proven for the old address, and someone else may have that mailbox. They sign up again with the new
-  address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168] A login made after the
-  agent opened the page ends too, without that message. [#487, decision 487.2]
+  address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168] If the
+  customer made the login after the agent opened the page, the first save changes nothing and shows the message; the
+  next one saves. [owner, 2 Jan 2027, #487]
 - **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
   files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
   Jan 2027, #168] With the workspace's storage full, the portal says "Files can't be attached right now." and the
