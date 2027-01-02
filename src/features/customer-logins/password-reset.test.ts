@@ -69,7 +69,7 @@ async function asked(address = email) {
 }
 
 const reset = (token: string | null, { browser = testBrowser(), to = newPassword }: { browser?: TestBrowser; to?: string } = {}) =>
-  resetPassword({ auth: browser.at(auth), headers: browser.headers(), leakedPasswords }, { token: token ?? "", password: to });
+  resetPassword({ db: acme, auth: browser.at(auth), headers: browser.headers(), leakedPasswords }, { token: token ?? "", password: to });
 const signInWith = (secret: string, browser = testBrowser(), address = email) => signIn({ db: acme, auth: browser.at(auth), headers: browser.headers() }, { email: address, password: secret });
 const whoIsIn = (browser: TestBrowser) => signedInCustomer({ db: by.db, auth: browser.at(auth), headers: browser.headers() });
 

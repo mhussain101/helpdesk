@@ -85,59 +85,45 @@ export async function writeDetails(by: Sender, email: ToSend, { link, asksName }
   };
 }
 
-/** The email that confirms the address of a customer's sign-up (#479). link: the one that makes their login. */
-export async function writeLoginConfirm(by: Sender, email: ToSend, { link }: { link: string }): Written {
+/** An email about a customer's login. words: its subject and parts, given the business's sender name. */
+async function writeLoginEmail(by: Sender, email: ToSend, words: (business: string) => Pick<Parameters<typeof mailFrom>[1], "subject" | "parts">): Written {
   const [about] = await by.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
   if (!about) return null;
   return async () => {
     const from = await fromOf(by);
-    return mailFrom(from, {
-      ...about,
-      automatic: "auto-generated",
-      subject: `Confirm your email address for ${from.name}`,
-      parts: [
-        `You asked for a login to see your requests to ${from.name} and reply to them. Before we open it, we need to know that this email address is yours.`,
-        { button: "Confirm my email address", link },
-        "The link works for 24 hours. If you didn't ask for a login, you can ignore this email: nothing will be opened in your name.",
-      ],
-    });
+    return mailFrom(from, { ...about, automatic: "auto-generated", ...words(from.name) });
   };
 }
+
+/** The email that confirms the address of a customer's sign-up (#479). link: the one that makes their login. */
+export const writeLoginConfirm = (by: Sender, email: ToSend, { link }: { link: string }): Written =>
+  writeLoginEmail(by, email, (business) => ({
+    subject: `Confirm your email address for ${business}`,
+    parts: [
+      `You asked for a login to see your requests to ${business} and reply to them. Before we open it, we need to know that this email address is yours.`,
+      { button: "Confirm my email address", link },
+      "The link works for 24 hours. If you didn't ask for a login, you can ignore this email: nothing will be opened in your name.",
+    ],
+  }));
 
 /** The email with which a customer chooses a new password (#483). link: the page where they do. */
-export async function writeLoginReset(by: Sender, email: ToSend, { link }: { link: string }): Written {
-  const [about] = await by.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
-  if (!about) return null;
-  return async () => {
-    const from = await fromOf(by);
-    return mailFrom(from, {
-      ...about,
-      automatic: "auto-generated",
-      subject: `Choose a new password for ${from.name}`,
-      parts: [
-        `You asked to choose a new password for your login to ${from.name}.`,
-        { button: "Choose a new password", link },
-        "The link works for 60 minutes, once. If you didn't ask, you can ignore this email: your password stays as it is.",
-      ],
-    });
-  };
-}
+export const writeLoginReset = (by: Sender, email: ToSend, { link }: { link: string }): Written =>
+  writeLoginEmail(by, email, (business) => ({
+    subject: `Choose a new password for ${business}`,
+    parts: [
+      `You asked to choose a new password for your login to ${business}.`,
+      { button: "Choose a new password", link },
+      "The link works for 60 minutes, once. If you didn't ask, you can ignore this email: your password stays as it is.",
+    ],
+  }));
 
 /** The email that tells a customer their login was locked (#485). link: the page that sends a link to choose a new password. */
-export async function writeLoginLocked(by: Sender, email: ToSend, { link }: { link: string }): Written {
-  const [about] = await by.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
-  if (!about) return null;
-  return async () => {
-    const from = await fromOf(by);
-    return mailFrom(from, {
-      ...about,
-      automatic: "auto-generated",
-      subject: `Your login for ${from.name} was locked`,
-      parts: [
-        "Someone entered the wrong password for your login 5 times, so we locked it for 15 minutes. If this wasn't you, choose a new password:",
-        { button: "Choose a new password", link },
-        "If it was you, wait 15 minutes and sign in again.",
-      ],
-    });
-  };
-}
+export const writeLoginLocked = (by: Sender, email: ToSend, { link }: { link: string }): Written =>
+  writeLoginEmail(by, email, (business) => ({
+    subject: `Your login for ${business} was locked`,
+    parts: [
+      "Someone entered the wrong password for your login 5 times, so we locked it for 15 minutes. If this wasn't you, choose a new password:",
+      { button: "Choose a new password", link },
+      "If it was you, wait 15 minutes and sign in again.",
+    ],
+  }));

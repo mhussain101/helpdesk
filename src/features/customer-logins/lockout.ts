@@ -19,10 +19,11 @@ export async function isLocked(db: WorkspaceDb, email: string): Promise<boolean>
 }
 
 /**
- * Counts a wrong password for the login with this address, if there is one and it isn't locked. Returns the login's ID when that locked it. One
- * statement, so that of several tries at once only one locks it. A lock that has ended starts the count again.
+ * Counts a wrong password for the login with this address, if there is one and it isn't locked. One statement, so that of several tries at
+ * once only one locks it. A lock that has ended starts the count again.
+ * locked: whether the login is locked now. newLock: the login's ID when this try locked it, for emailLocked; else null.
  */
-export async function countWrongPassword(db: WorkspaceDb, email: string): Promise<string | null> {
+export async function countWrongPassword(db: WorkspaceDb, email: string): Promise<{ locked: boolean; newLock: string | null }> {
   const now = new Date();
   const until = new Date(now.getTime() + LOCK_MS);
   const count = sql`case when ${customerLogin.lockedUntil} is null then ${customerLogin.wrongPasswords} + 1 else 1 end`;
@@ -34,7 +35,9 @@ export async function countWrongPassword(db: WorkspaceDb, email: string): Promis
     })
     .where(and(eq(customerLogin.email, email), notLocked(now)))
     .returning({ id: customerLogin.id, lockedUntil: customerLogin.lockedUntil });
-  return counted?.lockedUntil ? counted.id : null;
+  // No login, or other tries at this moment locked it. Then this one says so too: answered "wrong", it would tell the right password apart.
+  if (!counted) return { locked: await isLocked(db, email), newLock: null };
+  return counted.lockedUntil ? { locked: true, newLock: counted.id } : { locked: false, newLock: null };
 }
 
 /** The right password: the count starts again. False when the login was locked while the password was being checked: then it doesn't count. */
@@ -48,7 +51,7 @@ export async function clearWrongPasswords(db: WorkspaceDb, email: string): Promi
 }
 
 /** A new password was chosen by the emailed link: a lock ends and the count starts again. */
-export async function endLock(db: WorkspaceDb, loginId: string): Promise<void> {
+export async function endLock(db: Pick<WorkspaceDb, "update">, loginId: string): Promise<void> {
   await db.update(customerLogin).set({ wrongPasswords: 0, lockedUntil: null }).where(eq(customerLogin.id, loginId));
 }
 

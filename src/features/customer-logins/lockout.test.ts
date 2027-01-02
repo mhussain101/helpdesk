@@ -1,6 +1,6 @@
 // A customer's login locks for 15 minutes after 5 wrong passwords in a row (#485, docs/requirements/later/portal.md "Sign-in protection"),
 // and they are emailed. Through the module's interface, on real Postgres (PGlite, in memory), with captured emails and a clock the test moves.
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, emailCount } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -104,6 +104,8 @@ describe("five wrong passwords in a row", () => {
   it("lock it once when they come at the same moment", async () => {
     const answers = await Promise.all(Array.from({ length: 8 }, () => attempt("wrong-horse-9")));
     expect(answers.filter((answer) => "newLock" in answer && answer.newLock !== null)).toHaveLength(1);
+    // Only the four before the lock say that the password is wrong: after it, a wrong one and the right one are answered alike.
+    expect(answers.filter((answer) => !answer.ok && answer.error === "wrong")).toHaveLength(4);
     expect(await attempt(password)).toMatchObject(locked);
   });
 
@@ -202,17 +204,32 @@ describe("the email about a lock", () => {
 
 describe("choosing a new password", () => {
   const newPassword = "brand-new-horse-2";
-  async function reset() {
+  async function linkToken() {
     await requestPasswordReset({ by, auth }, { email });
-    const token = new URL(by.mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-    expect(await resetPassword({ auth, leakedPasswords: fixedLeakedPasswords([]) }, { token, password: newPassword })).toEqual({ ok: true });
+    return new URL(by.mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
   }
+  const choose = (token: string) => resetPassword({ db: acme, auth, leakedPasswords: fixedLeakedPasswords([]) }, { token, password: newPassword });
+  const reset = async () => expect(await choose(await linkToken())).toEqual({ ok: true });
 
   it("ends the lock at once", async () => {
     await locks();
     await reset();
     await wrongPasswords(4);
     expect(await attempt(newPassword)).toEqual(signedIn);
+  });
+
+  // Decision 215: a reset happens whole or not at all.
+  it("isn't done when the lock can't be ended: the link still works, and the old password is still the login's", async () => {
+    await locks();
+    const token = await linkToken();
+    await acme.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    await acme.execute(sql`create trigger refuse before update on customer_login for each row execute function refuse()`);
+    await expect(choose(token)).rejects.toThrow();
+    await acme.execute(sql`drop trigger refuse on customer_login`);
+    expect(await attempt(password)).toMatchObject(locked);
+    at(15 * MINUTE);
+    expect(await attempt(password)).toEqual(signedIn);
+    expect(await choose(token)).toEqual({ ok: true });
   });
 
   it("starts the count again", async () => {

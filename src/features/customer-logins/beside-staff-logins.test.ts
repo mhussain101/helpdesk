@@ -157,7 +157,7 @@ describe("a password reset for an email with both logins", () => {
     return { customerToken: tokenIn(by.mails), staffToken: tokenIn(staffMails) };
   }
   const resetCustomer = (browser: TestBrowser, token: string) =>
-    resetPassword({ auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });
+    resetPassword({ db: acme.db, auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });
   const resetStaff = (browser: TestBrowser, token: string) =>
     resetStaffPassword({ auth: browser.at(acme.auth), db: acme.db, headers: browser.headers() }, { token, password: changed });
 

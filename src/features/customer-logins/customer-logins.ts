@@ -216,7 +216,7 @@ export type SignInResult =
   /** Too many wrong passwords in a row (./lockout), whatever was typed. newLock: for emailLocked, when this try locked the login; else null. */
   | { ok: false; error: "locked"; newLock: string | null };
 
-/** Signs this browser in. An address without a login and a wrong password get one answer. */
+/** Signs this browser in. An address without a login and a wrong password get one answer, until wrong ones lock the login. */
 export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb }, input: { email: string; password: string }): Promise<SignInResult> {
   const email = input.email.trim().toLowerCase();
   const ip = headers ? requestIp(headers) : null;
@@ -231,8 +231,8 @@ export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb },
   } catch (error) {
     if (!isAPIError(error)) throw error;
     if (ip) await failedCustomerSignIns.count(db, ip, new Date());
-    const newLock = await countWrongPassword(db, email);
-    return newLock ? { ok: false, error: "locked", newLock } : { ok: false, error: "wrong" };
+    const { locked, newLock } = await countWrongPassword(db, email);
+    return locked ? { ok: false, error: "locked", newLock } : { ok: false, error: "wrong" };
   }
 }
 

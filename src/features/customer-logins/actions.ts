@@ -89,7 +89,7 @@ export type ChooseCustomerPasswordState = { error?: string; goTo?: string };
 export async function chooseCustomerPasswordAction(_prev: ChooseCustomerPasswordState, formData: FormData): Promise<ChooseCustomerPasswordState> {
   const { db } = await requirePublicWorkspace();
   const result = await resetPassword(
-    { auth: getCustomerAuth(db), headers: await headers(), leakedPasswords: createLeakedPasswords() },
+    { db, auth: getCustomerAuth(db), headers: await headers(), leakedPasswords: createLeakedPasswords() },
     { token: String(formData.get("token") ?? ""), password: String(formData.get("password") ?? "") },
   );
   if (result.ok) return { goTo: "/" };
