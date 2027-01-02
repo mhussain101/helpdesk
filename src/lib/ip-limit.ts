@@ -11,10 +11,13 @@ import { and, eq, gt, gte, lte, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { MainDb, RegionDb } from "@/db/client";
 import type * as mainSchema from "@/db/main-schema";
+import type * as workspaceSchema from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 
 type IpTable = PgTable & { ip: PgColumn; windowStartedAt: PgColumn };
-/** The database the table is in, so that a limit can't be counted in the other one. */
-type DbOf<T> = T extends (typeof mainSchema)[keyof typeof mainSchema] ? MainDb : RegionDb;
+type TablesOf<Schema> = Schema[keyof Schema];
+/** The database the table is in, so that a limit can't be counted in another one. */
+type DbOf<T> = T extends TablesOf<typeof mainSchema> ? MainDb : T extends TablesOf<typeof workspaceSchema> ? WorkspaceDb : RegionDb;
 
 export function ipLimit<T extends IpTable>(
   table: T,
@@ -22,7 +25,7 @@ export function ipLimit<T extends IpTable>(
 ) {
   const columns: IpTable = table;
   const counted = (table as unknown as Record<string, PgColumn>)[countColumn];
-  // The queries are the same in either.
+  // The queries are the same in each.
   const open = (db: DbOf<T>) => db as RegionDb;
   /** A window that started then, or before, has passed. */
   const windowOpenSince = (now: Date) => new Date(now.getTime() - withinMs);

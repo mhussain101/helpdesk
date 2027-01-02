@@ -72,7 +72,7 @@ it("does nothing for a customer: not with their password, nor with their session
   await emailSignUpLink(by, made.signUpId);
   await openSignUpLink({ db: acme.db, auth }, { token: new URL(by.mails[0].text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")! });
   const browser = testBrowser();
-  expect(await signInCustomer({ auth: browser.at(auth) }, tom)).toEqual({ ok: true });
+  expect(await signInCustomer({ db: acme.db, auth: browser.at(auth) }, tom)).toEqual({ ok: true });
 
   const host = "acme.localhost:3000";
   expect((await signIn(host, tom.email, tom.password)).status).toBe(401);

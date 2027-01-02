@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, customerLinkFor, customerPassword, customerResetLinkFor, fillInSignUp, menuOf, phone, submitSignUp } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
-import { expectFits, expectRedMessage, expectRefused, otherBrowser, signIn, signOutFromInbox, site } from "./helpers";
+import { colours, expectAboveEmail, expectFits, expectRedMessage, expectRefused, otherBrowser, signIn, signOutFromInbox, site } from "./helpers";
 
 const signInLink = (page: Page) => page.getByRole("banner").getByRole("link", { name: "Sign in" });
 
@@ -140,6 +140,41 @@ test("the link of a sign-up opened in another browser makes the login and signs 
   // The browser that signed up is not signed in by the link once it has been used.
   await waiting.goto(link);
   await expectVerifiedSignIn(waiting, email);
+});
+
+test("twenty failed customer sign-ins from one IP address refuse the next, but not other addresses", { tag: "@TC-484-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  // Twenty sign-ins, one after another.
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-ip-limit", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const first = await otherBrowser(browser, phone);
+  await first.goto(await askForLogin(first, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(first, "Tom Baker")).toBeVisible();
+
+  // Each of these browsers has an IP address of its own, so no other test is shut out.
+  const attacker = await otherBrowser(browser, phone);
+  await attacker.goto(`${site(subdomain)}/portal/sign-in`);
+  for (let i = 1; i <= 20; i++) {
+    await signIn(attacker, `nobody-${i}@example.com`, "wrong-password-1");
+    await expect(attacker.getByRole("main").getByLabel("Password")).toHaveValue("");
+    await expectRefused(attacker, "Password", "Email or password is wrong");
+  }
+
+  // The 21st, even with the right email and password.
+  await signIn(attacker, email, customerPassword);
+  const tooMany = attacker.getByRole("alert").filter({ hasText: "too many tries" });
+  await expect(tooMany).toHaveText("That's too many tries for now. Try again in 15 minutes.");
+  await expect(tooMany).toHaveCSS("color", colours.red);
+  await expectAboveEmail(attacker, tooMany);
+  await expect(attacker.getByText("Email or password is wrong")).toHaveCount(0);
+  await expect(attacker.getByRole("main").getByLabel("Email")).toHaveValue(email);
+  await expectFits(attacker);
+
+  const other = await otherBrowser(browser, phone);
+  await other.goto(`${site(subdomain)}/portal/sign-in`);
+  await signIn(other, email, customerPassword);
+  await expect(other).toHaveURL(`${site(subdomain)}/`);
+  await expect(menuOf(other, "Tom Baker")).toBeVisible();
 });
 
 /** Asks for a link to choose a new password, on the page that is open. */

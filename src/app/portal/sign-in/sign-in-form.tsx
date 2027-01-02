@@ -28,6 +28,11 @@ export function SignInForm({ email = "", notice }: { email?: string; notice?: st
           {notice}
         </Notice>
       )}
+      {state.problem && (
+        <Notice tone="danger" role="alert">
+          {state.problem}
+        </Notice>
+      )}
       <Form action={formAction} answer={state} emptied="password" onInput={() => setChangedSince(state)} className="flex flex-col gap-4.5">
         <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" required defaultValue={state.email} error={errors.email} answer={state} live />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required error={errors.password} answer={state} live />

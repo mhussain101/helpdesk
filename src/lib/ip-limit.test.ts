@@ -1,10 +1,13 @@
 // The one counter behind every "at most N from one IP address in a window" (#309), on a real in-memory database: a region
-// table, which is counted after the check, and the main database's, whose column for the address has another name.
+// table, which is counted after the check, the main database's, whose column for the address has another name, and a workspace's (#484).
 import { beforeEach, describe, expect, it } from "vitest";
-import type { RegionDb } from "@/db/client";
+import type { MainDb, RegionDb } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { signInFailureByIp } from "@/db/schema";
+import { customerSignInFailureByIp } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { testDatabases } from "@/test/databases";
+import { makeWorkspace } from "@/test/workspaces";
 import { ipLimit } from "./ip-limit";
 
 const HOME = "192.0.2.1";
@@ -98,3 +101,42 @@ it("works on the main database's table too, where the address's column has anoth
   expect(await presses.count(main, "scrambled", START)).toBe(false);
   expect(await main.select().from(reminderPressByIp)).toEqual([{ ip: "scrambled", presses: 2, windowStartedAt: START }]);
 });
+
+describe("in a workspace's own database", () => {
+  const perWorkspace = ipLimit(customerSignInFailureByIp, { countColumn: "failures", atMost: 2, withinMs: 10 * MINUTE });
+
+  it("counts, answers and forgets as in the others, and each workspace by itself", async () => {
+    const dbs = await testDatabases();
+    const acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
+    const beta = await makeWorkspace(dbs, { id: "w-beta", name: "Beta", slug: "beta" });
+    const answers = [];
+    for (let i = 0; i < 3; i++) answers.push(await perWorkspace.count(acme, HOME, after(i)));
+    expect(answers).toEqual([true, true, false]);
+    expect(await perWorkspace.isUsedUp(acme, HOME, START)).toBe(true);
+    expect(await perWorkspace.isUsedUp(beta, HOME, START)).toBe(false);
+    expect(await beta.select().from(customerSignInFailureByIp)).toEqual([]);
+
+    expect(await perWorkspace.isUsedUp(acme, HOME, after(10 * MINUTE))).toBe(false);
+    await perWorkspace.count(acme, OTHER, after(10 * MINUTE));
+    expect(await acme.select().from(customerSignInFailureByIp)).toEqual([{ ip: OTHER, failures: 1, windowStartedAt: after(10 * MINUTE) }]);
+  });
+});
+
+// Checked by the typecheck: a line that stops being refused fails it. Never run.
+export function aLimitIsOnlyCountedInTheDatabaseItsTableIsIn(main: MainDb, region: RegionDb, workspace: WorkspaceDb) {
+  const inMain = ipLimit(reminderPressByIp, { countColumn: "presses", atMost: 1, withinMs: MINUTE });
+  const inWorkspace = ipLimit(customerSignInFailureByIp, { countColumn: "failures", atMost: 1, withinMs: MINUTE });
+  void [inMain.count(main, HOME, START), limit.count(region, HOME, START), inWorkspace.count(workspace, HOME, START)];
+  // @ts-expect-error a main table's limit, in a region database
+  void inMain.count(region, HOME, START);
+  // @ts-expect-error a main table's limit, in a workspace database
+  void inMain.count(workspace, HOME, START);
+  // @ts-expect-error a region table's limit, in the main database
+  void limit.count(main, HOME, START);
+  // @ts-expect-error a region table's limit, in a workspace database
+  void limit.count(workspace, HOME, START);
+  // @ts-expect-error a workspace table's limit, in the main database
+  void inWorkspace.count(main, HOME, START);
+  // @ts-expect-error a workspace table's limit, in a region database
+  void inWorkspace.count(region, HOME, START);
+}
