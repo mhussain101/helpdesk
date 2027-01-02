@@ -905,7 +905,8 @@ customer page as in 3a, drawn at 390 px first.
   magnifier inside on the left) and under it the status menu, each full width; then one card holding the requests as
   rows with a 1 px `line` rule between them. A row is a link: the subject in 16 px semibold, then the reference and
   the last update in 13 px `muted` on the left and the status pill on the right. **Show more** (outline, 44 px) sits
-  under the card. Results show as they type, after a short pause.
+  under the card. Results show as they type, after a short pause. An empty list is one line in a card, with **Clear
+  search** (outline, 44 px) under it after a search.
 - **Status pills for customers**: "Open" has the Open badge's colours, "Awaiting your reply" the Pending badge's,
   "Solved" the Solved badge's, drawn as "Pills and status badges" says.
 - **A request**: a back link "My requests" (a left chevron, 44 px high, left-aligned); the subject as the title, in

@@ -1,11 +1,12 @@
 "use client";
-// The search box in the list header of Inbox and Customers (#91, docs/DESIGN.md "Search"). Results show as you type:
+// The search box in the list header of Inbox and Customers (#91, docs/DESIGN.md "Search"), and of a customer's My requests (#520). Results show as you type:
 // after a short pause the search goes in the URL (?q=), beside whatever else is there, and the page draws the results
 // in place of the list. Enter searches at once. "Clear search", or emptying the box, takes it out of the URL again, so
-// the list comes back as it was. Ctrl K, or ⌘K on Apple's devices, goes to the box.
+// the list comes back as it was. For staff, Ctrl K, or ⌘K on Apple's devices, goes to the box.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LONGEST_SEARCH, searchText } from "@/features/search/search-text";
+import { heights } from "./fields";
 import { Form } from "./form";
 import { Icon } from "./icon";
 
@@ -20,8 +21,15 @@ const useShortcut = () =>
     () => "Ctrl K",
   );
 
-/** value: the search in the URL, "" for none. */
-export function SearchBox({ value }: { value: string }) {
+const BOXES = {
+  staff: { label: "Search tickets and customers", look: `${heights.app} pl-3 text-sm max-md:text-base` },
+  customer: { label: "Search your requests", look: `${heights.page} pl-4 text-base` },
+};
+
+/** value: the search in the URL, "" for none. by: whose page it is on; only staff have the shortcut. */
+export function SearchBox({ value, by = "staff" }: { value: string; by?: keyof typeof BOXES }) {
+  const { label, look } = BOXES[by];
+  const hasShortcut = by === "staff";
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -40,7 +48,10 @@ export function SearchBox({ value }: { value: string }) {
     }
   } else if (sent.length && sent.at(-1) === value) setSent([]);
 
+  useEffect(() => () => clearTimeout(timer.current), []);
+
   useEffect(() => {
+    if (!hasShortcut) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
       // Not on screen: an open ticket fills a narrow window.
@@ -50,11 +61,8 @@ export function SearchBox({ value }: { value: string }) {
       input.current.select();
     };
     document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      clearTimeout(timer.current);
-    };
-  }, []);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [hasShortcut]);
 
   /** Puts the search in the URL. The first one is a step Back returns from; changing it isn't another. */
   const run = (typed: string) => {
@@ -66,6 +74,8 @@ export function SearchBox({ value }: { value: string }) {
     const changing = url.searchParams.has("q") && q;
     if (q) url.searchParams.set("q", q);
     else url.searchParams.delete("q");
+    // My requests: how many show starts again with each search.
+    url.searchParams.delete("show");
     router[changing ? "replace" : "push"](`${url.pathname}${url.search}`, { scroll: false });
   };
 
@@ -81,16 +91,16 @@ export function SearchBox({ value }: { value: string }) {
       role="search"
       onSubmit={() => run(text)}
       answer="no-refusals"
-      className="flex h-10 items-center gap-2 rounded-field border-[1.5px] border-field-border bg-surface pl-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text max-md:h-11 max-md:text-base"
+      className={`flex items-center gap-2 rounded-field border-[1.5px] border-field-border bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text ${look}`}
     >
       <Icon path="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4" className="size-4.5 shrink-0 text-muted" />
       <input
         ref={input}
         type="search"
         name="q"
-        aria-label="Search tickets and customers"
-        aria-keyshortcuts="Control+K Meta+K"
-        placeholder="Search tickets and customers"
+        aria-label={label}
+        aria-keyshortcuts={hasShortcut ? "Control+K Meta+K" : undefined}
+        placeholder={label}
         autoComplete="off"
         enterKeyHint="search"
         maxLength={LONGEST_SEARCH}
@@ -110,10 +120,12 @@ export function SearchBox({ value }: { value: string }) {
           Clear search
         </button>
       ) : (
-        // A phone has no such keys.
-        <kbd aria-hidden="true" className="shrink-0 pr-3 font-sans text-[13px] text-muted max-md:hidden">
-          {shortcut}
-        </kbd>
+        hasShortcut && (
+          // A phone has no such keys.
+          <kbd aria-hidden="true" className="shrink-0 pr-3 font-sans text-[13px] text-muted max-md:hidden">
+            {shortcut}
+          </kbd>
+        )
       )}
     </Form>
   );

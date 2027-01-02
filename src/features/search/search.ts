@@ -24,6 +24,9 @@ export type SearchResults = {
 /** Text with a word starting like this one. A word is only letters and digits (searchWords), so the quotes hold it. */
 const startsWith = (words: string[], join: "&" | "|") => sql`to_tsquery('simple', ${words.map((word) => `'${word}':*`).join(` ${join} `)})`;
 
+/** Whether a text has a word starting like this one. column: a ticket's subject or a message's body, as only those have an index for it. */
+export const hasWord = (column: typeof ticket.subject | typeof message.body, word: string): SQL => sql`${wordsOf(column)} @@ ${startsWith([word], "&")}`;
+
 /** The tickets with this word in their subject or any message. */
 const ticketsWith = (db: WorkspaceDb, word: string) =>
   inArray(
@@ -31,17 +34,17 @@ const ticketsWith = (db: WorkspaceDb, word: string) =>
     db
       .select({ id: ticket.id })
       .from(ticket)
-      .where(sql`${wordsOf(ticket.subject)} @@ ${startsWith([word], "&")}`)
+      .where(hasWord(ticket.subject, word))
       .union(
         db
           .select({ id: message.ticketId })
           .from(message)
-          .where(sql`${wordsOf(message.body)} @@ ${startsWith([word], "&")}`),
+          .where(hasWord(message.body, word)),
       ),
   );
 
 /** The ticket number a search asks for: "12" or "#12". None when it isn't one, or is past what a number can be. */
-function numberIn(text: string): number | null {
+export function numberIn(text: string): number | null {
   const number = /^#?(\d{1,10})$/.exec(text)?.[1];
   return number && Number(number) <= 2_147_483_647 ? Number(number) : null;
 }
