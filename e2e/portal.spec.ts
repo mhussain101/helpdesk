@@ -119,9 +119,9 @@ test("a customer searches their requests, chooses a status and clears the search
   await expect(menuOf(customer, "Tom Baker")).toBeVisible();
 
   // #2 is solved and #3 is open; the sample is #1. "It was due on Monday." is the message of both.
-  const lid = await typeInTicket(page, email, { subject: "Cracked kettle lid" });
+  const lid = await typeInTicket(page, { email, nameIfNew: "Tom Baker", subject: "Cracked kettle lid", message: "It was due on Monday." });
   await lid.send("A new lid is on its way.", "Solved");
-  await typeInTicket(page, email, { subject: "Kettle too loud" });
+  await typeInTicket(page, { email, nameIfNew: "Tom Baker", subject: "Kettle too loud", message: "It was due on Monday." });
 
   await openMyRequests(customer, "Tom Baker");
   const box = customer.getByRole("searchbox", { name: "Search your requests" });
