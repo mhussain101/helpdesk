@@ -24,6 +24,7 @@ type Named = { names: (id: string | null) => string; authors: (id: string | null
  * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs". By email (#193): "**Tom Baker**
  * copied in **Sam Lee** and **Ana Diaz**", and "**Lee Wong** wasn't added as a CC: a ticket can have at most 10".
  * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
+ * "Mark as solved" in the portal (#525, decision 146): "Solved by customer".
  */
 export function historyWords(entry: HistoryEntry, { names, authors, came }: Named): HistoryPart[] {
   switch (entry.kind) {
@@ -44,6 +45,8 @@ export function historyWords(entry: HistoryEntry, { names, authors, came }: Name
     }
     case "undelivered":
       return ["A reply couldn't be delivered, so status changed from ", bold(STATUS_LABELS[entry.from]), " to ", bold(STATUS_LABELS[entry.to])];
+    case "solved_by_customer":
+      return ["Solved by customer"];
     case "cc_added":
       return [bold(authors(entry.actorId)), " added ", bold(entry.cc), " as a CC"];
     case "cc_removed":

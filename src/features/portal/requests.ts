@@ -16,7 +16,7 @@ import { hasWord, numberIn } from "@/features/search/search";
 import { searchWords } from "@/features/search/search-text";
 import type { TicketStatus } from "@/features/tickets/labels";
 import { place, type Placed } from "@/features/tickets/place";
-import { statusMovedAt } from "@/features/tickets/ticket-change";
+import { openForChange, solvedByItsCustomer, statusMovedAt } from "@/features/tickets/ticket-change";
 import { emailOf, messageInput } from "@/features/tickets/tickets";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";
@@ -89,8 +89,11 @@ export async function myRequests(reader: PortalCustomer, { q, status, show }: Re
  */
 export type RequestMessage = { id: string; by: "you" | "staff" | "cc"; name: string; body: string; at: Date; files: ShownFile[]; leftOut: LeftOut[] };
 
-/** copiedIn: its CCs' addresses, in the order they were added. messages: the oldest first. */
-export type OpenRequest = { number: number; subject: string; status: RequestStatus; copiedIn: string[]; messages: RequestMessage[] };
+/**
+ * solvedByYou: it is solved, and it was this customer who solved it last, not staff. copiedIn: its CCs' addresses, in the order they were added.
+ * messages: the oldest first.
+ */
+export type OpenRequest = { number: number; subject: string; status: RequestStatus; solvedByYou: boolean; copiedIn: string[]; messages: RequestMessage[] };
 
 /** The number that a reference in a page's address is, or null for what is no ticket's: a longer one is too big for the database to compare. */
 const numberOf = (reference: string) => (/^[1-9]\d{0,8}$/.test(reference) ? Number(reference) : null);
@@ -101,11 +104,12 @@ export async function openRequest(reader: PortalCustomer, reference: string): Pr
   if (number === null) return null;
   const { db } = reader;
   const [found] = await db
-    .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status })
+    .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status, solvedByCustomer: solvedByItsCustomer })
     .from(ticket)
     .where(and(eq(ticket.number, number), isTheirs(reader)));
   if (!found) return null;
-  const { id, ...request } = found;
+  const { id, status: ticketStatus, solvedByCustomer, ...request } = found;
+  const status = REQUEST_STATUS[ticketStatus];
   const [written, ccs, settings, files] = await Promise.all([
     db
       .select({
@@ -138,7 +142,7 @@ export async function openRequest(reader: PortalCustomer, reference: string): Pr
     if (kind === "reply" || !writer) return { ...common, by: "staff", name: [agent?.firstName, senderNameOf(settings)].filter(Boolean).join(" · ") };
     return writer.id === reader.customer.id ? { ...common, by: "you", name: "You" } : { ...common, by: "cc", name: customerName(writer) };
   });
-  return { ...request, status: REQUEST_STATUS[request.status], copiedIn: ccs.map(({ email }) => email), messages };
+  return { ...request, status, solvedByYou: status === "solved" && solvedByCustomer, copiedIn: ccs.map(({ email }) => email), messages };
 }
 
 /**
@@ -159,6 +163,16 @@ export async function openFile(reader: PortalCustomer, files: FileDeps, id: stri
 /** placed: what is left to send (sendPlaced), or null when the reply was held, which the customer is never told. error: what is wrong with the text, or null: "We can't find that request". */
 export type ReplyResult = { ok: true; placed: Placed | null } | { ok: false; error: string | null };
 
+/** One of their requests, locked until the transaction ends: one that staff move to another customer or delete at the same moment isn't theirs. */
+async function lockTheirs(tx: Pick<WorkspaceDb, "select">, reader: PortalCustomer, number: number) {
+  const [theirs] = await tx
+    .select({ id: ticket.id, subject: ticket.subject })
+    .from(ticket)
+    .where(and(eq(ticket.number, number), isTheirs(reader)))
+    .for("update");
+  return theirs;
+}
+
 const replyInput = messageInput("Enter a reply");
 
 /**
@@ -174,11 +188,7 @@ export async function replyToRequest(reader: PortalCustomer, files: FileDeps, re
   return reader.db.transaction(async (tx) => {
     // The customer, then the ticket, as markAsSpam locks them: a reply sent as they are suspended is on the ticket already, or held.
     const [sender] = await tx.select().from(customer).where(eq(customer.id, reader.customer.id)).for("no key update");
-    const [answered] = await tx
-      .select({ id: ticket.id, subject: ticket.subject })
-      .from(ticket)
-      .where(and(eq(ticket.number, number), isTheirs(reader)))
-      .for("update");
+    const answered = await lockTheirs(tx, reader, number);
     if (!sender || !answered) return { ok: false as const, error: null };
     const { id: answersTicketId, subject } = answered;
     if (sender.suspendedAt) {
@@ -189,5 +199,24 @@ export async function replyToRequest(reader: PortalCustomer, files: FileDeps, re
     }
     const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: number, subject, body: reply.data }, { now, provesAddress: false });
     return { ok: true as const, placed };
+  });
+}
+
+/**
+ * "Mark as solved" on one of their requests (#525): the ticket is Solved, with its own history line, and nobody is emailed. One that is solved
+ * already, as they are shown it, stays as it is. A suspended customer's is real too (decision 163). False: "We can't find that request".
+ */
+export async function markAsSolved(reader: PortalCustomer, reference: string): Promise<boolean> {
+  const number = numberOf(reference);
+  if (number === null) return false;
+  return reader.db.transaction(async (tx) => {
+    const theirs = await lockTheirs(tx, reader, number);
+    const open = theirs ? await openForChange(tx, theirs.id) : "missing";
+    if (open === "missing" || open === "deleted") return false;
+    const { status } = open.ticket;
+    if (REQUEST_STATUS[status] === "solved") return true;
+    const at = await open.change({ status: "solved" });
+    await at.line({ kind: "solved_by_customer", from: status, by: { customerId: reader.customer.id } });
+    return true;
   });
 }

@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { sendPlaced } from "@/features/tickets/send-placed";
 import { createFileStore } from "@/lib/file-store";
 import { requireCustomer } from "./require-customer";
-import { replyToRequest } from "./requests";
+import { markAsSolved, replyToRequest } from "./requests";
 
 /** text: what was typed, after a refusal. */
 export type ReplyState = { text: string; error?: string };
@@ -21,4 +21,11 @@ export async function sendReplyAction(reference: string, _prev: ReplyState, form
   if (result.ok) sendPlaced({ db, workspace }, result.placed);
   refresh();
   return { text: "" };
+}
+
+/** "Mark as solved" on a request's page (#525): the page then shows it solved, or "We can't find that request" when it is no longer theirs. */
+export async function markAsSolvedAction(reference: string): Promise<void> {
+  const { db, customer } = await requireCustomer();
+  await markAsSolved({ db, customer }, String(reference));
+  refresh();
 }

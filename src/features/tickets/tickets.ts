@@ -791,6 +791,8 @@ export type ThreadEntry =
   | { kind: "in_reply_to"; id: string; customer: string; ticket: { number: number; id: string | null }; at: Date }
   /** A reply couldn't be delivered, which changed the ticket's status (#151). */
   | { kind: "undelivered"; id: string; from: TicketStatus; to: TicketStatus; at: Date }
+  /** The customer pressed "Mark as solved" in the portal (#525). */
+  | { kind: "solved_by_customer"; id: string; at: Date }
   /**
    * from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now.
    * customer: whose reply caused it (#149), or null when a staff member did it. keptAsCc: the old customer became a CC (#194).
@@ -834,6 +836,7 @@ function customersIn(line: HistoryLine): string[] {
     case "let_through":
     case "in_reply_to":
     case "undelivered":
+    case "solved_by_customer":
     case "cc_left_out":
     case "deleted":
     case "marked_as_spam":
@@ -908,6 +911,8 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
           return { kind: line.kind, id: lineId, name: line.name, at };
         case "undelivered":
           return { kind: line.kind, id: lineId, from: line.from, to: line.to, at };
+        case "solved_by_customer":
+          return { kind: line.kind, id: lineId, at };
         case "in_reply_to": {
           const { number } = line;
           return { kind: line.kind, id: lineId, customer: called.get(line.by.customerId)!, ticket: { number, id: there.find((t) => t.number === number)?.id ?? null }, at };

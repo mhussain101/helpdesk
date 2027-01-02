@@ -1,4 +1,4 @@
-// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), and a reply on it (#521), drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), and "Mark as solved" (#525), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
@@ -307,4 +307,60 @@ test("a customer's reply on a solved request opens it again, and waits in Held w
   await customer.reload();
   await expect(requestMessages(customer).last()).toContainText("Is anyone there?");
   await expectBadge(main, "Open");
+});
+
+test("a customer marks a request as solved, and their reply opens it again", { tag: "@TC-525-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-solved", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+
+  // #2 and #3, as the sample is #1.
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+  await typeInTicket(page, requestOf(email, "Wrong size"));
+  await inbox(page).getByRole("link", { name: /Cracked kettle lid/ }).click();
+  await expect(lid.ticket).toBeVisible();
+
+  await openHere(customer, "/portal/2");
+  const main = customer.getByRole("main");
+  const markAsSolved = main.getByRole("button", { name: "Mark as solved" });
+  const byTom = main.getByText("You marked this request as solved. Reply to open it again.");
+  await expectFits(customer);
+  const emailsBefore = (await emailsTo(email)).length;
+  await markAsSolved.click();
+  await expect(byTom).toBeVisible();
+  await expect(main.locator(":focus")).toHaveText("You marked this request as solved. Reply to open it again.");
+  await expect(main.getByText("Solved", { exact: true })).toBeVisible();
+  await expect(markAsSolved).toHaveCount(0);
+  await expectFits(customer);
+
+  await openMyRequests(customer, "Tom Baker");
+  await expect(requestRows(customer).first()).toContainText("Cracked kettle lid");
+  await expect(requestRows(customer).first().getByText("Solved", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(lid.status).toHaveValue("solved");
+  await expect(lid.lines.last()).toContainText("Solved by customer");
+  expect(await emailsTo(email)).toHaveLength(emailsBefore);
+
+  await requestRows(customer).first().getByRole("link").click();
+  await expect(byTom).toBeVisible();
+  await main.getByLabel("Your reply").fill("It broke again.");
+  await main.getByRole("button", { name: "Send reply" }).click();
+  await expect(requestMessages(customer).last()).toContainText("It broke again.");
+  await expectBadge(main, "Open");
+  await expect(byTom).toHaveCount(0);
+  await expect(markAsSolved).toBeVisible();
+  await page.reload();
+  await expect(lid.status).toHaveValue("open");
+  await expect(lid.lines.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
+
+  // Solved by staff: the other line, and no button.
+  await lid.status.selectOption("Solved");
+  await expect(lid.lines.last()).toContainText("changed status from Open to Solved");
+  await customer.reload();
+  await expect(main.getByText("This request is solved. Reply to open it again.")).toBeVisible();
+  await expect(markAsSolved).toHaveCount(0);
 });

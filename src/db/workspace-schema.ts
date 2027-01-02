@@ -742,7 +742,7 @@ export const ticketEvent = pgTable(
     actorId: text("actor_id"),
     /**
      * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, a "changed"
-     * line their reply caused (#149), and a "copied_in" line (#193). It stays theirs if the ticket is moved.
+     * line their reply caused (#149), and a "copied_in" line (#193) and a "solved_by_customer" line (#525). It stays theirs if the ticket is moved.
      */
     customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
@@ -755,9 +755,10 @@ export const ticketEvent = pgTable(
      * cc_added, cc_removed: a staff member did that (#192); toValue is the ID of the customer who was the CC.
      * copied_in: a customer's email made these people CCs (#193); toValue is their customer IDs, with commas between them.
      * cc_left_out: an email copied in this person, but the ticket had CCS_MAX; fromValue is their address, toValue what they were called.
+     * solved_by_customer: the customer pressed "Mark as solved" in the portal (#525): a change of the status, with its field and values as a "changed" line has them.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out"] }).notNull(),
-    /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out", "solved_by_customer"] }).notNull(),
+    /** A "changed", "undelivered" or "solved_by_customer" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),
     toValue: text("to_value"),
