@@ -13,6 +13,7 @@ import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { newSecret } from "./customer-logins";
+import { customerResetPresses } from "./ip-limit";
 import { endLock } from "./lockout";
 import { customerToEmail } from "./may-be-emailed";
 
@@ -24,19 +25,26 @@ const RESET_EMAIL_WAIT_MS = 60 * 1000;
 /** How Better Auth names a reset link, whose value is the login's ID. */
 const resetId = (token: string) => `reset-password:${token}`;
 
-export type RequestResetResult = { ok: true } | { ok: false; fieldErrors: { email: string } };
+export type RequestResetResult = { ok: true } | { ok: false; fieldErrors: { email: string } } | { ok: false; reason: "too-many" };
 
 /**
  * Emails a login its link. For an email without a login, a suspended customer, the sample customer, within a minute of the last email
  * and past the day's limit (#481), the answer is the same and nothing is sent.
  * afterwards: runs the work once the answer has gone, so that the time it takes doesn't tell which.
+ * ip: the browser's IP address, for the limit per address (#555). Without one, that limit doesn't apply.
  */
 export async function requestPasswordReset(
-  { by, auth, afterwards = (work) => work() }: { by: Sender; auth: CustomerAuth; afterwards?: (work: () => Promise<void>) => void | Promise<void> },
+  { by, auth, ip, afterwards = (work) => work() }: {
+    by: Sender;
+    auth: CustomerAuth;
+    ip?: string | null;
+    afterwards?: (work: () => Promise<void>) => void | Promise<void>;
+  },
   input: { email: string },
 ): Promise<RequestResetResult> {
   const email = loginEmail.safeParse(input.email);
   if (!email.success) return { ok: false, fieldErrors: { email: email.error.issues[0].message } };
+  if (ip && !(await customerResetPresses.count(by.db, ip, new Date()))) return { ok: false, reason: "too-many" };
   await afterwards(() => emailResetLink(by, auth, email.data));
   return { ok: true };
 }

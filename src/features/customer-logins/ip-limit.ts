@@ -1,6 +1,6 @@
 // The limits per IP address on customers' logins (docs/requirements/later/portal.md), the staff ones' numbers but counted in the workspace's own
 // database, so for each workspace by itself (ADR 0007).
-import { customerResendPressByIp, customerSignInFailureByIp } from "@/db/workspace-schema";
+import { customerResendPressByIp, customerResetPressByIp, customerSignInFailureByIp } from "@/db/workspace-schema";
 import { ipLimit } from "@/lib/ip-limit";
 
 /**
@@ -11,3 +11,6 @@ export const failedCustomerSignIns = ipLimit(customerSignInFailureByIp, { countC
 
 /** "Send the email again" (#486): at most 5 presses an hour that may send an email, as for staff (src/features/auth/holding-page-ip-limit.ts). */
 export const customerResendPresses = ipLimit(customerResendPressByIp, { countColumn: "presses", atMost: 5, withinMs: 60 * 60_000 });
+
+/** "Forgot password?" (#555): at most 5 presses an hour with a valid email, whether or not one goes, or the limit would tell who has a login. */
+export const customerResetPresses = ipLimit(customerResetPressByIp, { countColumn: "presses", atMost: 5, withinMs: 60 * 60_000 });

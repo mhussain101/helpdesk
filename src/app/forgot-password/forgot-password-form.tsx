@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { TooManyTries } from "@/app/check-email/resend-button";
 import { Field } from "@/components/fields";
 import { Form } from "@/components/form";
 import { AuthCard, SubmitButton, TextLink } from "@/components/ui";
@@ -23,6 +24,7 @@ export function ForgotPasswordForm({ email = "" }: { email?: string }) {
   }
   return (
     <AuthCard title="Forgot password">
+      {state.tooManyTries && <TooManyTries />}
       <p className="mb-5 text-muted">Enter your email and we&apos;ll send you a link to choose a new password.</p>
       <Form action={formAction} answer={state} className="flex flex-col gap-4.5">
         <Field
