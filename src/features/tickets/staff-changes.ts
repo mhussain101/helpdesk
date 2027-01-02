@@ -5,7 +5,7 @@ import { CCS_MAX, customer, message, ticketCc, TICKET_PRIORITIES, TICKET_STATUSE
 import type { WorkspaceDb } from "@/db/workspaces";
 import { recordReply, type CustomerEmail } from "@/features/customer-email/customer-email";
 import { customerFor, emailInput, emailOf, isId, missingName } from "@/features/customers/customers";
-import { attachFiles, recordFiles, type FileRefusal, type FilesToAttach } from "@/features/files/files";
+import { attachFiles, inTicket, recordFiles, type FileRefusal, type FilesToAttach } from "@/features/files/files";
 import { whatFits } from "@/features/files/storage";
 import { canBeSentUploadLink } from "@/features/upload-links/upload-links";
 import { canStayAsCc, type Helpdesk } from "./ccs";
@@ -200,7 +200,7 @@ export async function addMessage(
   if (!body.success) return { ok: false, error: body.error.issues[0].message };
   if (!isId(id)) return { ok: false, status: 404 };
 
-  return attachFiles(files, id, (kept) => db.transaction(async (tx) => {
+  return attachFiles(files, inTicket(id), (kept) => db.transaction(async (tx) => {
     if ((await whatFits(tx, kept, now)).leftOut.length > 0) return noRoom;
     const open = await openForChange(tx, id);
     if (open === "missing") return REFUSED[open];

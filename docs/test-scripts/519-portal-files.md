@@ -4,7 +4,7 @@ Release: R3 · Requirements: baseline §1k, portal "Files in the portal" and "Wo
 On a request's page, each message has its files under it. The customer of that request opens them while signed in, however old they are.
 For anyone else the same address opens nothing.
 
-Until a later ticket: a customer can't attach files in the portal.
+A customer attaches files in the portal since #523.
 
 The integration tests cover the rest: files on a reply and on a CC's message; a file older than 30 days; a file on an internal note, on a
 deleted request or on one they are only copied in on; a request that was moved to another customer; and the words for files that were left

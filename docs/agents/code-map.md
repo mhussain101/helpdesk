@@ -47,10 +47,11 @@ Read this before changing the database, sign-in, workspaces or files.
   deletes of theirs, in each workspace; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
-- `src/features/portal/requests.ts`: every read of a customer's own requests, and what they do to one: `replyToRequest()`, and `sendNewRequest()`, which hold a suspended customer's, and `markAsSolved()` and `copySomeoneIn()`, which don't. Each function starts from a `PortalCustomer` (a workspace's database and the
+- `src/features/portal/requests.ts`: every read of a customer's own requests, and what they do to one: `replyToRequest()`, and `sendNewRequest()` (with files `sendUploadedRequest()` after it), which hold a suspended customer's, and `markAsSolved()` and `copySomeoneIn()`, which don't. Each function starts from a `PortalCustomer` (a workspace's database and the
   signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
   customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. A file on a request opens through `openFile()` there,
-  at `/portal/files/<id>`, never at the staff's `/files/<id>`. Nothing else in the portal reads
+  at `/portal/files/<id>`, never at the staff's `/files/<id>`. A reply's files upload as they are chosen, through `startRequestUpload()` and `checkRequestUpload()` there; a new
+  request's go by a pass, as the web form's do (`src/features/files/public-uploads.ts`). Nothing else in the portal reads
   tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window", counted in whichever database its table is in: main, region or
   workspace. A new limit is a small table of its own and one declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.

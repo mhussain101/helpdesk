@@ -29,7 +29,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { bytes, CONTENT, testFiles, upload } from "@/test/files";
 import * as portal from "./requests";
-import { copySomeoneIn, markAsSolved, openFile, openRequest, replyToRequest, sendNewRequest, type NewRequestInput, type PortalCustomer } from "./requests";
+import { checkRequestUpload, copySomeoneIn, markAsSolved, openFile, openRequest, replyToRequest, sendNewRequest, startRequestUpload, type NewRequestInput, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -37,6 +37,7 @@ const MINUTE = 60_000;
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 const files = testFiles("w-acme");
+const noFiles = { ...files, chosen: [] };
 
 let by: TestSender;
 let tom: PortalCustomer;
@@ -559,7 +560,7 @@ describe("a request's files", () => {
 });
 
 /** Tom answers on the page of his request, as it stands now. */
-const answer = (on: Made, body = "Any news?", reader = tom) => replyToRequest(reader, files, String(on.number), body);
+const answer = (on: Made, body = "Any news?", reader = tom) => replyToRequest(reader, noFiles, String(on.number), body);
 /** What staff have on the ticket: its status, its customer's messages, and its history in short. */
 async function forStaff({ id }: Made) {
   const { status, thread } = (await getTicket(acme, id))!;
@@ -1223,7 +1224,7 @@ it("shows nothing of an internal note, a file on it or a history line, in the li
 
 describe("the wall", () => {
   /** Those that take no reference, as they are about no request there is. */
-  const ABOUT_NONE = ["sendNewRequest"] as const;
+  const ABOUT_NONE = ["sendNewRequest", "sendUploadedRequest"] as const;
   /**
    * Every function of the portal, asked as Tom about the request with this reference: what it gives when the request is his, and the
    * one answer it gives when it isn't. A function that isn't here fails the first test below.
@@ -1248,8 +1249,18 @@ describe("the wall", () => {
     },
     markAsSolved: { ask: (reference) => markAsSolved(tom, reference), his: true, refused: false },
     replyToRequest: {
-      ask: (reference) => replyToRequest(tom, files, reference, "Any news?"),
+      ask: (reference) => replyToRequest(tom, noFiles, reference, "Any news?"),
       his: { ok: true, placed: expect.objectContaining({ joined: true }) },
+      refused: { ok: false, error: null },
+    },
+    startRequestUpload: {
+      ask: (reference) => startRequestUpload(tom, files, reference, { name: "lid.jpg", size: 10 }, 0),
+      his: expect.objectContaining({ ok: true, uploadId: expect.any(String) }),
+      refused: { ok: false, error: null },
+    },
+    checkRequestUpload: {
+      ask: async (reference) => checkRequestUpload(tom, files, reference, await upload(files, "lid.jpg", CONTENT.jpg)),
+      his: { ok: true, name: "lid.jpg", size: CONTENT.jpg.length },
       refused: { ok: false, error: null },
     },
   };
@@ -1307,11 +1318,11 @@ describe("the wall", () => {
     const everything = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.select().from(ticketCc), acme.$count(customer), acme.$count(heldMessage)]);
     const copySam = () => copySomeoneIn(tom, { main, workspace: by.workspace }, reference, "sam@example.com");
     const before = await everything();
-    await replyToRequest(tom, files, reference, "Any news?");
+    await replyToRequest(tom, noFiles, reference, "Any news?");
     await markAsSolved(tom, reference);
     await copySam();
     await suspendCustomer(acme, priya, tom.customer.id);
-    expect(await replyToRequest(tom, files, reference, "Any news?")).toEqual({ ok: false, error: null });
+    expect(await replyToRequest(tom, noFiles, reference, "Any news?")).toEqual({ ok: false, error: null });
     expect(await markAsSolved(tom, reference)).toBe(false);
     expect(await copySam()).toEqual({ ok: false, error: null });
     expect(await everything()).toEqual(before);

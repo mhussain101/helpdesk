@@ -3,11 +3,10 @@
 import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { z } from "zod";
 import { getRegionDb } from "@/db/client";
 import { liveSender } from "@/features/customer-email/send-afterwards";
 import { FILES_NOT_UPLOADED } from "@/features/files/file-rules";
-import { chosenFiles, type PublicUploads } from "@/features/files/public-uploads";
+import { filesIn, type PublicUploads } from "@/features/files/public-uploads";
 import { deployment } from "@/features/tenancy/site";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { requestIp } from "@/lib/auth-parts";
@@ -21,15 +20,6 @@ import { saveRequestPhone, sendRequest, sendUploadedRequest, type RequestErrors,
  * upload its files there, then send again with the pass (#199).
  */
 export type RequestState = { values: RequestInput; fieldErrors: RequestErrors; problem?: string; checks: number; uploads?: PublicUploads };
-
-/** The names and sizes of the files the form has. Null when they aren't as it sends them. */
-function filesIn(field: string): z.infer<typeof chosenFiles> | null {
-  try {
-    return field === "" ? [] : chosenFiles.parse(JSON.parse(field));
-  } catch {
-    return null;
-  }
-}
 
 /**
  * "Send request" on a business's web form (#144): holds the request at this subdomain's workspace, emails its sender

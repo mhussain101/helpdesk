@@ -933,7 +933,7 @@ customer page as in 3a, drawn at 390 px first.
 - **The solved line** is a plain-information message box between the status and the messages. After **Mark as solved** the cursor goes to it, so that it is
   in view (#525).
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
-  plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, Cloudflare's box above the
+  plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, but one that can't go comes off the list as it is named (#523), Cloudflare's box above the
   button, as the web form has (#500), and **Send request**. Afterwards "Request sent. Your reference is **#105**." is a `success` message box
   between the status and the messages; a suspended customer's "Request sent." is one under the title of My requests (#522).
 - **Profile**: the back link, the title, then two cards, each with its name as an `h2` in 20 px: "Your details"

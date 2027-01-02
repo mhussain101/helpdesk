@@ -1,11 +1,16 @@
 "use client";
 // The form of a signed-in customer's new request (#522, docs/DESIGN.md "The portal"). A refused one leaves every field as it was, with focus on the
-// first bad one, or its message at the top of the card in view.
+// first bad one, or its message at the top of the card in view. Its files upload once it is sent and the bot check has passed (#523); one that can't
+// go is named and comes off, and the others stay.
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { BotCheckBox } from "@/components/bot-check-box";
 import { Field, labelClass, TextAreaField } from "@/components/fields";
+import { FilesField } from "@/components/files-field";
 import { Form } from "@/components/form";
 import { Card, Notice, SubmitButton } from "@/components/ui";
+import { MESSAGE_FILES_HELP, notUploaded, sortChosen } from "@/features/files/file-rules";
+import { postFiles } from "@/features/files/post-file";
 import { sendNewRequestAction, type NewRequestState } from "@/features/portal/actions";
 import type { BotCheckKind } from "@/features/web-form/bot-check";
 
@@ -20,8 +25,34 @@ export function NewRequestForm(props: Props) {
 
 const initial: NewRequestState = { values: { cc: "", subject: "", message: "" }, fieldErrors: {}, checks: 0 };
 
+/** With files a send is two, as on the web form: once the first has passed the bot check they are uploaded, and the second sends the request. */
+async function sendWithFiles(prev: NewRequestState, data: FormData, files: File[]): Promise<NewRequestState> {
+  data.set("files", JSON.stringify(files.map(({ name, size }) => ({ name, size }))));
+  const { uploads, ...first } = await sendNewRequestAction(prev, data);
+  if (!uploads) return first;
+  const failed = { ...first, fieldErrors: { files: files.map(({ name }) => notUploaded(name)) }, checks: first.checks + 1 };
+  if (!(await postFiles(uploads.targets, files))) return failed;
+  data.set("pass", uploads.pass);
+  try {
+    return await sendNewRequestAction(first, data);
+  } catch (error) {
+    // Sent: its page opens by a throw. Else the connection went: the files stay for another try.
+    unstable_rethrow(error);
+    return failed;
+  }
+}
+
 function OneRequest({ from, senderName, box, onSent }: Props & { onSent: (count: (sent: number) => number) => void }) {
-  const [state, formAction, pending] = useActionState(sendNewRequestAction, initial);
+  const [files, setFiles] = useState<File[]>([]);
+  /** What was last said of them, as they were chosen or by the server: a new object each time. */
+  const [said, setSaid] = useState<{ errors: string[] }>({ errors: [] });
+  async function send(prev: NewRequestState, data: FormData): Promise<NewRequestState> {
+    const next = await sendWithFiles(prev, data, files);
+    setSaid({ errors: next.fieldErrors.files ?? [] });
+    if (next.takeOff) setFiles(files.filter((_, i) => !next.takeOff!.includes(i)));
+    return next;
+  }
+  const [state, formAction, pending] = useActionState(send, initial);
   const problem = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
   const e = state.fieldErrors;
@@ -68,6 +99,19 @@ function OneRequest({ from, senderName, box, onSent }: Props & { onSent: (count:
         />
         <Field label="Subject" name="subject" autoComplete="off" required defaultValue={state.values.subject} error={e.subject} answer={state} />
         <TextAreaField label="Message" name="message" rows={5} required defaultValue={state.values.message} error={e.message} answer={state} />
+        <FilesField
+          label="Files (optional)"
+          hint={MESSAGE_FILES_HELP}
+          files={files}
+          errors={said.errors}
+          answer={said}
+          sending={pending}
+          onChange={(chosen) => {
+            const { taken, errors } = sortChosen(chosen);
+            setFiles(taken);
+            setSaid({ errors });
+          }}
+        />
         <BotCheckBox key={state.checks} box={box} refusal={e.botCheck} />
         <SubmitButton pending={pending} busyLabel="Sending request">
           Send request

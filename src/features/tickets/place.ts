@@ -19,8 +19,8 @@ import { insertTicket } from "./new-ticket";
 
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
 
-/** What a new ticket is made of. name: for a customer who is new. */
-export type TicketText = { name: string; subject: string; body: string };
+/** What a new ticket is made of. name: for a customer who is new. id: its own, when its files are in its folder already. */
+export type TicketText = { name: string; subject: string; body: string; id?: string };
 
 /** A customer's message, as its way in read it. Every address is in lower case. */
 export type Message = WebFormMessage | EmailMessage | PortalMessage | UploadLinkMessage;
@@ -53,6 +53,9 @@ export type PortalMessage = {
   body: string;
   /** Who a new one copies in (#524): addresses that whyCustomerCannotAdd has checked. A reply copies in nobody. */
   copied: string[];
+  /** Its files (#523), in the folder of the ticket it answers, or of the one with this ID that it makes, and checked there. None when it was held, as those are kept with it. */
+  files?: KeptFile[];
+  ticketId?: string;
 };
 
 /** Files that whoever had the ticket's upload link sent by it (#506), which is a message from its customer. It never makes a ticket. */
@@ -103,7 +106,7 @@ export async function place(tx: Tx, files: MessageFiles, message: Message, { now
   // One at a time, so that each has a line of its own. One who can't be a CC any more, as the request was held, is left out as an email's is.
   if (message.by === "portal") for (const address of message.copied) await copyIn(tx, on.ticketId, at, from.address, [{ name: null, address }]);
   if (held) await copyHeldFiles(tx, files, held.id, on);
-  else if (message.by === "upload_link") await recordFiles(tx, on, message.files);
+  else if (message.by === "upload_link" || message.by === "portal") await recordFiles(tx, on, message.files ?? []);
   else await storeFiles(tx, files, on, files.arrived ?? []);
   await recordLeftOut(tx, on.messageId, files.leftOut);
 
@@ -134,8 +137,8 @@ type Answer = Pick<EmailMessage, "asTicket" | "answers"> & { by: "email" | "port
 
 function answering(message: EmailMessage | PortalMessage): Answer {
   if (message.by === "email") return message;
-  const { by, answers, subject, body } = message;
-  const asTicket = { name: "", subject, body };
+  const { by, answers, subject, body, ticketId: id } = message;
+  const asTicket = { id, name: "", subject, body };
   return { by, asTicket, answers: answers === null ? null : { tickets: { mailMessageIds: [], numbers: [answers] }, reply: body, asTicket }, mailMessageId: null, writtenTo: null };
 }
 
@@ -195,13 +198,13 @@ async function make(
   tx: Tx,
   source: Exclude<Message["by"], "upload_link">,
   address: string,
-  { name, subject, body }: TicketText,
+  { id, name, subject, body }: TicketText,
   letBy: string | null,
   came: (Pick<Answer, "mailMessageId" | "writtenTo"> & { cameAt?: Date }) | null = null,
   inReplyTo: number | null = null,
 ): Promise<On> {
   const customerId = await customerFor(tx, address, name);
-  const { id: ticketId, ...made } = await insertTicket(tx, { subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source }, body, came);
+  const { id: ticketId, ...made } = await insertTicket(tx, { id, subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source }, body, came);
   if (inReplyTo !== null) await made.at.line({ kind: "in_reply_to", number: inReplyTo, by: { customerId } });
   if (letBy) await made.at.line({ kind: "let_through", by: { staffId: letBy } });
   return { ticketId, ...made, joined: false };
