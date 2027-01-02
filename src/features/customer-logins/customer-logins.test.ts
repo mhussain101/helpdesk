@@ -3,12 +3,11 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, customerLogin, customerSession, customerSignUp, customerSignUpBrowser, emailCount, outgoingEmail } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { STAND_IN_PASS, type BotCheckResult } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
+import { acme, cleanAcmeEachTest, dbs } from "@/test/acme";
 import { testBrowser, type TestBrowser } from "@/test/browser";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases, type TestDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { emailSignUpLink, loginLine, loginSince, openSignUpLink, signedInCustomer, signIn, signOut, signUp, waitingSignUp } from "./customer-logins";
@@ -18,16 +17,14 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
 
-let dbs: TestDatabases;
-let acme: WorkspaceDb;
 let auth: CustomerAuth;
 let by: TestSender;
 let botCheck: BotCheckResult;
 
+cleanAcmeEachTest({ staff: [] });
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  dbs = await testDatabases();
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
   auth = createCustomerAuth(acme, { nextjs: false });
   by = testSender(acme);
   botCheck = "passed";

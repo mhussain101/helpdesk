@@ -29,7 +29,28 @@ const HAND_OVER_EMAILS = [
   "src/lib/{mailer,hand-over,mail-service,domain-service}.ts",
 ];
 
+// Every form is the shared one (#455, docs/DESIGN.md "Forms"), so none has to remember where the cursor goes after a refusal, or to keep what was typed.
+const plainForms = ["JSXOpeningElement[name.name='form']", "CallExpression:matches([callee.name='createElement'], [callee.property.name='createElement'])[arguments.0.value='form']", "ImportDeclaration[source.value='next/form']"].map((selector) => ({
+  selector,
+  message: "Use Form from @/components/form: after a refusal it puts the cursor in the first bad field and keeps what was typed.",
+}));
+// The rule on imports doesn't see await import(…), which nobody needs for these (#465).
+const laterHandOver = { selector: "ImportExpression[source.value=/\\b(mailer|hand-over|mail-service)(\\.ts)?$/]", message: USE_THE_MODULE };
+// A test never empties tables itself (#472): a list of them misses the next table. Only the SQL statement, as sql`…` or as text given to
+// what runs it. A delete() of one table in the middle of a test is right, and can't be told from one that isn't.
+const TRUNCATE = "/(^|;)\\s*truncate\\s/i";
+const RUNS_SQL = "CallExpression[callee.property.name=/^(raw|execute|query|exec)$/]";
+const tableLists = [
+  "TaggedTemplateExpression[tag.name='sql'] > TemplateLiteral > TemplateElement[value.raw=" + TRUNCATE + "]",
+  RUNS_SQL + " > TemplateLiteral.arguments > TemplateElement[value.raw=" + TRUNCATE + "]",
+  RUNS_SQL + " > Literal.arguments[value=" + TRUNCATE + "]",
+].map((selector) => ({
+  selector,
+  message: "Use cleanAcmeEachTest() from @/test/acme, or cleanAcme() in the middle of a test: it empties every table of the schema, so a new one is never missed.",
+}));
+
 const refuseImports = (...patterns) => ({ "@typescript-eslint/no-restricted-imports": ["error", { patterns }] });
+const refuseSyntax = (...refused) => ({ "no-restricted-syntax": ["error", ...refused] });
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -41,23 +62,11 @@ const eslintConfig = defineConfig([
   { files: HAND_OVER_EMAILS, ignores: TESTS, rules: refuseImports(workspaceDatabases) },
   // Scripts open databases themselves, and email nobody.
   { files: ["scripts/**/*.mts"], ignores: TESTS, rules: refuseImports(...handingOver) },
-  // Every form is the shared one (#455, docs/DESIGN.md "Forms"), so none has to remember where the cursor goes after a refusal, or to keep what was typed.
-  {
-    files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/components/form.tsx"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...["JSXOpeningElement[name.name='form']", "CallExpression:matches([callee.name='createElement'], [callee.property.name='createElement'])[arguments.0.value='form']", "ImportDeclaration[source.value='next/form']"].map((selector) => ({
-          selector,
-          message: "Use Form from @/components/form: after a refusal it puts the cursor in the first bad field and keeps what was typed.",
-        })),
-        // The rule on imports doesn't see await import(…), which nobody needs for these (#465). Here, as this rule too keeps one set of options a file.
-        { selector: "ImportExpression[source.value=/\\b(mailer|hand-over|mail-service)(\\.ts)?$/]", message: USE_THE_MODULE },
-      ],
-    },
-  },
-  // Code that is wrong on purpose (forms, and imports that go round a module): an "eslint-disable" that silences nothing there means that a rule
+  // This rule too keeps one set of options a file, the last that matches, so a test's has what every file's has.
+  { files: ["src/**/*.{ts,tsx}"], ignores: ["src/components/form.tsx"], rules: refuseSyntax(...plainForms, laterHandOver) },
+  { files: ["src/**/*.test.ts", "src/**/*.wrong.{ts,tsx}"], rules: refuseSyntax(...plainForms, laterHandOver, ...tableLists) },
+  { files: ["scripts/**/*.test.mts"], rules: refuseSyntax(...tableLists) },
+  // Code that is wrong on purpose (forms, imports that go round a module, and table lists): an "eslint-disable" that silences nothing there means that a rule
   // above has stopped working.
   { files: ["src/**/*.wrong.{ts,tsx}"], linterOptions: { reportUnusedDisableDirectives: "error" } },
   // Override default ignores of eslint-config-next.

@@ -12,6 +12,7 @@ import { databaseNameFor, type DatabaseServer, type WorkspaceDb, type WorkspaceD
 import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
 import { testChatNowMail } from "@/test/chatnow-emails";
+import { ACME } from "@/test/acme";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { makeWorkspace, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -173,7 +174,7 @@ describe("a subdomain held with no sign-up behind it (#216)", () => {
   });
 
   it("is never one with a workspace", async () => {
-    await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+    await makeWorkspace({ main, workspaces }, ACME);
     at(100 * DAY);
     await deleteUnfinishedSignUps();
     expect(await list.workspaces(main)).toMatchObject([{ id: "w-acme" }]);

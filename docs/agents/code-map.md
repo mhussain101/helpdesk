@@ -15,6 +15,12 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/test/databases.ts`: `testDatabases()`, the databases of a test, in memory: `{ main, regionDbs, workspaces, servers }`. Only the tests of `src/db`
   build theirs any other way. `asTheApps()` puts them in the app's place until the test is over, for tests of routes. A server that is down, or a
   database that fails, is passed in.
+- `src/test/acme.ts`: the clean Acme workspace most tests stand on. `cleanAcmeEachTest()` at the top of a test file makes the databases and Acme once, and puts
+  them back as they were made before each test; `acme`, `main`, `regionDbs`, `workspaces` and the rest are imported beside it. A test says what is different: who works there, the
+  data region, `bolt: {}` for a second workspace, or `keep` for a table whose rows stay. `cleanAcme()` does the same in the middle of a test. **A test file never
+  empties tables itself**, nor puts settings or staff back: which tables there are comes from the schemas, and the lint refuses a "truncate" in a test
+  (`eslint.config.mjs`; `src/test/table-list.wrong.ts` has some on purpose, and fails `npm run check` if the rule stops working). Three things are the test's own to put back: a subdomain it moved, as the main
+  database stays as it is, a trigger it added, and a table it renamed.
 - `src/db/workspace-list.ts`: who has which subdomain. It alone reads and writes the main database's `workspace` and
   `subdomain_change`. `at(main, subdomain)` answers with a workspace (`movedFrom` set when it has moved), a held subdomain or
   nothing. Tests: `hold()`, and `moveTo()` (`src/test/workspaces.ts`) for a change of subdomain, never rows by hand.
@@ -22,14 +28,14 @@ Read this before changing the database, sign-in, workspaces or files.
   call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
-  `testDatabases()`.
+  `cleanAcmeEachTest()`, or `testDatabases()` when theirs are their own.
 - `src/features/workspaces/permissions.ts`: `may(staff, "delete tickets")`, what each role may do. The function that does the work asks it,
   and a screen that hides something asks the same. `ownersAmong(staff)` there says who the owner is, for an email to them. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
   everyone is the owner: Delete, Restore, and saving Settings, Workspace.
 - `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
   Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
-  workspaces and verified owners with `src/test/workspaces.ts`.
+  verified owners, and workspaces other than Acme and Bolt, with `src/test/workspaces.ts`.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
   (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up

@@ -9,7 +9,7 @@ import { createAuth, type Auth } from "@/lib/auth";
 import { testChatNowMail, type TestChatNowMail } from "./chatnow-emails";
 import { DEFAULT_REGION } from "./databases";
 
-type Staff = Pick<typeof user.$inferInsert, "id" | "email" | "name"> & Partial<typeof user.$inferInsert>;
+export type Staff = Pick<typeof user.$inferInsert, "id" | "email" | "name"> & Partial<typeof user.$inferInsert>;
 
 /** A workspace as a finished sign-up leaves it, with these staff: "owner" unless their role says otherwise. Returns its database. */
 export async function makeWorkspace(

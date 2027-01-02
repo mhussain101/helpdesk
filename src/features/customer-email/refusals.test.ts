@@ -1,28 +1,21 @@
 // Whom customer email refuses to email by itself (#304), whatever its caller does: a suspended customer (#185) and the sample
 // customer. Each kind is recorded through the module's own functions, against real Postgres: PGlite in memory.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
+import { acme, cleanAcmeEachTest } from "@/test/acme";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { emailsToday, lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordLoginConfirm, recordLoginLocked, recordLoginReset, recordReceipt, send, type CustomerEmail } from "./customer-email";
 
 const now = new Date("2026-12-24T09:00:00Z");
 const nextDay = new Date("2026-12-25T09:00:00Z");
 const SAMPLE = "sample.customer@example.com";
 
-let acme: WorkspaceDb;
 let by: TestSender;
 
-beforeAll(async () => {
-  const { main, workspaces } = await testDatabases();
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
-});
+cleanAcmeEachTest({ staff: [] });
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   by = testSender(acme);
 });
 
@@ -142,12 +135,8 @@ it("a mail service that is down is a failed email, not an error", async () => {
 it("so is a workspace whose sender name can't be read as the email goes", async () => {
   const { ticketId } = await known("tom@example.com");
   const email = await recordReceipt(acme, ticketId, "tom@example.com", now);
-  const [saved] = await acme.delete(settings).returning();
-  try {
-    expect(await send(by, email)).toBe(false);
-  } finally {
-    await acme.insert(settings).values(saved);
-  }
+  await acme.delete(settings);
+  expect(await send(by, email)).toBe(false);
   expect(by.tries).toEqual([]);
   expect(await acme.select({ state: outgoingEmail.state }).from(outgoingEmail)).toEqual([{ state: "failed" }]);
 });

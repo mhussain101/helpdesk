@@ -1,10 +1,8 @@
 // CCs that come from email (#193, TKT-05, baseline §1l "CCs") against real Postgres: PGlite in memory, with a mail service
 // that records what it is given.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
 import { customer, ticket, user } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
@@ -12,33 +10,24 @@ import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Person } from "@/lib/mailer";
+import { acme, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 const start = new Date("2026-12-24T09:00:00Z");
 
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
 let by: TestSender;
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-});
+cleanAcmeEachTest();
 
 beforeEach(async () => {
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   by = testSender(acme);
 });
 

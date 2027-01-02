@@ -1,15 +1,13 @@
 // A customer's login locks for 15 minutes after 5 wrong passwords in a row (#485, docs/requirements/later/portal.md "Sign-in protection"),
 // and they are emailed. Through the module's interface, on real Postgres (PGlite, in memory), with captured emails and a clock the test moves.
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { customer, emailCount } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
+import { acme, cleanAcmeEachTest } from "@/test/acme";
 import { testBrowser } from "@/test/browser";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signUp } from "./customer-logins";
 import { emailLocked } from "./lockout";
@@ -25,13 +23,13 @@ const signedIn = { ok: true };
 const wrong = { ok: false, error: "wrong" };
 const locked = { ok: false, error: "locked" };
 
-let acme: WorkspaceDb;
 let auth: CustomerAuth;
 let by: TestSender;
 
+cleanAcmeEachTest({ staff: [] });
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  acme = await makeWorkspace(await testDatabases(), { id: "w-acme", name: "Acme", slug: "acme" });
   auth = createCustomerAuth(acme, { nextjs: false });
   by = testSender(acme);
   await withLogin(email);
@@ -223,6 +221,7 @@ describe("choosing a new password", () => {
     await locks();
     const token = await linkToken();
     await acme.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    onTestFinished(async () => void (await acme.execute(sql`drop function refuse cascade`)));
     await acme.execute(sql`create trigger refuse before update on customer_login for each row execute function refuse()`);
     await expect(choose(token)).rejects.toThrow();
     await acme.execute(sql`drop trigger refuse on customer_login`);

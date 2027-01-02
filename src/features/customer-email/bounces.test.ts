@@ -1,48 +1,30 @@
 // An email that couldn't be delivered (#151, EML-03, baseline §1k) against real Postgres: PGlite in memory, with a mail
 // service that takes every email and gives each its own ID.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
 import { outgoingEmail } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
 import { heldList } from "@/features/held-messages/held-messages";
 import { reopenItsTicket } from "@/features/receiving/bounces";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
+import { acme, bolt, cleanAcmeEachTest, main, regionDb, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace, moveTo } from "@/test/workspaces";
+import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailsToday, lastSentReply, recordAgain, recordOutcome, send } from "./customer-email";
 
-let regionDbs: RegionDbs;
-
 const files = testFiles("w-acme");
 
-let regionDb: RegionDb;
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 /** The mail service's ID for the last email it took. */
 const lastId = () => `service-${by.mails.length}`;
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main, regionDbs, workspaces } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
-});
+cleanAcmeEachTest({ bolt: { staff: [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }] } });
 
 beforeEach(async () => {
   by = testSender(acme);
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
 });
 
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };

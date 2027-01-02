@@ -1,11 +1,8 @@
 // The reply address (#206, EML-03, baseline §1k, §1l) against real Postgres (PGlite, in memory): Acme in the UK, with a mail service
 // that records what it is given, and an own domain whose state a test changes (src/test/domains.ts).
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
-import { claimedDomain, provenSupportAddress } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
 import { customer, ownDomain as ownDomainRow, supportAddress, user } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { askForDetails } from "@/features/details-request/details-request";
 import { handleCall } from "@/features/receiving/handle-call";
 import { bouncedReply, deliveredReply, forwardedTest } from "@/features/receiving/test-notices";
@@ -16,37 +13,23 @@ import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { sendRequest } from "@/features/web-form/requests";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { acme as db, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import { emailsToday, recordReceipt, send } from "./customer-email";
 import { limitInSettings } from "./daily-limit";
 
 const BUILT_IN = "acme@mail.chatnow.help";
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
-let main: MainDb;
-let regionDbs: RegionDbs;
-let workspaces: WorkspaceDirectory;
-let db: WorkspaceDb;
 let by: TestSender;
 let domains: ReturnType<typeof testDomains>;
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
-  await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  db = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", firstName: "Priya", surname: "Shah" }]);
-});
+cleanAcmeEachTest({ region: "uk", staff: [{ ...PRIYA, firstName: "Priya", surname: "Shah" }] });
 
 beforeEach(async () => {
-  await db.execute(sql`truncate own_domain, support_address, forwarding_test, email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  for (const region of ["eu", "uk"]) {
-    await (await regionDbs(region)).delete(claimedDomain);
-    await (await regionDbs(region)).delete(provenSupportAddress);
-  }
   by = testSender(db, { workspace: { id: "w-acme", slug: "acme", region: "uk" } });
   domains = testDomains();
 });

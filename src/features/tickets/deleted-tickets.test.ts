@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
 import { testFiles } from "@/test/files";
 import { addMessage, changeCustomer, changeTicket, customerTickets, deletedTicket, deleteTicket, eraseDeletedTickets, type TicketChange, getTicket, inboxList, makeSampleTicket, otherTickets, restoreTicket, sampleToReply } from "./tickets";
-import { acme, blank, bolt, create, rows, staff, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
+import { AISHA_BEN_AND_BOLT, blank, create, rows } from "@/test/tickets";
 
-newWorkspacesEachTest();
+cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 
 describe("deleting and restoring a ticket (#92)", () => {
   const owner = { staffId: "u-aisha", role: "owner" };

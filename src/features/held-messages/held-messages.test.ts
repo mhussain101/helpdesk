@@ -1,16 +1,13 @@
 // The Held list (#147, EML-04, baseline §1k) against real Postgres: PGlite in memory. Requests are held as the web form
 // holds them, with a mail service that records what it is given.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { RegionDb } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { deleteTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { send } from "@/features/customer-email/customer-email";
+import { acme, bolt, cleanAcmeEachTest, regionDb } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
@@ -24,23 +21,12 @@ const after = (ms: number) => new Date(start.getTime() + ms);
 const priya = { staffId: "u-priya", role: "owner" };
 const agent = { staffId: "u-sam", role: "member" };
 
-let regionDb: RegionDb;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 let deps: RequestDeps;
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  regionDb = await dbs.regionDbs("eu");
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
-  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
+cleanAcmeEachTest({ staff: [], bolt: {} });
 
 beforeEach(async () => {
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
   by = testSender(acme);
   deps = {
     regionDb,

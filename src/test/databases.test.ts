@@ -3,6 +3,7 @@
 import { expect, it, vi } from "vitest";
 import { getMainDb, getRegionDb } from "@/db/client";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
+import { ACME } from "./acme";
 import { testDatabases } from "./databases";
 import { makeWorkspace } from "./workspaces";
 
@@ -29,7 +30,7 @@ it("leaves none of them there for the test after", () => {
 
 it("finds the same workspaces through a server used in place of its own", async () => {
   const { main, workspaces, servers } = await testDatabases();
-  await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  await makeWorkspace({ main, workspaces }, ACME);
   const { workspaces: same } = await testDatabases({ main, servers });
   expect(await same.open("w-acme")).toBeDefined();
   const { workspaces: broken } = await testDatabases({ main, servers: { eu: { ...servers.eu, open: () => Promise.reject(new Error("Neon is down")) } } });

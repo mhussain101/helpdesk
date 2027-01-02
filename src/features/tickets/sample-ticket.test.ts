@@ -3,9 +3,10 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { ticket } from "@/db/workspace-schema";
 import { addMessage, getTicket, makeSampleTicket, sampleTicketAfterOnboarding, sampleToReply } from "./tickets";
-import { acme, bolt, create, rows, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
+import { AISHA_BEN_AND_BOLT, create, rows } from "@/test/tickets";
 
-newWorkspacesEachTest();
+cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 
 describe("the sample ticket (#90)", () => {
   it("is #1 in a new workspace: from Sample customer, New, Normal and the owner's, with ChatNow as the author of its message and 'created' line", async () => {

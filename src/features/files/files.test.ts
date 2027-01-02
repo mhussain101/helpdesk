@@ -3,27 +3,20 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, message, ticket, ticketFile } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
-import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, restoreTicket, staffNames, ticketFiles, workspaceStaff, type NewTicketInput, type StaffMember } from "@/features/tickets/tickets";
+import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, restoreTicket, staffNames, ticketFiles, type NewTicketInput } from "@/features/tickets/tickets";
 import { readLocalFile } from "@/lib/local-file-store";
-import { testDatabases } from "@/test/databases";
+import { acme, AISHA, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
 import { bytes, CONTENT, post, testFiles, testFileStore, upload, zipOf, type TestFiles } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import { fileSize } from "./file-rules";
 import { checkUpload, fileLink, startUpload, type Chosen, type FileDeps } from "./files";
 
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
-let staff: StaffMember[];
 let files: TestFiles;
 const aisha = { staffId: "u-aisha" };
 const MB = 1024 * 1024;
 
+cleanAcmeEachTest({ staff: [AISHA], bolt: {} });
+
 beforeEach(async () => {
-  const dbs = await testDatabases({ regions: ["eu", "uk"] });
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" }]);
-  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-  staff = await workspaceStaff(acme);
   files = testFiles("w-acme");
 });
 

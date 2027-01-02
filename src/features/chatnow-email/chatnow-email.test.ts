@@ -1,34 +1,20 @@
 // ChatNow email (#460, spec #457) against real Postgres: PGlite in memory, with a mail service that is a list and can be told
 // to refuse.
 import { sql } from "drizzle-orm";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegionDbs } from "@/db/client";
 import { sentStaffEmail } from "@/db/schema";
 import { emailCount } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { countStaffBounce } from "@/features/email-counts/staff-emails";
+import { acme, cleanAcmeEachTest, regionDbs, workspaces } from "@/test/acme";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import type { ChatNowEmail, ChatNowEmailKind } from "./chatnow-email";
 
-let regionDbs: RegionDbs;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
 let by: TestChatNowMail;
 
-beforeAll(async () => {
-  const dbs = await testDatabases({ regions: ["eu", "uk"] });
-  ({ regionDbs, workspaces } = dbs);
-  await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  acme = await makeWorkspace({ main: dbs.main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com" },
-  ]);
-});
+cleanAcmeEachTest({ region: "uk" });
 
 beforeEach(async () => {
-  await acme.delete(emailCount);
-  for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(sentStaffEmail);
   by = testChatNowMail(regionDbs);
 });
 afterEach(() => vi.restoreAllMocks());

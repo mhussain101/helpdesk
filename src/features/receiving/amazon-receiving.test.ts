@@ -1,47 +1,39 @@
 // Emails that come in through Amazon (#189), from the notice it calls us with to what becomes of them, against real Postgres:
 // one UK and one EU workspace. Amazon itself is stood in for (src/test/amazon.ts).
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { heldList } from "@/features/held-messages/held-messages";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import { readWebhook } from "@/lib/mail-service";
+import { acme, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail } from "@/test/amazon";
 import { emailsIn, testSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace, moveTo } from "@/test/workspaces";
+import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
-
+const staffOf = (id: string) => [{ id, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `${id}@example.com` }];
+cleanAcmeEachTest({ region: "uk", staff: staffOf("u-acme"), bolt: { staff: staffOf("u-bolt") } });
 beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
-  const staff = (id: string) => [{ id, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `${id}@example.com` }];
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "parcels", dataRegion: "uk" }, staff("u-acme"));
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolts", dataRegion: "eu" }, staff("u-bolt"));
   // Acme left "parcels" a month ago, and Bolt left "bolts".
   const changedAt = new Date(Date.now() - 30 * 24 * 60 * 60_000);
-  await moveTo(main, "w-acme", "acme", changedAt);
-  await moveTo(main, "w-bolt", "bolt", changedAt);
+  for (const [id, old, slug] of [["w-acme", "parcels", "acme"], ["w-bolt", "bolts", "bolt"]]) {
+    await moveTo(main, id, old, changedAt);
+    await moveTo(main, id, slug, changedAt);
+  }
 });
 beforeEach(() => void vi.stubEnv("MAIL_SERVICE", "amazon"));
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllEnvs();
-  for (const db of [acme, bolt]) await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
 });
 
 /** Amazon calls about an email it stored, which is received as the webhook does. */

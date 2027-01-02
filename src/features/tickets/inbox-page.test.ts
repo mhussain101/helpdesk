@@ -8,12 +8,13 @@ import { openStaffWorkspace } from "@/features/workspaces/workspaces";
 import { REGIONS } from "@/lib/regions";
 import { emailsIn } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";
-import { acme, addNameless, bolt, create, main, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, bolt, cleanAcmeEachTest, main } from "@/test/acme";
+import { addNameless, AISHA_BEN_AND_BOLT, create } from "@/test/tickets";
 import { addCc } from "./ccs";
 import { inboxPage, type InboxAsked, type InboxPage } from "./inbox-page";
 import { changeCustomer, changeTicket, deleteTicket, getTicket, makeSampleTicket } from "./tickets";
 
-newWorkspacesEachTest();
+cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 
 const aisha = { id: "u-aisha", email: "aisha@example.com", role: "owner", firstName: "Aisha", surname: "Khan" };
 const ben = { id: "u-ben", email: "ben@example.com", role: "member", firstName: "Ben", surname: "Ode" };
