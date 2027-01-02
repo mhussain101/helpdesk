@@ -107,7 +107,8 @@ from and what it replaced: `docs/requirements/archive/`.
     deleted. The customer record and every request stay. They can sign up again and see all their requests.
   - The customer is emailed nothing about the last two. After "Sign out everywhere" their own recent sign-ins show
     "Signed out by Acme Support"; after "End login" the list is gone with the login (the brief, 1 Jan 2027). Nothing
-    else records either until the audit log (Release 10). [owner, 1 Jan 2027, #168]
+    else records either until the audit log (Release 10). [owner, 1 Jan 2027, #168] When the login has just gone,
+    "Sign out everywhere" shows no message, only "No login". [#512, decision 512.2]
 - **A suspended customer** can still sign in and sees their old requests. Anything new they send is held and looks sent
   to them, so nothing tells them they are blocked: a held reply shows on the request's page and a held new request in My
   requests, to them only. A held new request has no reference until it is let through. Staff see each in the Held list,

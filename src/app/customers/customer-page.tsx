@@ -78,6 +78,7 @@ export async function CustomerPage({
               underPhone={ask && <AskForDetails customerId={customer.id} ask={ask} beside />}
               login={loginLine(login, timezone)}
               loginOf={login && customerName(customer)}
+              maySignOut={may(you, "delete tickets")}
             />
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px] text-muted">
               <dt>Created</dt>

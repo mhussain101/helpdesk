@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { createFileStore } from "@/lib/file-store";
+import { signOutEverywhere } from "@/features/customer-logins/sign-out-everywhere";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { sendPlaced } from "@/features/tickets/send-placed";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
@@ -89,4 +90,16 @@ export async function liftSuspensionAction(id: string): Promise<number> {
   sendPlaced({ db, workspace }, result.placed);
   refresh();
   return result.placed.length;
+}
+
+/**
+ * "Sign out everywhere" (#512) for a customer of the signed-in staff member's own workspace, then redraws the page. Anyone who may not suspend
+ * customers, or another workspace's customer, is refused and nothing ends. Returns whether they had a login: if it has just gone, the page says so.
+ */
+export async function signOutCustomerEverywhereAction(id: string): Promise<boolean> {
+  const { db, staff } = await requireWorkspace();
+  const result = await signOutEverywhere(db, { role: staff.role }, String(id));
+  if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't be signed out everywhere by ${staff.id}.`);
+  refresh();
+  return result.hadLogin;
 }

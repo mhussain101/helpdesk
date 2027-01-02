@@ -5,11 +5,11 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, colours, customersList, darkColours, emailsTo, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, saveChanges, signOutFromInbox, signUp, site, tabTo, title, verify,
+  addCustomer, colours, customersList, darkColours, emailsTo, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, saveChanges, signIn, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
 import { inbox } from "./inbox-list";
 import { customerPanel, ticketOn, time } from "./open-ticket";
-import { askForLogin, customerPassword, customerResetLinkFor, menuOf } from "./customer-login";
+import { askForLogin, customerPassword, customerResetLinkFor, menuOf, phone } from "./customer-login";
 import { phoneField } from "./phone-field";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
@@ -368,6 +368,58 @@ test("changing the email address of a customer who has a login ends it, and staf
   await page.reload();
   await expect(login.getByText(/^Has a login since/)).toBeVisible();
   await expect(customersList(page).getByRole("listitem")).toHaveCount(2);
+});
+
+test("staff sign a customer out everywhere, and the customer signs in again with the same password", { tag: "@TC-868" }, async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startCustomers(page);
+  const email = `tom-${Date.now()}@example.com`;
+  await addCustomer(page, email, "Tom Baker", "020 7946 0000");
+  const details = page.getByRole("region", { name: "Details" });
+  const login = details.getByRole("group", { name: "Login" });
+  const signOut = details.getByRole("button", { name: "Sign out everywhere" });
+  const signedOut = details.getByRole("status").filter({ hasText: "Tom Baker is signed out everywhere" });
+
+  // Without a login there is nobody to sign out.
+  await expect(login.getByText("No login", { exact: true })).toBeVisible();
+  await expect(signOut).toHaveCount(0);
+
+  const [laptop, mobile] = [await otherBrowser(browser), await otherBrowser(browser, phone)];
+  await laptop.goto(await askForLogin(laptop, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(laptop, "Tom Baker")).toBeVisible();
+  await mobile.goto(`${site(subdomain)}/portal/sign-in`);
+  await signIn(mobile, email, customerPassword);
+  await expect(menuOf(mobile, "Tom Baker")).toBeVisible();
+  const sent = (await emailsTo(email)).length;
+
+  await page.reload();
+  await expectInOrder(login, signOut, saveChanges(details));
+  await expect(signOut).toHaveCSS("height", "36px");
+  await expect(signedOut).toHaveCount(0);
+  const since = await login.getByText(/^Has a login since/).innerText();
+  await signOut.click();
+  await expectInOrder(signedOut, details.getByLabel("Name"), login, signOut);
+  await expect(signedOut.getByText("Tom Baker is signed out everywhere", { exact: true })).toHaveCSS("color", colours.green);
+  await expect(login.getByText(since, { exact: true })).toBeVisible();
+
+  for (const customer of [laptop, mobile]) {
+    await customer.goto(`${site(subdomain)}/`);
+    await expect(customer.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(menuOf(customer, "Tom Baker")).toHaveCount(0);
+  }
+
+  // The same when they aren't signed in anywhere. On a phone the message comes into view, from under the fields.
+  await page.setViewportSize(phone.viewport);
+  await page.reload();
+  await expect(signedOut).toHaveCount(0);
+  await signOut.click();
+  await expect(signedOut).toBeInViewport();
+  await expectFits(page);
+
+  await laptop.goto(`${site(subdomain)}/portal/sign-in`);
+  await signIn(laptop, email, customerPassword);
+  await expect(menuOf(laptop, "Tom Baker")).toBeVisible();
+  expect(await emailsTo(email)).toHaveLength(sent);
 });
 
 test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-822", "@TC-823", "@TC-824", "@TC-825", "@TC-865"] }, async ({ page }) => {

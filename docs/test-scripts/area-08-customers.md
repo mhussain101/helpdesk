@@ -11,7 +11,7 @@ and requests with another workspace's customer or ticket.
 - REQ-801 (TC-801): As a support agent, I want a list of our customers so that I can see who we help.
 - REQ-802 (TC-802, TC-803, TC-804, TC-805, TC-806, TC-807, TC-808, TC-809, TC-810, TC-811, TC-812, TC-813, TC-814, TC-815): As a support agent, I want to add a customer so that I have their details before they write.
 - REQ-803 (TC-816, TC-817): As a support agent, I want the list in order of name, and to keep my place in it, so that I find someone quickly.
-- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825, TC-865, TC-866, TC-867): As a support agent, I want to see and correct a customer's details so that they stay right.
+- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825, TC-865, TC-866, TC-867, TC-868): As a support agent, I want to see and correct a customer's details so that they stay right.
 - REQ-805 (TC-826, TC-827, TC-828, TC-829): As a support agent, I want to use a customer's email address elsewhere so that I don't have to type it over.
 - REQ-806 (TC-830, TC-831, TC-832, TC-833, TC-834): As a support agent, I want to see all of a customer's tickets in one place so that I know their history.
 - REQ-807 (TC-835, TC-836, TC-837, TC-838, TC-863): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
@@ -1063,3 +1063,29 @@ Expected:
 - Step 7: the customer isn't signed in any more, and the sign-in is refused: "Email or password is wrong".
 - Step 8: "This link no longer works".
 - Step 9: "Has a login since" and today's date, on the same customer's page. There is only one Tom Baker in the list.
+
+## TC-868 — "Sign out everywhere" signs a customer out of every browser
+Type: Playwright
+Playwright: staff sign a customer out everywhere, and the customer signs in again with the same password
+
+Preconditions: A verified account with workspace name and subdomain qa-r{N}-tc868, signed in. A customer "Tom Baker" there, added with an
+address you can read (qa+r{N}-tc868@…) and the phone number 020 7946 0000.
+
+Steps:
+1. Open Tom Baker's page, and look under "Login"
+2. In a private window, open the workspace's address with /portal/sign-up at the end. On a preview, which has one address for every
+   workspace, first sign in there as the owner and sign out again, so that it remembers the workspace. Sign up as Tom Baker with the
+   customer's address and the password `customers-horse-1`, and open the link from the email in that window
+3. On a phone, or in another browser's private window, open /portal/sign-in in the same way, and sign in with that address and password
+4. Reload Tom Baker's page, and click "Sign out everywhere"
+5. Reload the page in the private window and on the phone
+6. Make the window of Tom Baker's page as narrow as a phone, reload it, and click "Sign out everywhere" again
+7. In the private window, go to /portal/sign-in, and sign in with the same address and password. Then look in the customer's mailbox
+
+Expected:
+- Step 1: "No login", and no button "Sign out everywhere".
+- Step 4: the button, with a violet edge, is between "Login" and "Save changes". After the click, above "Name", in a box with a green edge: "Tom
+  Baker is signed out everywhere". "Login" still says "Has a login since" and today's date, and the button is still there.
+- Step 5: "Sign in" at the top right in both, and no longer the customer's menu.
+- Step 6: the same message, though Tom wasn't signed in anywhere. The page moves up so that you can read it.
+- Step 7: the customer is signed in again. Nothing has come since the email with the link from step 2.
