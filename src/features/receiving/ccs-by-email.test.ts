@@ -16,8 +16,6 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-
 const files = testFiles("w-acme");
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };

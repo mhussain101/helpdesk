@@ -17,8 +17,6 @@ import { testFiles } from "@/test/files";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-
 const files = testFiles("w-acme");
 
 const staffOf = (id: string) => [{ id, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `${id}@example.com` }];

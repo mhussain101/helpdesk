@@ -124,7 +124,6 @@ describe("files over 20 MB together", () => {
 
     await acme.update(settings).set({ timezone: "Pacific/Auckland" });
     await send(by, await reply(await newTicket(), [await pdf("a.pdf", 21 * MB)]), { now: new Date("2026-12-26T18:00:00Z") });
-    await acme.update(settings).set({ timezone: "Europe/Berlin" });
     expect(by.mails[1].text).toContain("until 26 Jan 2027.");
   });
 

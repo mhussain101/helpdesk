@@ -17,8 +17,6 @@ import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { recordAgain, send } from "./customer-email";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-
 const files = testFiles("w-acme");
 
 let regionDb: RegionDb;

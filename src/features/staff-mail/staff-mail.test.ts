@@ -19,8 +19,6 @@ import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-
 const files = testFiles("w-acme");
 
 /** The emails about tickets; by sends the customers'. */

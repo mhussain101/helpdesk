@@ -17,8 +17,6 @@ import { filesLine, leftOutLine } from "./file-rules";
 import { fileLink, type FileDeps } from "./files";
 import { sortIncoming } from "./incoming-files";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-
 const files = testFiles("w-acme");
 const priya = { staffId: "u-priya", role: "owner" };
 

@@ -18,8 +18,6 @@ import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";
 import { askForDetails, detailsAsk, openDetailsLink, saveDetails } from "./details-request";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-
 const files = testFiles("w-acme");
 
 const start = new Date("2026-12-28T09:00:00Z");

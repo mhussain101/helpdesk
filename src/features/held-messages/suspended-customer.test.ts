@@ -14,8 +14,6 @@ import { testSender, type TestSender } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-
 const files = testFiles("w-acme");
 
 const start = new Date("2026-12-24T09:00:00Z");
