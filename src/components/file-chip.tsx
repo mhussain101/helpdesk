@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import type { ShownFile } from "@/features/files/files";
 import type { LeftOut } from "@/db/workspace-schema";
-import { fileSize, filesLine, leftOutLine } from "@/features/files/file-rules";
+import { fileSize, filesLine, leftOutLine, type FilesReader } from "@/features/files/file-rules";
 import { clockIcon, crossIcon, fileIcon, Icon, infoIcon, paperclipIcon } from "./icon";
 import { linkClass } from "./ui";
 
@@ -99,6 +99,29 @@ export function MessageFiles({ files }: { files: ShownFile[] }) {
   );
 }
 
+/**
+ * A message's files on a request's page in the portal (#519): chips one under another, a picture's with the picture itself in the icon's place.
+ * Each opens by the portal's own address, which asks whose request it is on.
+ */
+export function RequestFiles({ files }: { files: ShownFile[] }) {
+  if (files.length === 0) return null;
+  return (
+    <FileList stacked>
+      {files.map(({ id, name, size, picture }) => (
+        <li key={id} className={`${chip} bg-surface ${picture ? "pl-1" : ""}`}>
+          {!picture && <Icon path={fileIcon} className="size-4 shrink-0 text-muted" />}
+          <a href={`/portal/files/${id}`} {...(picture && { target: "_blank", rel: "noreferrer" })} className={`flex min-w-0 items-center gap-1.5 ${linkClass}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- private: as in MessageFiles. */}
+            {picture && <img src={`/portal/files/${id}`} alt="" loading="lazy" className="size-7 shrink-0 rounded-md object-cover max-md:size-9" />}
+            <FileName name={name} />
+          </a>
+          <Size bytes={size} />
+        </li>
+      ))}
+    </FileList>
+  );
+}
+
 function AboutFiles({ icon, children }: { icon: string; children: string }) {
   return (
     <p className="flex gap-1.5 text-[13px] text-muted">
@@ -108,9 +131,9 @@ function AboutFiles({ icon, children }: { icon: string; children: string }) {
   );
 }
 
-/** Under a customer's message: the files on their email that weren't kept (#198). */
-export function LeftOutLine({ leftOut }: { leftOut: LeftOut[] }) {
-  return leftOut.length > 0 && <AboutFiles icon={infoIcon}>{leftOutLine(leftOut)}</AboutFiles>;
+/** Under a customer's message: the files on it that weren't kept (#198). */
+export function LeftOutLine({ leftOut, reader }: { leftOut: LeftOut[]; reader?: FilesReader }) {
+  return leftOut.length > 0 && <AboutFiles icon={infoIcon}>{leftOutLine(leftOut, reader)}</AboutFiles>;
 }
 
 /** A held message's files, which nothing opens until it is a ticket: one may carry a virus (#198). */

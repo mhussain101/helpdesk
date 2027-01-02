@@ -93,8 +93,17 @@ export function formFileErrors(files: { name: string; size: number }[]): string[
 
 const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", type: "that type of file isn't allowed", storage: "your file storage is full" };
 
+/** In the portal (#519): a customer isn't told of the business's storage (decision 173). */
+const WHY_LEFT_OUT_TO_CUSTOMER: typeof WHY_LEFT_OUT = { ...WHY_LEFT_OUT, storage: "it couldn't be attached" };
+
+/** Who reads about a message's files: staff in the app, or a customer in the portal. */
+export type FilesReader = "staff" | "customer";
+
 /** The line under a customer's message about its files that weren't kept (#198). */
-export const leftOutLine = (leftOut: LeftOut[]) => `Left out: ${leftOut.map(({ name, reason }) => `${name} (${WHY_LEFT_OUT[reason]})`).join(", ")}`;
+export function leftOutLine(leftOut: LeftOut[], reader: FilesReader = "staff"): string {
+  const why = reader === "staff" ? WHY_LEFT_OUT : WHY_LEFT_OUT_TO_CUSTOMER;
+  return `Left out: ${leftOut.map(({ name, reason }) => `${name} (${why[reason]})`).join(", ")}`;
+}
 
 /** "2 files: lid.jpg (2 MB), invoice.pdf (300 KB). Open the ticket to see them." what: how to see one, less its last word. */
 export function filesLine(files: { name: string; size: number }[], what: "Open the ticket to see" | "Make a ticket to open"): string {

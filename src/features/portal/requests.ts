@@ -5,11 +5,12 @@
 // What a customer reads is chosen here, column by column, and never taken from the staff's read of a ticket (getTicket): something
 // that staff get later doesn't show to customers unless it is added here too.
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { customer, message, ticket, ticketCc, user } from "@/db/workspace-schema";
+import { customer, message, ticket, ticketCc, ticketFile, user, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { senderNameOf } from "@/features/customer-email/sender";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
-import { customerName } from "@/features/customers/customers";
+import { customerName, isId } from "@/features/customers/customers";
+import { fileLink, filesOn, type FileDeps, type ShownFile } from "@/features/files/files";
 import { hasWord, numberIn } from "@/features/search/search";
 import { searchWords } from "@/features/search/search-text";
 import type { TicketStatus } from "@/features/tickets/labels";
@@ -80,9 +81,10 @@ export async function myRequests(reader: PortalCustomer, { q, status, show }: Re
 
 /**
  * by: the customer themselves, a staff member, or anyone else: a CC, now or before, or the customer it belonged to before, if they were kept as
- * a CC (else their messages became the new customer's: tickets.md, "Change customer"). name: what heads it.
+ * a CC (else their messages became the new customer's: tickets.md, "Change customer"). name: what heads it. files: those on it, in order, each
+ * opened by openFile. leftOut: those sent with it that weren't kept.
  */
-export type RequestMessage = { id: string; by: "you" | "staff" | "cc"; name: string; body: string; at: Date };
+export type RequestMessage = { id: string; by: "you" | "staff" | "cc"; name: string; body: string; at: Date; files: ShownFile[]; leftOut: LeftOut[] };
 
 /** copiedIn: its CCs' addresses, in the order they were added. messages: the oldest first. */
 export type OpenRequest = { number: number; subject: string; status: RequestStatus; copiedIn: string[]; messages: RequestMessage[] };
@@ -98,13 +100,14 @@ export async function openRequest(reader: PortalCustomer, reference: string): Pr
     .where(and(eq(ticket.number, Number(reference)), isTheirs(reader)));
   if (!found) return null;
   const { id, ...request } = found;
-  const [written, ccs, settings] = await Promise.all([
+  const [written, ccs, settings, files] = await Promise.all([
     db
       .select({
         id: message.id,
         kind: message.kind,
         body: message.body,
         at: message.createdAt,
+        leftOut: message.leftOut,
         writer: { id: customer.id, name: customer.name, email: customer.email },
         agent: { firstName: user.firstName },
       })
@@ -120,11 +123,29 @@ export async function openRequest(reader: PortalCustomer, reference: string): Pr
       .where(eq(ticketCc.ticketId, id))
       .orderBy(asc(ticketCc.seq)),
     settingsOf(db),
+    filesOn(db, id),
   ]);
-  const messages = written.map(({ kind, writer, agent, ...rest }): RequestMessage => {
+  const messages = written.map(({ kind, writer, agent, leftOut, ...shown }): RequestMessage => {
+    // By its message, so a file on an internal note is never among them.
+    const rest = { ...shown, files: files.get(shown.id) ?? [], leftOut: leftOut ?? [] };
     // As their emails are signed: the first name alone, and only the business for someone who has left.
     if (kind === "reply" || !writer) return { ...rest, by: "staff", name: [agent?.firstName, senderNameOf(settings)].filter(Boolean).join(" · ") };
     return writer.id === reader.customer.id ? { ...rest, by: "you", name: "You" } : { ...rest, by: "cc", name: customerName(writer) };
   });
   return { ...request, status: REQUEST_STATUS[request.status], copiedIn: ccs.map(({ email }) => email), messages };
+}
+
+/**
+ * An address that opens this file for 5 minutes, or null when it isn't on a message they can see of a request that is theirs. However old it is:
+ * the 30 days are only for the links in emails.
+ */
+export async function openFile(reader: PortalCustomer, files: FileDeps, id: string): Promise<string | null> {
+  if (!isId(id)) return null;
+  const [theirs] = await reader.db
+    .select({ id: ticketFile.id })
+    .from(ticketFile)
+    .innerJoin(ticket, eq(ticket.id, ticketFile.ticketId))
+    .innerJoin(message, eq(message.id, ticketFile.messageId))
+    .where(and(eq(ticketFile.id, id), isTheirs(reader), isPublic));
+  return theirs ? fileLink(reader.db, files, id) : null;
 }

@@ -915,7 +915,10 @@ customer page as in 3a, drawn at 390 px first.
   **Add someone**; then the messages oldest first, 12 px apart; the reply card; and **Mark as solved** (outline,
   full width, 50 px, a tick) under it.
 - **A message** is a box with 14 px corners and a 1 px `line` edge: who and when on one line (the name in 15 px
-  semibold, the time in 13 px `muted`), the text in 16 px, then its files as file chips one under another. The
+  semibold, the time in 13 px `muted`), the text in 16 px, then its files as file chips one under another, then the
+  "Left out" line as staff see it. A picture's chip has the picture in the icon's place, cropped to a 28 px square with
+  6 px corners (36 px on a phone); pressing the picture or its name opens it in a new tab, and any other file's name
+  downloads it (#519). The
   customer's own are headed "You" and have the `message-fill`; a staff member's has `surface`, and so has anyone
   else's (a CC's, or a customer the ticket belonged to before), headed by their name, a CC's with the "CC" tag after
   it, as in the staff conversation (#500).

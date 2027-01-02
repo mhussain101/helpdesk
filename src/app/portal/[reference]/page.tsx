@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cache, Suspense } from "react";
+import { LeftOutLine, RequestFiles } from "@/components/file-chip";
 import { MessageBody } from "@/components/message-body";
 import { PublicPage } from "@/components/public-page";
 import { CcTag, RequestStatusBadge } from "@/components/ticket-marks";
@@ -53,7 +54,7 @@ async function Request({ params }: { params: Params }) {
   );
 }
 
-function Message({ message: { by, name, body, at }, timezone }: { message: RequestMessage; timezone: string }) {
+function Message({ message: { by, name, body, at, files, leftOut }, timezone }: { message: RequestMessage; timezone: string }) {
   return (
     <li className={`flex flex-col gap-1.5 rounded-[14px] border border-line px-4 py-3 ${by === "you" ? "bg-message-fill" : "bg-surface"}`}>
       <p className="flex flex-wrap items-baseline gap-x-2">
@@ -64,6 +65,8 @@ function Message({ message: { by, name, body, at }, timezone }: { message: Reque
         </time>
       </p>
       <MessageBody text={body} size="page" />
+      <RequestFiles files={files} />
+      <LeftOutLine leftOut={leftOut} reader="customer" />
     </li>
   );
 }
