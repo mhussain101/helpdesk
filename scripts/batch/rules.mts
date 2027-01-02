@@ -43,6 +43,8 @@ export type Gate = {
   review: Result;
   /** Whether its description names the decisions it adds (wrongDecisions). */
   decisions: Result;
+  /** Whether its description names its own ticket and test cases (wrongTicket, wrongCases). */
+  ticket: Result;
   /** Comments by people that nobody resolved, or a person's "changes requested". */
   openComments: boolean;
   conflicts: boolean;
@@ -63,6 +65,9 @@ export function mayMerge(pr: Gate): { merge: true } | { merge: false; waitsFor: 
   if (pr.decisions === "failed") return wait('"Decisions logged" in its description to match the decisions it adds');
   if (pr.decisions === "none") return wait('the check of "Decisions logged" in its description: edit the description to start it');
   if (pr.decisions !== "passed") return wait('the check of "Decisions logged" in its description');
+  if (pr.ticket === "failed") return wait("its description to name its own ticket and test cases");
+  if (pr.ticket === "none") return wait("the check of the ticket and test cases in its description: edit the description to start it");
+  if (pr.ticket !== "passed") return wait("the check of the ticket and test cases in its description");
   if (pr.openComments && !pr.revert) return wait("open comments to be resolved");
   if (pr.review === "failed") return wait("the review's findings to be fixed");
   if (pr.review !== "passed") return wait("the review to say pass for the newest commit");
@@ -99,11 +104,12 @@ export function nextBatch(now: Date, taken: string[]): { branch: string; title: 
 /** A ticket PR that merged into the batch. */
 export type Merged = { number: number; title: string; body: string; url: string; risk: Risk; files: string[] };
 
+const ticketInTitle = (title: string): number[] => [...title.matchAll(/\(#(\d+)\)\s*$/g)].map((m) => Number(m[1]));
+const ticketsClosedBy = (body: string): number[] => [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)].map((m) => Number(m[1]));
+
 /** The tickets a PR closes: the "(#12)" its title ends with, and every "closes #12" in its description. */
 export function ticketsOf({ title, body }: { title: string; body: string }): number[] {
-  const named = title.match(/\(#(\d+)\)\s*$/)?.[1];
-  const closed = [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)].map((m) => m[1]);
-  return [...new Set([named, ...closed].filter((n) => n !== undefined).map(Number))];
+  return [...new Set([...ticketInTitle(title), ...ticketsClosedBy(body)])];
 }
 
 export type Failure = { file: string; issues: number[] };
@@ -197,6 +203,9 @@ export const CHANGE_A_DECISION = 'Reply "change 467.1 to …" for any you want d
 export const decisionList = (decisions: Decision[]) =>
   decisions.map((d) => `- **${d.number}** (${d.ticket}): ${d.chosen}. Instead of: ${d.insteadOf}.`).join("\n");
 
+/** A description without its hidden comments. */
+const shownIn = (body: string) => body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "");
+
 /** The batch PR names at most this many things to look at. */
 const MOST_TO_LOOK_AT = 5;
 
@@ -210,7 +219,7 @@ const NOTHING = /^[*_`]*(?:(?:none|n\/a)[*_`]*(?:$|[.,:;(])|nothing[*_`]*(?:$|[.
  * paragraph. None when it says "Nothing", or isn't there.
  */
 export function pointsToLookAt(body: string): string[] {
-  const lines = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "").split("\n");
+  const lines = shownIn(body).split("\n");
   const heading = lines.findIndex((line) => /^(?:#{1,6} +|\*\*)Look at:?(?:\*\*:?)? *$/i.test(line));
   if (heading < 0) return [];
   const points: { text: string; listed: boolean }[] = [];
@@ -244,7 +253,7 @@ export const DECISIONS_END = /^(?:#{1,6} |-{3,} *$|\*\*(?!\d)[^*]+\*\*:? *$|🤖
  * starts with a number is about the numbers before its colon: none if it starts with "None". "#558", "TC-143-02" and "D103" aren't decisions. "467.1" is one number.
  */
 function decisionsNamed(body: string): string[] | null {
-  const lines = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "").split("\n");
+  const lines = shownIn(body).split("\n");
   const heading = lines.findIndex((line) => DECISIONS.test(line));
   if (heading < 0) return null;
   const section = [lines[heading].match(DECISIONS)![1] ?? "", ...lines.slice(heading + 1)];
@@ -259,6 +268,8 @@ function decisionsNamed(body: string): string[] | null {
     return marker && numbers(rest).length > 0 ? numbers(rest) : numbers(text);
   });
 }
+
+const list = (some: string[]) => [some.slice(0, -1).join(", "), some.at(-1)].filter(Boolean).join(" and ");
 
 /**
  * What is wrong with "Decisions logged" in a ticket PR's description, or null: it names every row that the PR adds to
@@ -275,12 +286,66 @@ export function wrongDecisions(body: string, now: string, before: string): strin
   const others = [...named].filter((number) => !touched.includes(number));
   if (missing.length === 0 && others.length === 0) return null;
 
-  const list = (some: string[]) => [some.slice(0, -1).join(", "), some.at(-1)].filter(Boolean).join(" and ");
   const wrong = [
     ...(missing.length > 0 ? [`${section ? "it" : 'there is no section "Decisions logged", so it'} doesn't name ${list(missing)}, which this PR adds`] : []),
     ...(others.length > 0 ? [`it names ${list(others)}, which this PR doesn't add`] : []),
   ];
   return `The PR's description is wrong: ${wrong.join("; and ")}. Write a line for each row the PR adds, its number first and then a colon: "- 467.1: what was chosen". Numbers after the colon aren't read. With no rows, write "None". To check it again, edit the description.`;
+}
+
+/** "Issue: #12" anywhere, or "For #12", "Issue #12" and the like at the start of a line; with a link in place of the number too. */
+const TICKET_NAMED = /(?:\b(?:issue|ticket)[*_]*:[*_]*|^[*_]*(?:for|implements|issue|ticket)) *(?:\[?#|https:\/\/github\.com\/\S+?\/issues\/)(\d+)/gim;
+
+/**
+ * What is wrong with the ticket that a PR's description names, or null: one written for another ticket names that one (TICKET_NAMED, or
+ * "closes #12"), and nowhere the one its title ends with. Naming none is fine.
+ */
+export function wrongTicket({ title, body }: { title: string; body: string }): string | null {
+  const [own] = ticketInTitle(title);
+  const text = shownIn(body);
+  const named = [...new Set([...[...text.matchAll(TICKET_NAMED)].map((m) => Number(m[1])), ...ticketsClosedBy(text)])];
+  if (own === undefined || named.length === 0 || new RegExp(`(?:#|/issues/)${own}\\b`).test(text)) return null;
+  return `The PR's description names ${list(named.map((n) => `#${n}`))}, and nowhere #${own}, which its title ends with. Was it written for another ticket? To check it again, edit the description or the title.`;
+}
+
+/** A file of test scripts (docs/test-scripts/), or of browser tests (e2e/). */
+export type CaseFile = { file: string; text: string };
+export const isCaseFile = (path: string) => /^docs\/test-scripts\/(?!README\.md$)[^/]+\.md$|^e2e\/.+\.(spec|test)\.[cm]?[jt]sx?$/.test(path);
+
+/**
+ * Each case's own lines: its section in a script, and the browser test with its tag, up to the next one. Read by line, without
+ * TypeScript's parser as in changedCaseIds (scripts/test-scripts/test-scripts.mts), so that the check has nothing to install.
+ */
+function caseTexts(files: CaseFile[]): { id: string; text: string; scripted: boolean }[] {
+  return files.flatMap(({ file, text }) => {
+    const scripted = file.endsWith(".md");
+    return text.split(scripted ? /^(?=## )/m : /^(?=[ \t]*test(?:\.(?:only|skip|fixme|fail))?\(\s*["'`])/m).flatMap((part) =>
+      [...part.matchAll(scripted ? /^## (TC-\d+(?:-\d+)?) /g : /"@(TC-\d+(?:-\d+)?)"/g)].map(([, id]) => ({ id, text: part.trim(), scripted })));
+  });
+}
+
+/**
+ * What is wrong with the test cases in a ticket PR's description, or null: it names every case that the PR adds to the test
+ * scripts, and no other. It may name a case whose script or browser test the PR changes, and those of an area whose file the PR
+ * adds: pasted, a whole area hardly fits in a description. `now` and `before`: the files that the PR changes, with it and without it.
+ */
+export function wrongCases(body: string, now: CaseFile[], before: CaseFile[]): string | null {
+  const [texts, old] = [caseTexts(now), caseTexts(before)];
+  const touched = new Set(texts.filter(({ id, text }) => !old.some((c) => c.id === id && c.text === text)).map(({ id }) => id));
+  const newArea = ({ file }: CaseFile) => /\/area-[^/]+\.md$/.test(file) && !before.some((old) => old.file === file);
+  const added = [...new Set(caseTexts(now.filter((file) => !newArea(file))).filter(({ id, scripted }) => scripted && !old.some((c) => c.scripted && c.id === id)).map(({ id }) => id))];
+  const named = [...new Set(casesIn(body).map(({ id }) => id))];
+  const missing = added.filter((id) => !named.includes(id));
+  const others = named.filter((id) => !touched.has(id));
+  if (missing.length === 0 && others.length === 0) return null;
+
+  const wrong = [
+    ...(missing.length > 0 ? [`doesn't name ${list(missing)}, which this PR adds`] : []),
+    ...(others.length > 0 ? [`names ${list(others)}, which this PR doesn't add or change`] : []),
+  ];
+  const right = [...new Set([...added, ...named.filter((id) => touched.has(id))])];
+  const paste = right.length > 0 ? `paste what \`npm run -s test-scripts:pr -- ${right.join(" ")}\` prints` : 'write "No test cases" and why';
+  return `"Test cases" in the PR's description is wrong: it ${wrong.join("; and it ")}. Under that heading, ${paste}. To check it again, edit the description.`;
 }
 
 /** What only a person can judge in a batch, high risk first: as many as are shown, and how many are left out. */

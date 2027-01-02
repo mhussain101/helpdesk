@@ -55,7 +55,8 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 - PR description: what a user can now do, how to check it (on the preview if it is high risk: a low-risk PR has none),
   the requirement IDs, "Decisions logged" (`- <number>: …` for each row added, or "None": a check reads it), "Look at" (one or two lines on what only a person can judge, or "Nothing": `batches.md`, "Your ticket PR"),
   "Review" (as `batches.md` says), and "Test cases": the pasted output of
-  `npm run -s test-scripts:pr -- TC-<issue> …`, never written by hand (or "No test cases" and why).
+  `npm run -s test-scripts:pr -- TC-<issue> …`, never written by hand (or "No test cases" and why). Write it in a new file and, before
+  `gh pr create`, check it with `scripts/batch/check-ticket.mts` (`batches.md`, "Your ticket PR").
 - After opening a PR, turn on Auto-fix for it (`ccd_pr` `set_monitor`, `auto_fix` and `address_comments` on), without
   asking. A ticket is done when its CI is green.
 - Do a ticket's setup yourself with the AWS and Vercel CLIs. Leave the owner only what those can't do, with steps.

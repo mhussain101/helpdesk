@@ -2,9 +2,9 @@
 # itself: that takes pull_request_target, which GitHub blocks on public repositories
 # (docs/adr/0012-production-needs-less-watching.md, "What strangers can start").
 #
-# On the way it checks that "Decisions logged" in a ticket PR's description matches the rows the PR adds to the decision log
-# (docs/agents/batches.md, "Your ticket PR"). It is here because an edited description has to start the check, and then Batch, which may
-# have waited for it, but not CI or the review.
+# On the way it checks a ticket PR's description (docs/agents/batches.md, "Your ticket PR"): that "Decisions logged" matches the rows the PR
+# adds to the decision log, and that it names the PR's own ticket and test cases, not another PR's. They are here because an edited
+# description has to start the checks, and then Batch, which may have waited for them, but not CI or the review.
 #
 # A PR runs its own copy of this file, so it has no secret, and can at most read the code, which is public.
 #
@@ -24,8 +24,8 @@ jobs:
     steps:
       - run: echo "Batch looks at the PRs next."
 
-  # Batch looks for this name (scripts/batch/github.mts). Not for a PR into main, as a batch is, nor for one that mends a batch ("mends" in
-  # scripts/batch/tick.mts). A run started again reads the old description: edit the description instead.
+  # Batch looks for the names of the two checks below (scripts/batch/github.mts). Neither runs for a PR into main, as a batch is, nor for one
+  # that mends a batch ("mends" in scripts/batch/tick.mts). A run started again reads the old description: edit the description instead.
   decisions:
     name: decisions logged
     if: >-
@@ -47,3 +47,23 @@ jobs:
           node-version-file: .nvmrc
       # The description is read from the event's file: put in a command, it could be run.
       - run: node scripts/batch/check-decisions.mts
+
+  ticket:
+    name: ticket and test cases
+    if: >-
+      ${{ github.event.action != 'closed' && startsWith(github.base_ref, 'batch/') &&
+      !(github.event.pull_request.user.login == 'github-actions[bot]' &&
+      (startsWith(github.head_ref, 'batch-fix/') || startsWith(github.head_ref, 'batch-revert/'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/batch/check-ticket.mts

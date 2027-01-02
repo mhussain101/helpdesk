@@ -65,21 +65,23 @@ describe("workflows on a public repository", () => {
   });
 
   it("tells the batch automation that a PR changed, or its description, from a workflow that can only read", () => {
-    const [changed, decisions, ...others] = jobs("pr-changed.yml");
-    expect(others).toEqual([]);
+    const [changed, ...checks] = jobs("pr-changed.yml");
+    expect(checks.map(({ name }) => name)).toEqual(["decisions", "ticket"]);
     expect(code("pr-changed.yml")).toMatch(/^permissions: \{\}$/m);
     expect(code("pr-changed.yml")).not.toMatch(/secrets|github\.token|: write\b|write-all/);
     expect(changed.job).not.toMatch(/uses:|permissions:|\$\{\{/);
-    expect(decisions.job).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\w/m);
-    expect(decisions.job).toContain("persist-credentials: false");
+    for (const { name, job } of checks) {
+      expect(job, name).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\w/m);
+      expect(job, name).toContain("persist-credentials: false");
+    }
     expect(triggers("pr-changed.yml")).toMatch(/types: \[opened, edited, synchronize, /);
     expect(triggers("batch.yml")).toMatch(/workflows: \[.*\bPR changed\b.*\]/);
   });
 
-  it("checks the decisions of ticket PRs only, and never puts a description in a command", () => {
-    const { job } = jobs("pr-changed.yml").find(({ name }) => name === "decisions")!;
-    // The name that github.mts looks for.
-    expect(job).toMatch(/^ {4}name: decisions logged$/m);
+  // The names that github.mts looks for.
+  it.each([["decisions", "decisions logged"], ["ticket", "ticket and test cases"]])("checks the %s of ticket PRs only, and never puts a description in a command", (id, check) => {
+    const { job } = jobs("pr-changed.yml").find(({ name }) => name === id)!;
+    expect(job).toMatch(new RegExp(`^ {4}name: ${check}$`, "m"));
     expect(job.match(/\$\{\{/g)).toHaveLength(1);
     const runs = (base_ref: string, head_ref: string, action = "edited", login = "mhussain101") =>
       new Function("github", "startsWith", `return ${condition(job).replace(/^(>- )?\$\{\{ | \}\}$/g, "")}`)(

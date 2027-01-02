@@ -44,22 +44,22 @@ describe("CI on a commit", () => {
   });
 });
 
-it("goes by the newest check of a PR's decisions that ran, as none runs while the PR is pointed at main", async () => {
+it.each([["decisionsCheck", "decisions logged"], ["ticketCheck", "ticket and test cases"]] as const)("goes by the newest %s of a PR that ran, as none runs while the PR is pointed at main", async (check, name) => {
   const run = (id: number, conclusion: string | null, status = "completed") => ({ id, app, status, conclusion });
-  const decisions = async (...runs: unknown[]) => {
+  const result = async (...runs: unknown[]) => {
     const { github, asked } = answering({ "GET commits/abc/check-runs": { check_runs: runs } });
-    const result = await github.decisionsCheck("abc");
-    expect(asked[0].query).toMatchObject({ check_name: "decisions logged", filter: "all" });
-    return result;
+    const found = await github[check]("abc");
+    expect(asked[0].query).toMatchObject({ check_name: name, filter: "all" });
+    return found;
   };
-  expect(await decisions()).toBe("none");
-  expect(await decisions(run(1, "failure"), run(2, "success"))).toBe("passed");
-  expect(await decisions(run(1, "success"), run(2, "failure"))).toBe("failed");
-  expect(await decisions(run(1, "success"), run(2, null, "in_progress"))).toBe("running");
-  expect(await decisions(run(1, "failure"), run(2, "skipped"))).toBe("failed");
-  expect(await decisions(run(1, "success"), run(2, "skipped"))).toBe("passed");
-  expect(await decisions(run(1, "skipped"))).toBe("none");
-  expect(await decisions({ ...run(1, "success"), app: { id: 7 } })).toBe("none");
+  expect(await result()).toBe("none");
+  expect(await result(run(1, "failure"), run(2, "success"))).toBe("passed");
+  expect(await result(run(1, "success"), run(2, "failure"))).toBe("failed");
+  expect(await result(run(1, "success"), run(2, null, "in_progress"))).toBe("running");
+  expect(await result(run(1, "failure"), run(2, "skipped"))).toBe("failed");
+  expect(await result(run(1, "success"), run(2, "skipped"))).toBe("passed");
+  expect(await result(run(1, "skipped"))).toBe("none");
+  expect(await result({ ...run(1, "success"), app: { id: 7 } })).toBe("none");
 });
 
 it("takes the review's verdict only from the automation itself, and the newest", async () => {
