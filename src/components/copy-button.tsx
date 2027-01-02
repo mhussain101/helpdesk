@@ -2,7 +2,7 @@
 // Copy (docs/DESIGN.md "Settings"): puts the text on the clipboard, then reads "Copied", with a tick, for 2 seconds. A
 // browser that refuses the clipboard leaves it reading "Copy".
 import { useEffect, useState } from "react";
-import { Icon } from "./icon";
+import { Icon, tickIcon } from "./icon";
 import { Button } from "./ui";
 
 const COPIED_FOR_MS = 2_000;
@@ -28,7 +28,7 @@ export function CopyButton({ text, label = "Copy", asText = false }: { text: str
 
   return (
     <Button {...(asText ? { look: "text" } : { look: "outline", size: "small" })} onClick={copy} className="gap-1.5">
-      {copied > 0 && <Icon path="M5 12.5l4.5 4.5L19 7.5" className="size-4" />}
+      {copied > 0 && <Icon path={tickIcon} className="size-4" />}
       <span aria-live="polite">{copied > 0 ? "Copied" : label}</span>
     </Button>
   );

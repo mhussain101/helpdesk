@@ -20,7 +20,7 @@ export const crossedEnvelopeIcon = `${envelopeIcon}M3 3l18 18`;
 export const plusIcon = "M12 5v14M5 12h14";
 export const crossIcon = "M7 7l10 10M17 7L7 17";
 
-/** Mark as solved (#525). */
+/** A tick: copied, the choice that is chosen in a menu, and Mark as solved (#525). */
 export const tickIcon = "M5 12.5l4.5 4.5L19 7.5";
 
 /** Files on a ticket (#195): Attach files, and a file that isn't a picture. */

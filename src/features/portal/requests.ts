@@ -163,6 +163,16 @@ export async function openFile(reader: PortalCustomer, files: FileDeps, id: stri
 /** placed: what is left to send (sendPlaced), or null when the reply was held, which the customer is never told. error: what is wrong with the text, or null: "We can't find that request". */
 export type ReplyResult = { ok: true; placed: Placed | null } | { ok: false; error: string | null };
 
+/** One of their requests, locked until the transaction ends: one that staff move to another customer or delete at the same moment isn't theirs. */
+async function lockTheirs(tx: Pick<WorkspaceDb, "select">, reader: PortalCustomer, number: number) {
+  const [theirs] = await tx
+    .select({ id: ticket.id, subject: ticket.subject })
+    .from(ticket)
+    .where(and(eq(ticket.number, number), isTheirs(reader)))
+    .for("update");
+  return theirs;
+}
+
 const replyInput = messageInput("Enter a reply");
 
 /**
@@ -178,11 +188,7 @@ export async function replyToRequest(reader: PortalCustomer, files: FileDeps, re
   return reader.db.transaction(async (tx) => {
     // The customer, then the ticket, as markAsSpam locks them: a reply sent as they are suspended is on the ticket already, or held.
     const [sender] = await tx.select().from(customer).where(eq(customer.id, reader.customer.id)).for("no key update");
-    const [answered] = await tx
-      .select({ id: ticket.id, subject: ticket.subject })
-      .from(ticket)
-      .where(and(eq(ticket.number, number), isTheirs(reader)))
-      .for("update");
+    const answered = await lockTheirs(tx, reader, number);
     if (!sender || !answered) return { ok: false as const, error: null };
     const { id: answersTicketId, subject } = answered;
     if (sender.suspendedAt) {
@@ -204,12 +210,7 @@ export async function markAsSolved(reader: PortalCustomer, reference: string): P
   const number = numberOf(reference);
   if (number === null) return false;
   return reader.db.transaction(async (tx) => {
-    // Locked as theirs, so one that staff move to another customer or delete at the same moment is refused.
-    const [theirs] = await tx
-      .select({ id: ticket.id })
-      .from(ticket)
-      .where(and(eq(ticket.number, number), isTheirs(reader)))
-      .for("update");
+    const theirs = await lockTheirs(tx, reader, number);
     const open = theirs ? await openForChange(tx, theirs.id) : "missing";
     if (open === "missing" || open === "deleted") return false;
     const { status } = open.ticket;
