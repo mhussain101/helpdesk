@@ -233,6 +233,7 @@ export async function fileRepeated({ github, log }: Context, batchBranch: string
   const number = await github.createIssue({
     title: `What went wrong more than once in ${batch.title.toLowerCase()}`,
     body: `Claude read the reviews of the PRs in [${batch.title}](${batch.url}). For each mistake, decide whether to add the check.\n\n${mistakes.join("\n\n")}\n\n${key}`,
+    type: "Task",
     labels: [ADMIN, "ready-for-human"],
   });
   log(`Filed issue ${number}: ${repeated.length} went wrong more than once in ${batch.title}.`);

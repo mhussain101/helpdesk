@@ -40,12 +40,13 @@ function named({ body, number: itself }: Issue, name: string, oneLine: RegExp): 
 const parentOf = (issue: Issue) => named(issue, "parent", /^\s*(parent:|part of\s)/i)[0] ?? null;
 const blockersOf = (issue: Issue) => named(issue, "blocked by", /^\s*blocked by:/i);
 
-/** The state label and sections it lacks, to follow the issue's number. None quotes the issue: anyone can open one. */
-export function missingFrom(issue: Pick<Issue, "title" | "labels" | "body">): string[] {
+/** The state label, type and sections it lacks, to follow the issue's number. None quotes the issue: anyone can open one. */
+export function missingFrom(issue: Pick<Issue, "title" | "type" | "labels" | "body">): string[] {
   const faults: string[] = [];
   const states = STATES.filter((label) => issue.labels.includes(label));
   if (states.length === 0 && !isPlan(issue)) faults.push("has no state label");
   if (states.length > 1) faults.push(`has ${states.length} state labels: ${states.join(", ")}`);
+  if (!issue.type) faults.push("has no type");
 
   if (issue.labels.includes(READY) && !isPlan(issue)) {
     for (const name of SECTIONS) if (!isWritten(issue.body, name)) faults.push(`has no ${name}`);

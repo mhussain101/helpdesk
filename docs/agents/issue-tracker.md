@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
+- **Create an issue**: `gh issue create --title "..." --type Feature --body "..."`, with the type it is ("Types", below). Use a heredoc for multi-line bodies.
 - **Read an issue**: `gh issue view <number> --comments`, filtering comments by `jq` and also fetching labels.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
@@ -12,6 +12,20 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Close**: `gh issue close <number> --comment "..."`
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+
+## Types
+
+Every open issue has one of GitHub's own types, its state label aside. Whoever files an issue sets it, also when a skill's own command leaves it out:
+
+| Type | For |
+| --- | --- |
+| `Feature` | Something new that a user can do, and every spec (`Spec: …`), whatever it is about |
+| `Bug` | A fault: something that doesn't do what it should. It keeps the label `bug` too |
+| `Task` | Upkeep and everything else: refactoring, tests, the automation, a question for the owner, an issue of `/wayfinder` |
+
+- **As you file it**: `gh issue create --type Bug …`. In a cloud session: `gh api repos/mhussain101/helpdesk/issues -f title="…" -f body="…" -f type=Bug -f "labels[]=bug"`.
+- **Afterwards**: `gh issue edit <number> --type Bug`. In a cloud session: `gh api -X PATCH repos/mhussain101/helpdesk/issues/<number> -f type=Bug`.
+- **An Action that files an issue** gives it the type itself, as "Batch" and the smoke test do.
 
 ## Relationships: write them in the body
 
@@ -44,11 +58,11 @@ workspace schema; tickets; receiving; the inbox screen
 Name each schema that gets a migration (main, region, workspace), the areas (folders of `src/features/`) and any shared screen: no other file names.
 It decides which tickets can run side by side (`docs/workflow.md`, "Build").
 
-`node scripts/batch/check-issues.mts` lists the open issues without exactly one state label, the `ready-for-agent` tickets that lack
+`node scripts/batch/check-issues.mts` lists the open issues without exactly one state label or without a type, the `ready-for-agent` tickets that lack
 a section, and the issues whose parent or number of blockers differs between GitHub's links and their text. `/tidy-issues` puts them right after each batch.
 
 The Action "Issue check" says the same of one issue at once, links aside: when an open issue that the owner, Claude or `github-actions[bot]` opened is
-opened or edited, or its labels change, one comment names the section or state label it lacks (`scripts/batch/missing.mts`). Put that right and
+opened or edited, or its labels or type change, one comment names the section, state label or type it lacks (`scripts/batch/missing.mts`). Put that right and
 the comment goes away by itself: never answer or delete it. It leaves links out, as "Link issue relationships" makes them at that moment.
 
 - What an Action does starts no other, so an issue that one files itself, such as the smoke test's, is first looked at when the owner or Claude changes it.
@@ -141,8 +155,8 @@ Run `gh issue view <number> --comments`.
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (`gh api` on the sub-issues endpoint). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
+- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --type Task --label wayfinder:map`.
+- **Child ticket**: an issue linked to the map as a GitHub sub-issue (`gh api` on the sub-issues endpoint). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Type: `Task`, as for the map. Once claimed, the ticket is assigned to the driving dev.
 - **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.

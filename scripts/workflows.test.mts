@@ -46,7 +46,7 @@ describe("workflows on a public repository", () => {
     expect(checks("owner", "stranger")).toBe(false);
     expect(checks("owner", "owner", "closed")).toBe(false);
     expect([...code("issue-check.yml").matchAll(/github\.event\.[\w.]+/g)].map(([read]) => read).filter((read) => !/\.(number|state|user\.login)$/.test(read))).toEqual([]);
-    expect(triggers("issue-check.yml")).toMatch(/types: \[opened, edited, reopened, labeled, unlabeled\]/);
+    expect(triggers("issue-check.yml")).toMatch(/types: \[opened, edited, reopened, labeled, unlabeled, typed, untyped\]/);
     expect(code("issue-check.yml")).not.toContain("secrets.");
     expect(job).toContain("persist-credentials: false");
   });
@@ -157,6 +157,11 @@ it("tells the owner when any workflow fails: a new one goes in one of the two li
   const watched = Object.entries(WATCHED).map(([name, { file }]) => [file, name]);
   const otherwise = Object.entries(names).filter(([, name]) => TOLD_OTHERWISE.includes(name));
   expect(Object.fromEntries([...watched, ...otherwise])).toEqual(names);
+});
+
+it("gives each issue that a workflow files its type, as nothing starts the check that would miss it", () => {
+  const made = files.flatMap((file) => [...code(file).matchAll(/gh issue create.*/g)].map(([command]) => ({ file, type: command.match(/ --type (\w+)/)?.[1] })));
+  expect(made).toEqual([{ file: "production-smoke.yml", type: "Bug" }]);
 });
 
 it("tells the owner when CI fails on main, as the new version then isn't released", () => {

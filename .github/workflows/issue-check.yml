@@ -1,5 +1,5 @@
-# When an issue is opened or edited, or its labels change, says in one comment which section or state label it lacks, and deletes the
-# comment once nothing is missing. The rules are /tidy-issues' own (scripts/batch/issues.mts), without those about links, which
+# When an issue is opened or edited, or its labels or type change, says in one comment which section, state label or type it lacks, and
+# deletes the comment once nothing is missing. The rules are /tidy-issues' own (scripts/batch/issues.mts), without those about links, which
 # "Link issue relationships" makes at the same moment.
 # Only for issues that the owner, Claude or our own automation opened. It reads the issue's number here and the rest through the
 # API, never runs or quotes its text, and uses no model. What the "Batch" Action changes doesn't start it: that one deletes the comment itself
@@ -8,7 +8,7 @@ name: Issue check
 
 on:
   issues:
-    types: [opened, edited, reopened, labeled, unlabeled]
+    types: [opened, edited, reopened, labeled, unlabeled, typed, untyped]
 
 # One at a time for each issue, so that two never both comment. Each reads the issue as it then is, so the newest that waits is enough.
 concurrency:

@@ -6,7 +6,7 @@ const written = { Parent: "#39", "What to build": "A page.", "Acceptance criteri
 const bodyOf = (sections: Partial<Record<keyof typeof written, string | null>> = {}) =>
   Object.entries({ ...written, ...sections }).filter(([, text]) => text !== null).map(([name, text]) => `## ${name}\n\n${text}\n`).join("\n");
 const ticket = (number: number, more: Partial<Issue> = {}): Issue => ({
-  number, title: `Ticket ${number}`, labels: ["ready-for-agent"], body: bodyOf(), url: "", parent: 39, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: true, ...more,
+  number, title: `Ticket ${number}`, type: "Feature", labels: ["ready-for-agent"], body: bodyOf(), url: "", parent: 39, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: true, ...more,
 });
 
 describe("what is wrong with an issue", () => {
@@ -28,6 +28,13 @@ describe("what is wrong with an issue", () => {
   it("isn't having no state on a spec or a wayfinder's issue, which nobody builds", () => {
     expect(faultsOf(ticket(1, { title: "Spec: the portal", labels: [], body: "## Brief", parent: null }))).toEqual([]);
     expect(faultsOf(ticket(1, { labels: ["wayfinder:map"], body: "", parent: null }))).toEqual([]);
+  });
+
+  it("is having no type, on any issue: a ticket, one for the owner, a spec or a wayfinder's", () => {
+    expect(faultsOf(ticket(1, { type: null }))).toEqual(["has no type"]);
+    expect(faultsOf(ticket(1, { type: null, labels: ["ready-for-human"], body: "Decide this.", parent: null }))).toEqual(["has no type"]);
+    expect(faultsOf(ticket(1, { type: null, title: "Spec: the portal", labels: [], body: "## Brief", parent: null }))).toEqual(["has no type"]);
+    expect(faultsOf(ticket(1, { type: null, labels: ["wayfinder:map"], body: "", parent: null }))).toEqual(["has no type"]);
   });
 
   it("is a section that is missing or empty, on a ticket an agent may build", () => {

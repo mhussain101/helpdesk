@@ -37,7 +37,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   /** What Slack took. */
   const slack: string[] = [];
   /** Issues the automation filed. */
-  const filed: { title: string; body: string; labels: string[] }[] = [];
+  const filed: Parameters<GitHub["createIssue"]>[0][] = [];
   const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, deletes: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: {} as Record<string, string>, slack: null as { problem: string; answered: boolean } | null };
   let count = 0;
 
@@ -52,7 +52,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     return made;
   }
   const toIssue = ([number, labels]: [number, string[]]): Issue => ({
-    number, title: `Issue ${number}`, body: "", url: `https://github.test/issues/${number}`, labels: [...labels], parent: null, blockers: 0, openBlockers: 0,
+    number, title: `Issue ${number}`, body: "", url: `https://github.test/issues/${number}`, type: "Feature", labels: [...labels], parent: null, blockers: 0, openBlockers: 0,
     children: 0, assigned: false, ours: true, ...about.get(number),
   });
   const at = (number: number) => pulls.find((pull) => pull.number === number)!;
@@ -1152,13 +1152,13 @@ describe("what went wrong more than once", () => {
     await w.fileRepeated("batch/2026-12-29", answer);
     await w.fileRepeated("batch/2026-12-29", answer);
     expect(w.filed).toHaveLength(1);
-    expect(w.filed[0]).toMatchObject({ title: "What went wrong more than once in batch 2026-12-29", labels: ["admin", "ready-for-human"] });
+    expect(w.filed[0]).toMatchObject({ title: "What went wrong more than once in batch 2026-12-29", type: "Task", labels: ["admin", "ready-for-human"] });
     for (const text of ["A message stays after its field is changed", first.url, second.url, "A type that asks for the answer"]) expect(w.filed[0].body).toContain(text);
   });
 
   it("is filed for a second batch of the same day too", async () => {
     const { w, answer } = mergedBatch();
-    w.filed.push({ title: "", body: "<!-- batch: repeated batch/2026-12-29-2 -->", labels: ["admin"] });
+    w.filed.push({ title: "", body: "<!-- batch: repeated batch/2026-12-29-2 -->", type: "Task", labels: ["admin"] });
     await w.fileRepeated("batch/2026-12-29", answer);
     expect(w.filed).toHaveLength(2);
   });
@@ -1367,7 +1367,7 @@ describe("what Slack is told", () => {
   it("17: a release is finished, once its last spec is done", async () => {
     const { w } = await on();
     const spec = (number: number, title: string, ours = true): Issue => ({
-      number, title, body: "", url: `https://github.test/issues/${number}`, labels: [], parent: null, blockers: 0, openBlockers: 0, children: 5, assigned: false, ours,
+      number, title, body: "", url: `https://github.test/issues/${number}`, type: "Feature", labels: [], parent: null, blockers: 0, openBlockers: 0, children: 5, assigned: false, ours,
     });
     w.done.push(spec(458, "Spec: Release 3c, customer logins (spec 1 of 3)"), spec(900, "Spec: Release 4, by a stranger", false));
     w.issues.set(500, []);
