@@ -11,6 +11,7 @@ import { sendPlaced } from "@/features/tickets/send-placed";
 import { createBotCheck } from "@/features/web-form/bot-check";
 import { requestIp } from "@/lib/auth-parts";
 import { createFileStore } from "@/lib/file-store";
+import { saveMyDetails, type DetailsErrors, type DetailsInput } from "./profile";
 import { requireCustomer } from "./require-customer";
 import {
   checkRequestUpload,
@@ -86,6 +87,22 @@ export async function markAsSolvedAction(reference: string): Promise<void> {
   const { db, customer } = await requireCustomer();
   await markAsSolved({ db, customer }, String(reference));
   refresh();
+}
+
+/** values: what was sent, for a form sent before its script had loaded. */
+export type DetailsState = { values: DetailsInput; fieldErrors: DetailsErrors; saved: boolean };
+
+/** "Save" under "Your details" in Profile (#528): the page and its menu then show what was saved. */
+export async function saveMyDetailsAction(_prev: DetailsState, formData: FormData): Promise<DetailsState> {
+  const { db, customer } = await requireCustomer();
+  const field = (name: string) => String(formData.get(name) ?? "");
+  // Left as it started, the menu chose nothing (decision 528.1).
+  const timezone = field("timezone") === field("timezoneStart") ? null : field("timezone");
+  const values = { name: field("name"), country: field("country"), number: field("number"), timezone };
+  const result = await saveMyDetails({ db, customer }, values);
+  if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
+  refresh();
+  return { values, fieldErrors: {}, saved: true };
 }
 
 /** problem, checks, uploads: as the web form's RequestState has them. takeOff: which of the form's files can't go, by their place. */

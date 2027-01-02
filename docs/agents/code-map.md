@@ -54,6 +54,8 @@ Read this before changing the database, sign-in, workspaces or files.
   at `/portal/files/<id>`, never at the staff's `/files/<id>`. A reply's files upload as they are chosen, through `startRequestUpload()` and `checkRequestUpload()` there; a new
   request's go by a pass, as the web form's do (`src/features/files/public-uploads.ts`). Nothing else in the portal reads
   tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
+- `src/features/portal/profile.ts`: a customer's own details in Profile (#528), saved through `customers.ts` and, for their time zone, `chooseTimezone()` of the customer logins.
+  Every time a page of the portal shows is drawn by `CustomerTime` (`src/components/customer-time.tsx`), which gets `requireCustomer()`'s `timezones`: the browser's counts until one is chosen.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window", counted in whichever database its table is in: main, region or
   workspace. A new limit is a small table of its own and one declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on

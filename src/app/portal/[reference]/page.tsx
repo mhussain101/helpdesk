@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { cache, Suspense } from "react";
+import { CustomerTime } from "@/components/customer-time";
 import { LeftOutLine, RequestFiles } from "@/components/file-chip";
 import { MessageBody } from "@/components/message-body";
 import { PublicPage } from "@/components/public-page";
 import { CcTag, RequestStatusBadge } from "@/components/ticket-marks";
 import { ButtonLink, Card } from "@/components/ui";
 import { senderNameOf } from "@/features/customer-email/sender";
-import { requireCustomer } from "@/features/portal/require-customer";
+import { requireCustomer, type CustomerTimezones } from "@/features/portal/require-customer";
 import { openRequest, type RequestMessage } from "@/features/portal/requests";
-import { ticketTime } from "@/features/tickets/ticket-times";
 import { RequestSent } from "../request-sent";
 import { CopiedIn } from "./copied-in";
 import { MarkAsSolved, SolvedLine } from "./mark-as-solved";
@@ -21,8 +21,8 @@ const NOT_FOUND = "We can't find that request";
 
 /** Read once, for the tab's title and the page alike. */
 const requestHere = cache(async (reference: string) => {
-  const { workspace, timezone, ...reader } = await requireCustomer();
-  return { workspace, timezone, request: await openRequest(reader, reference) };
+  const { workspace, timezones, ...reader } = await requireCustomer();
+  return { workspace, timezones, request: await openRequest(reader, reference) };
 });
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -41,7 +41,7 @@ export default function RequestPage({ params, searchParams }: { params: Params; 
 }
 
 async function Request({ params, searchParams }: { params: Params; searchParams: Search }) {
-  const { workspace, timezone, request } = await requestHere((await params).reference);
+  const { workspace, timezones, request } = await requestHere((await params).reference);
   if (!request) return <NotFound business={workspace.name} />;
   const { number, subject, status, solvedByYou, copiedIn, messages } = request;
   return (
@@ -55,7 +55,7 @@ async function Request({ params, searchParams }: { params: Params; searchParams:
       {status === "solved" && <SolvedLine byYou={solvedByYou} />}
       <ol aria-label="Messages" className="mt-6 flex w-full max-w-115 flex-col gap-3">
         {messages.map((message) => (
-          <Message key={message.id} message={message} timezone={timezone} />
+          <Message key={message.id} message={message} timezones={timezones} />
         ))}
       </ol>
       <ReplyForm key={number} reference={number} />
@@ -64,15 +64,13 @@ async function Request({ params, searchParams }: { params: Params; searchParams:
   );
 }
 
-function Message({ message: { by, name, body, at, files, leftOut }, timezone }: { message: RequestMessage; timezone: string }) {
+function Message({ message: { by, name, body, at, files, leftOut }, timezones }: { message: RequestMessage; timezones: CustomerTimezones }) {
   return (
     <li className={`flex flex-col gap-1.5 rounded-[14px] border border-line px-4 py-3 ${by === "you" ? "bg-message-fill" : "bg-surface"}`}>
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="min-w-0 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{name}</span>
         {by === "cc" && <CcTag />}
-        <time dateTime={at.toISOString()} className="text-[13px] text-muted">
-          {ticketTime(at, timezone)}
-        </time>
+        <CustomerTime at={at} timezones={timezones} className="text-[13px] text-muted" />
       </p>
       <MessageBody text={body} size="page" />
       <RequestFiles files={files} />

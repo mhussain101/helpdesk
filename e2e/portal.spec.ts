@@ -1,12 +1,14 @@
-// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), "Mark as solved" (#525), "Add someone" (#524), and a new request (#522), drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), "Mark as solved" (#525), "Add someone" (#524), a new request (#522), and Profile (#528), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { askForLogin, menuOf, phone } from "./customer-login";
+import { shownTime } from "../src/lib/shown-time";
+import { askForLogin, customerPassword, menuOf, phone } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
 import { emailsTo, expectBadge, expectFits, openHere, otherBrowser, site } from "./helpers";
 import { inbox, rowOf } from "./inbox-list";
 import { fillInNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
 import { customerPanel, suspend, ticketOn } from "./open-ticket";
+import { phoneField } from "./phone-field";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
@@ -595,4 +597,98 @@ test("a customer who is signed in sends a new request, and it waits in Held once
   await customer.reload();
   await expect(requestRows(customer).first()).toContainText("Two cups missing");
   expect(await emailsTo(email)).toHaveLength(emailsBefore + 1);
+});
+
+test("a customer corrects their details in Profile, and the time zone they choose changes the times they are shown", { tag: "@TC-528-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-profile", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  // The helpdesk is in London.
+  const customer = await otherBrowser(browser, { ...phone, timezoneId: "America/New_York" });
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+
+  const expectTimesIn = async (on: Page, timezone: string) => {
+    const time = on.getByRole("main").getByRole("time").filter({ visible: true }).first();
+    const at = new Date((await time.getAttribute("datetime"))!);
+    await expect(time).toHaveText(shownTime(at, timezone));
+  };
+  await openMyRequests(customer, "Tom Baker");
+  await expect(requestRows(customer)).toHaveCount(1);
+  await expectTimesIn(customer, "America/New_York");
+
+  await menuOf(customer, "Tom Baker").click();
+  await expect(customer.getByRole("menuitem")).toHaveText(["My requests", "Profile", "Sign out"]);
+  await customer.getByRole("menuitem", { name: "Profile" }).click();
+  await expect(heading(customer, "Profile")).toBeVisible();
+  await expect(customer).toHaveTitle("Profile · Smoke Test Co");
+  const main = customer.getByRole("main");
+  const name = main.getByRole("textbox", { name: "Name" });
+  const { number } = phoneField(main);
+  const timezone = main.getByRole("combobox", { name: "Timezone" });
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  const saved = main.getByText("Saved.", { exact: true });
+  await expect(name).toHaveValue("Tom Baker");
+  await expect(main.getByRole("group", { name: "Email" })).toContainText(email);
+  await expect(main.getByRole("group", { name: "Email" }).getByRole("textbox")).toHaveCount(0);
+  await expect(main.getByText("To change your email address, write to Smoke Test Co Support.")).toBeVisible();
+  await expect(number).toHaveValue("");
+  await expect(timezone).toHaveValue("America/New_York");
+  await expectFits(customer);
+  await menuOf(customer, "Tom Baker").click();
+  await expect(customer.getByRole("menuitem", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+  await customer.keyboard.press("Escape");
+
+  await name.fill("");
+  await number.fill("12");
+  await save.click();
+  await expect(main.getByText("Enter your name")).toBeVisible();
+  await expect(main.getByText("Enter a valid phone number")).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(number).toHaveValue("12");
+  await expectFits(customer);
+
+  await name.fill("Thomas Baker");
+  await number.fill("02079460000");
+  await save.click();
+  await expect(saved).toBeVisible();
+  await expect(number).toHaveValue("020 7946 0000");
+  await expect(menuOf(customer, "Thomas Baker")).toBeVisible();
+  await expectFits(customer);
+
+  // Staff see both at once.
+  await page.reload();
+  await expect(lid.ticket).toBeVisible();
+  await customerPanel(page).getByRole("link", { name: "Open customer" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Thomas Baker" })).toBeVisible();
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
+
+  await timezone.selectOption("Asia/Tokyo");
+  await save.click();
+  await expect(saved).toBeVisible();
+  await openMyRequests(customer, "Thomas Baker");
+  await expectTimesIn(customer, "Asia/Tokyo");
+  await requestRows(customer).getByRole("link").click();
+  await expect(heading(customer, "Cracked kettle lid")).toBeVisible();
+  await expectTimesIn(customer, "Asia/Tokyo");
+
+  // In another browser, which is somewhere else, too.
+  const laptop = await otherBrowser(browser, { timezoneId: "America/New_York" });
+  await laptop.goto(`${site(subdomain)}/portal/sign-in`);
+  await laptop.getByRole("main").getByLabel("Email").fill(email);
+  await laptop.getByRole("main").getByLabel("Password").fill(customerPassword);
+  await laptop.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  await openMyRequests(laptop, "Thomas Baker");
+  await expectTimesIn(laptop, "Asia/Tokyo");
+
+  await openHere(customer, "/portal/profile");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+  await main.getByRole("button", { name: "Sign out" }).click();
+  await expect(customer).toHaveURL(`${site(subdomain)}/`);
+  await expect(menuOf(customer, "Thomas Baker")).toHaveCount(0);
+  await openHere(customer, "/portal/profile");
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+  await openHere(laptop, "/portal/profile");
+  await expect(heading(laptop, "Profile")).toBeVisible();
 });

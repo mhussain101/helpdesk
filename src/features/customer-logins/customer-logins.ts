@@ -356,8 +356,11 @@ export async function signOut({ auth, headers }: Visit): Promise<void> {
   await auth.api.signOut({ headers: headers ?? new Headers() });
 }
 
-/** id: of the customer, not of their login. name: what they are called, on their record. initials: of its first and last words. */
-export type SignedInCustomer = { id: string; name: string; initials: string; email: string };
+/**
+ * id: of the customer, not of their login. name: what they are called, on their record. initials: of its first and last words. timezone: the one they
+ * chose (chooseTimezone), or null while they have chosen none.
+ */
+export type SignedInCustomer = { id: string; name: string; initials: string; email: string; timezone: string | null };
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/);
@@ -369,8 +372,20 @@ function initialsOf(name: string): string {
 export async function signedInCustomer({ db, auth, headers }: Visit & { db: WorkspaceDb }): Promise<SignedInCustomer | null> {
   const session = await auth.api.getSession({ headers: headers ?? new Headers() });
   if (!session) return null;
-  const [found] = await db.select({ id: customer.id, name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
+  const [found] = await db
+    .select({ id: customer.id, name: customer.name, email: customer.email, timezone: customerLogin.timezone })
+    .from(customerLogin)
+    .innerJoin(customer, eq(customer.id, customerLogin.customerId))
+    .where(eq(customerLogin.id, session.user.id));
   if (!found) return null;
   const name = customerName(found);
-  return { id: found.id, name, initials: initialsOf(name), email: found.email };
+  return { id: found.id, name, initials: initialsOf(name), email: found.email, timezone: found.timezone };
+}
+
+/**
+ * The time zone a customer chose in Profile (#528), for every time the portal shows them, in every browser they sign in from. It is stored with
+ * their login and goes when that ends (decision 167). timezone: a place, as placeTimezone (src/features/auth/timezone.ts) spells it.
+ */
+export async function chooseTimezone(tx: Pick<WorkspaceDb, "update">, customerId: string, timezone: string): Promise<void> {
+  await tx.update(customerLogin).set({ timezone, updatedAt: new Date() }).where(eq(customerLogin.customerId, customerId));
 }
